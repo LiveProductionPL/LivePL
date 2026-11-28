@@ -200,7 +200,7 @@ struct KafelkiStartu: View {
                     .czcionka(n == 3 ? 13 : 15, .bold)
                     .foregroundStyle(Barwy.tekst)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(n == 1 ? 2 : 3, reservesSpace: n > 1)
+                    .lineLimit(2, reservesSpace: n > 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(n == 3 ? 8 : 12)
