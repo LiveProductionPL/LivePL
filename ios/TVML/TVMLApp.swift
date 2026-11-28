@@ -29,6 +29,8 @@ struct Glowny: View {
     /// Do zrzutów ekranu: -ekran pogoda|artykul|wideo|wiecej|zakladka2 (druga zakładka z panelu)|powiadomienia|film|podglad|baner, -motyw zima|wigilia|…
     private let ekranStartowy = UserDefaults.standard.string(forKey: "ekran")
     private let motywTestowy = Motyw.zArgumentu(UserDefaults.standard.string(forKey: "motyw"))
+    /// zrzut -ekran ikony: wszystkie ikony pogody z pliku testowego obok wbudowanych
+    @State private var galeriaIkon = false
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
@@ -60,6 +62,7 @@ struct Glowny: View {
         .background(Barwy.tlo)
         .overlay { if powiadomienia.pytanieStartowe && !m.wymaganaAktualizacja { PytanieOPowiadomienia() } }
         .overlay { if m.wymaganaAktualizacja { EkranAktualizacji() } }
+        .overlay { if galeriaIkon { GaleriaIkonPogody() } }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
         // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
@@ -106,6 +109,9 @@ struct Glowny: View {
                 m.motyw = Motyw(rodzaj: .andrzejki,
                                 pasek: Motyw.Pasek(etykieta: "ANDRZEJKI", tekst: "Andrzejkowe wróżby z TVML.PL – stuknij i sprawdź, co Cię czeka!",
                                                    adres: URL(string: "https://tvml.pl/strona/andrzejki")))
+            case "ikony":
+                await IkonyPogodySerwer.shared.wczytajTestowy()
+                galeriaIkon = true
             case "bloki24":
                 // zrzut TVML 2.4: podstrona w bloku (blok web) i kafelki z panelu (blok cards) na górze Startu
                 let obrazy = m.najnowsze.dropFirst(3).prefix(4).compactMap { $0.miniatura(600)?.absoluteString }

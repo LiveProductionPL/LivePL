@@ -892,7 +892,7 @@ struct KartaPogody: View {
             // jak na stronie: duża ikona, temperatura i opis
             HStack(alignment: .center, spacing: 12) {
                 if !ikonaTeraz.isEmpty {
-                    IkonaRysowana(stan: ikonaTeraz, noc: noc).frame(width: 56, height: 56).accessibilityHidden(true)
+                    IkonaRysowana(stan: ikonaTeraz, noc: noc, ruch: true).frame(width: 56, height: 56).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(temperatura).czcionka(38, .heavy)
@@ -1392,9 +1392,17 @@ struct WydarzenieWidok: View {
 struct IkonaRysowana: View {
     let stan: String
     let noc: Bool
+    /// animacja jak na stronie (tylko ikona z serwera, TVML 2.4)
+    var ruch = false
+    @ObservedObject private var zSerwera = IkonyPogodySerwer.shared
 
     var body: some View {
-        Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit()
+        // TVML 2.4: ikona z serwera (config.weatherIcons), a bez niej wbudowana z weather-icons.js
+        if let z = zSerwera.zestaw, let r = z.rysunek(stan, noc: noc) {
+            IkonaZSerwera(rysunek: r, animacje: z.animacje, ruch: ruch)
+        } else {
+            Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit()
+        }
     }
 }
 

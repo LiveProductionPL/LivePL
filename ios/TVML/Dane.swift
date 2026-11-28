@@ -785,6 +785,10 @@ final class Magazyn: ObservableObject {
         UstawieniaAlertu.ustaw(konf["alerts"] as? Slownik)
         // TVML 2.4: wyłączniki funkcji z panelu; bez pola wszystko jak dotąd
         wylaczone = Funkcje.wylaczone(konf.slownik("features"))
+        // TVML 2.4: ikony pogody z serwera (bez pola albo po wyłączeniu wbudowane); w zrzucie -ekran ikony plik testowy
+        if UserDefaults.standard.string(forKey: "ekran") != "ikony" {
+            IkonyPogodySerwer.shared.ustaw(konf.slownik("weatherIcons"), wlaczone: wlaczona("weatherIconsRemote"))
+        }
         // push o nowym wpisie: tematy z panelu, gdy serwer ma powiadomienia włączone
         let push = konf.slownik("push")
         tematyPush = push.b("enabled") ? push.lista("topics").compactMap(TematPush.init) : []
@@ -1253,7 +1257,7 @@ enum Wersja {
 }
 
 /// Wyłączniki funkcji z panelu (config.features, API 1.11.0): {nazwa: {"ios": {"enabled", "minVersion"}, "android": …}}.
-/// Nazwy: tts, alerts, polls, video, siteScene, blockWeb, blockCards, tabPage. Brak klucza = funkcja działa jak dotąd.
+/// Nazwy: tts, alerts, polls, video, siteScene, blockWeb, blockCards, tabPage, weatherIconsRemote. Brak klucza = funkcja działa jak dotąd.
 enum Funkcje {
     static func wylaczone(_ f: Slownik) -> Set<String> {
         var w = Set<String>()
