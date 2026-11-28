@@ -654,7 +654,7 @@ final class Magazyn: ObservableObject {
     /// Komunikat redakcji z panelu (config.message) i prośba o aktualizację (config.minAppVersion.ios), od API 1.2.
     @Published var komunikat: Komunikat?
     /// Kategoria artykułów subportalu z panelu (config.subportals[].category, pusta = slug), np. muzyka → muzyka-tvml.
-    private var kategoriePortali: [String: String] = [:]
+    private(set) var kategoriePortali: [String: String] = [:]
     /// Ogłoszenia drobne zatwierdzone w panelu (/api/v1/classifieds, API 1.4).
     @Published var ogloszenia: [Ogloszenie] = []
     /// Kalendarz wydarzeń (/api/v1/events, API 1.7), gdy panel go włączy.
