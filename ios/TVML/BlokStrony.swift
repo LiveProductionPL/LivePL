@@ -85,7 +85,8 @@ struct WidokBlokuStrony: UIViewRepresentable {
 
         private func ustawWysokosc(_ h: Double) {
             guard rodzic.auto, h.isFinite, h > 0 else { return }
-            let nowa = CGFloat(min(max(h, 40), rodzic.maks).rounded())
+            // każda wysokość treści od 80 do maxHeight, także mniejsza niż startowa z panelu (PR #267 w Panel-TVML)
+            let nowa = CGFloat(min(max(h, 80), rodzic.maks).rounded())
             if rodzic.wysokosc != nowa { rodzic.wysokosc = nowa }
         }
 
