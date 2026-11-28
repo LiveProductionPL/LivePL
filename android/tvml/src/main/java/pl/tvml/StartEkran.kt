@@ -203,13 +203,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok
         }
         // baner z panelu: karta bez nagłówka sekcji, cała klikalna (jak na iOS, bd428b3)
         "banner" -> blok.baner?.let { b -> item(key = blok.id) { BanerStartu(m, b) } }
+        // TVML 2.4 (API 1.11.0): podstrona tvml.pl w bloku i kafelki z linkami, tytuł w bloku (znika razem z nim)
+        "web" -> blok.web?.let { w -> item(key = blok.id) { BlokStrony(m, blok, w) } }
+        "cards" -> blok.kafelki?.let { k -> item(key = blok.id) { BlokKafelkow(m, blok, k) } }
         "social" -> {
             tytul()
             item(key = blok.id) { Spolecznosc() }
         }
         // sonda tylko wtedy, gdy trwa, a w pozostałym czasie w tym miejscu kalendarz wydarzeń (/api/v1/spotlight)
         "poll" -> when (val s = m.spotlight[blok.id]) {
-            is Spotlight.ZSonda -> {
+            // sondy wyłączone w panelu (config.features.polls albo modules.polls): bez sondy, kalendarz zostaje
+            is Spotlight.ZSonda -> if (m.funkcja(Funkcje.SONDY)) {
                 if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.poll", "Sonda") }) }
                 item(key = "${blok.id}-sonda-${s.sonda.id}") { WidokSondy(m, s.sonda, blok) }
             }
@@ -241,7 +245,7 @@ fun BanerStartu(m: Magazyn, baner: BlokStartu.Baner) {
     val ksztalt = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(ksztalt).background(b.karta).border(1.dp, b.ramka, ksztalt)
-            .clickable(role = Role.Button, onClickLabel = baner.przycisk.ifEmpty { null }) { otworzAdresAplikacji(m, kontekst, baner.adres) }
+            .clickable(role = Role.Button, onClickLabel = baner.przycisk.ifEmpty { null }) { Trasa.otworz(m, kontekst, baner.adres, baner.adresApp) }
             .semantics(mergeDescendants = true) { },
     ) {
         baner.obraz?.let { adres ->

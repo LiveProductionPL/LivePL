@@ -79,7 +79,8 @@ fun Glowny(m: Magazyn) {
                         // stuknięcie w bieżącą zakładkę wraca do jej początku
                         if (wybrana) m.sciezki[z.id] = emptyList() else m.zakladka = z.id
                     },
-                    icon = { Icon(Ikony.zakladki(z.ikona), null, Modifier.size(24.dp)) },
+                    // ikona z adresu z panelu (iconUrl, TVML 2.4), a do czasu wczytania stała ikona
+                    icon = { IkonaZakladki(z) },
                     label = { Text(z.tytul, fontSize = 11.sp, fontWeight = if (wybrana) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = m.motyw.akcent.w(ciemny),
@@ -96,6 +97,8 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszPogody) Arkusz(tl("app.weather", "Pogoda"), { m.arkuszPogody = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { PogodaEkran(m) } }
     if (m.arkuszWideo) Arkusz(tl("app.video", "Wideo"), { m.arkuszWideo = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { WideoEkran(m) } }
     if (m.arkuszSzukaj) SzukajArkusz(m)
+    // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją
+    m.film?.let { Odtwarzacz(it) { m.film = null } }
 }
 
 private fun klucz(e: Ekran): String = when (e) {
@@ -109,6 +112,10 @@ private fun klucz(e: Ekran): String = when (e) {
     Ekran.Powiadomienia -> "powiadomienia"
     is Ekran.JednoWydarzenie -> "w${e.wydarzenie.id}"
     Ekran.Alert -> "alert"
+    is Ekran.Kategoria -> "k${e.slug}"
+    is Ekran.Sonda -> "p${e.id}"
+    Ekran.Wydarzenia -> "wydarzenia"
+    is Ekran.Www -> "www${e.adres}"
 }
 
 @Composable
@@ -119,6 +126,7 @@ private fun TrescZakladki(m: Magazyn, z: ZakladkaApp) {
         ZakladkaApp.Cel.Pogoda -> PogodaEkran(m)
         ZakladkaApp.Cel.Wiecej -> WiecejEkran(m)
         is ZakladkaApp.Cel.Kategoria -> ListaKategorii(m, c.slug, z.tytul)
+        is ZakladkaApp.Cel.Strona -> ZakladkaStrony(m, c)
     }
 }
 
@@ -137,6 +145,13 @@ private fun EkranZakladki(m: Magazyn, e: Ekran) {
         Ekran.Powiadomienia -> PowiadomieniaEkran(m)
         is Ekran.JednoWydarzenie -> WydarzenieEkran(m, e.wydarzenie)
         Ekran.Alert -> AlertEkran(m)
+        is Ekran.Kategoria -> Column(Modifier.fillMaxSize().background(LocalBarwy.current.tlo)) {
+            Box(Modifier.padding(horizontal = 16.dp)) { Wroc() }
+            Box(Modifier.weight(1f)) { ListaKategorii(m, e.slug, e.tytul) }
+        }
+        is Ekran.Sonda -> SondaEkran(m, e.id)
+        Ekran.Wydarzenia -> WydarzeniaEkran(m)
+        is Ekran.Www -> StronaWwwEkran(m, e.adres)
     }
 }
 

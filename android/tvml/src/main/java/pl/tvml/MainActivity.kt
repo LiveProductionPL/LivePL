@@ -19,6 +19,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -133,6 +134,22 @@ class MainActivity : ComponentActivity() {
         if (ikona != null) runCatching { IkonaAplikacji.ustaw(this, ikona) }
     }
 
+    /**
+     * Link z powiadomienia albo z adresu przez [Trasa]. Artykuł otwiera się od razu; zakładka, dział, gmina, strona czy
+     * sonda czekają na config (najwyżej 6 s przy zimnym starcie), bo dopiero z niego wiadomo, jakie zakładki ustawił panel.
+     */
+    private fun otworzLink(adres: String) {
+        val cel = Trasa.cel(adres, m.kategorieSubportali.keys) ?: return
+        if (!Trasa.potrzebujeKonfiguracji(cel) || m.konfiguracjaPush > 0) {
+            Trasa.otworz(m, this, cel, adres)
+            return
+        }
+        lifecycleScope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(6_000) { androidx.compose.runtime.snapshotFlow { m.konfiguracjaPush }.first { it > 0 } }
+            Trasa.otworz(m, this@MainActivity, Trasa.cel(adres, m.kategorieSubportali.keys) ?: cel, adres)
+        }
+    }
+
     private fun argumenty(i: Intent, start: Boolean) {
         Motyw.zArgumentu(i.getStringExtra("motyw"))?.let { m.motywTestowy = it; m.motyw = it }
         i.getStringExtra("wyglad")?.let { m.ustawWyglad(it) }
@@ -142,6 +159,9 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("komunikat")?.let { m.komunikatTestowy = it }
         if (BuildConfig.DEBUG && i.getBooleanExtra("banerTestowy", false)) m.banerTestowy = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("scenaWbudowana", false)) m.scenaWbudowana = true
+        if (BuildConfig.DEBUG && i.getBooleanExtra("przyklad24", false)) m.przyklad24 = true
+        // do sprawdzania trasy linków w wersji debug: --es link https://tvml.pl/wydarzenia?id=25
+        if (BuildConfig.DEBUG) i.getStringExtra("link")?.let { otworzLink(it) }
         if (BuildConfig.DEBUG) i.getStringExtra("wylacz")?.let { ScenyStrony.wylaczone = it.split(',').map { s -> s.trim() }.toSet() }
         if (i.getBooleanExtra("dzienTestowy", false)) {
             m.dzienTestowy = true
@@ -153,18 +173,19 @@ class MainActivity : ComponentActivity() {
         i.getStringExtra("chwila")?.let { m.ustawPodgladDnia(Daty.iso(it), m.nocTestowa) }
         i.getStringExtra("pora")?.let { m.nocTestowa = when (it) { "noc" -> true; "dzien" -> false; else -> null } }
         i.getStringExtra("ikona")?.let { n -> ikonaTestowa = IkonaAplikacji.Rodzaj.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
-        // link do artykułu: https://tvml.pl/artykul/123[-tytul]
-        i.data?.lastPathSegment?.takeIf { i.data?.pathSegments?.firstOrNull() == "artykul" }
-            ?.takeWhile { it.isDigit() }?.toIntOrNull()?.let { m.otworzArtykul(it) }
-        // podgląd szkicu z panelu (kod QR): https://tvml.pl/app/podglad?t=… albo tvml://preview?t=…
         i.data?.let { u ->
+            // podgląd szkicu z panelu (kod QR): https://tvml.pl/app/podglad?t=… albo tvml://preview?t=…
             val podglad = (u.scheme == "tvml" && u.host == "preview") || (u.host == "tvml.pl" && u.path.orEmpty().startsWith("/app/podglad"))
             if (podglad) u.getQueryParameter("t")?.let { m.wlaczPodglad(it) }
+            // link do aplikacji (https://tvml.pl/artykul/123[-tytul]) przez jedną trasę linków, jak push
+            else otworzLink(u.toString())
+            // ten sam link nie otwiera się drugi raz po obróceniu ekranu
+            i.data = null
         }
-        // stuknięte powiadomienie: dane wiadomości FCM w extras (articleId albo url do artykułu)
-        Powiadomienia.artykul(i)?.let { id ->
+        // stuknięte powiadomienie: dane wiadomości FCM w extras (url albo articleId), TVML 2.4 także bez artykułu
+        Powiadomienia.adres(i)?.let { adres ->
             listOf("articleId", "url").forEach { i.removeExtra(it) }
-            m.otworzArtykul(id)
+            otworzLink(adres)
         }
         // Alert TVML, tylko w wersji testowej (jak -alert-natywny i -alert-przyklad na iPhonie): --ez alertNatywny true
         // (formularz w aplikacji bez config.alerts.native), --es alertPrzyklad YES|wyslane (przykład przewinięty na dół

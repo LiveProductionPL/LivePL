@@ -246,20 +246,10 @@ fun Flaga(jezyk: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Adres z panelu (belka motywu): tvml.pl/strona/{slug} jako podstrona w aplikacji (jak w „Więcej”), tvml.pl/artykul/…
- * jako artykuł w aplikacji, Pogoda w zakładce, inne adresy http(s) w karcie przeglądarki.
+ * Adres z panelu (belka motywu, theme.topbar.url): od TVML 2.4 przez jedną trasę linków ([Trasa]): ekrany aplikacji,
+ * nieznane strony tvml.pl w oknie aplikacji, inne domeny w przeglądarce.
  */
-fun otworzAdresAplikacji(m: Magazyn, kontekst: android.content.Context, adres: String) {
-    val u = android.net.Uri.parse(adres)
-    val strona = Linki.podstrona(u)
-    val artykul = Linki.artykul(u)
-    when {
-        strona != null -> m.otworz(Ekran.Strona(strona))
-        artykul != null -> m.otworzArtykul(artykul) { otworzStrone(kontekst, adres) }
-        Linki.pogoda(u) -> m.pokaz(ZakladkaApp.Cel.Pogoda)
-        u.scheme == "https" || u.scheme == "http" -> otworzStrone(kontekst, adres)
-    }
-}
+fun otworzAdresAplikacji(m: Magazyn, kontekst: android.content.Context, adres: String) = Trasa.otworz(m, kontekst, adres)
 
 fun odliczanie(od: ZonedDateTime, koniec: ZonedDateTime): String {
     val s = max(0L, Duration.between(od, koniec).seconds)

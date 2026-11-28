@@ -165,7 +165,8 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                 // (Karol 24.11: „Przycisk jest niepasujący”, „musi być na tryb dzień noc”); w czasie czytania kolor odnośnika
                 val czyta = Lektor.mowi && Lektor.artykul == poczatkowy.id
                 val kolorLektora = if (czyta) b.link else b.tekst
-                Row(
+                // lektor wyłączony w panelu (config.features.tts, TVML 2.4): bez przycisku
+                if (m.funkcja(Funkcje.LEKTOR)) Row(
                     Modifier.height(40.dp).clip(CircleShape)
                         .background(if (czyta) b.link.copy(alpha = 0.1f) else Color.Transparent)
                         .border(1.dp, if (czyta) b.link else b.ramka, CircleShape)

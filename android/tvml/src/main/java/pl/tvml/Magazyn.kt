@@ -28,6 +28,14 @@ sealed interface Ekran {
     data class JednoWydarzenie(val wydarzenie: Wydarzenie) : Ekran
     /** „Zgłoś zdarzenie (Alert TVML)” w aplikacji (AlertEkran.kt), gdy serwer go zgłasza (config.alerts.native). */
     data object Alert : Ekran
+    /** Dział albo subportal z linku (tvml.pl/lista/aktualnosci/sport, tvml.pl/sport), gdy nie ma go w zakładkach. */
+    data class Kategoria(val slug: String, val tytul: String) : Ekran
+    /** Sonda z linku (tvml.pl/?sonda=12, /api/v1/polls/{id}). */
+    data class Sonda(val id: String) : Ekran
+    /** Kalendarz wydarzeń z linku (tvml.pl/wydarzenia). */
+    data object Wydarzenia : Ekran
+    /** Strona tvml.pl, której aplikacja nie zna (Trasa): okno aplikacji z tą stroną, linki dalej przez Trasę. */
+    data class Www(val adres: String) : Ekran
 }
 
 /** Wszystko, co aplikacja pobiera z tvml.pl. Jedno źródło dla wszystkich ekranów (Magazyn na iPhonie). */
@@ -266,6 +274,40 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             j.keys().forEach { k -> j.optString(k).takeIf { it.isNotEmpty() }?.let { put(k, it) } }
         }
     }
+    /** Film z linku (youtube.com/watch?v=…, push, kafelek) w odtwarzaczu nad całą aplikacją; null = zamknięty. */
+    var film by mutableStateOf<String?>(null)
+    /** Wyłączniki funkcji z panelu (config.features, API 1.11.0); bez pola wszystko jak dotąd. */
+    var funkcje by mutableStateOf(Funkcje.wszystkie)
+        private set
+    /** config.modules (alerts, classifieds, polls, events…): brak klucza = włączony. */
+    private var moduly: Map<String, Boolean> = emptyMap()
+    /** Wysokość stron w blokach „web” (dp, ze strony), żeby po przewinięciu tam i z powrotem blok nie skakał. */
+    val wysokosciStron = mutableStateMapOf<String, Int>()
+
+    fun modul(nazwa: String): Boolean = moduly[nazwa] ?: true
+
+    /** Funkcja włączona w config.features; Alert TVML i sondy dodatkowo w config.modules (oba muszą pozwalać). */
+    fun funkcja(nazwa: String): Boolean = funkcje.wlaczona(nazwa) && when (nazwa) {
+        Funkcje.ALERTY, Funkcje.SONDY -> modul(nazwa)
+        else -> true
+    }
+
+    /** Zakładka z config widoczna przy obecnych wyłącznikach (wideo, strony). */
+    private fun zakladkaWlaczona(z: ZakladkaApp): Boolean = when (z.cel) {
+        ZakladkaApp.Cel.Wideo -> funkcja(Funkcje.WIDEO)
+        is ZakladkaApp.Cel.Strona -> funkcja(Funkcje.ZAKLADKA_STRONA)
+        else -> true
+    }
+
+    /** Blok Startu widoczny przy obecnych wyłącznikach; sonda w bloku poll sprawdzana osobno (kalendarz zostaje). */
+    private fun blokWlaczony(b: BlokStartu): Boolean = when (b.typ) {
+        "web" -> funkcja(Funkcje.BLOK_WEB)
+        "cards" -> funkcja(Funkcje.BLOK_KAFELKI)
+        "video" -> funkcja(Funkcje.WIDEO)
+        "alert" -> funkcja(Funkcje.ALERTY)
+        else -> true
+    }
+
     var arkuszPogody by mutableStateOf(false)
     var arkuszWideo by mutableStateOf(false)
     var arkuszSzukaj by mutableStateOf(false)
@@ -502,7 +544,46 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         return true
     }
 
-    private fun zastosuj(konf: JSONObject) {
+    /**
+     * Do zrzutów i sprawdzania w wersji debug (--ez przyklad24 true), zanim serwer wyśle pola API 1.11.0: blok „web”
+     * (podstrona Andrzejek), blok „cards” (cztery kafelki z linkami do ekranów aplikacji) i zakładka „page” zamiast
+     * drugiej zakładki. Idzie przez te same funkcje czytania config co prawdziwe dane.
+     */
+    var przyklad24 = false
+
+    private fun zPrzykladem24(konf: JSONObject): JSONObject {
+        val k = JSONObject(konf.toString())
+        val wersja = JSONObject().put("ios", "2.4").put("android", "2.4")
+        val web = JSONObject().put("id", "web-test").put("type", "web").put("title", "Andrzejki").put("minVersion", wersja)
+            .put("props", JSONObject().put("url", "https://tvml.pl/strona/andrzejki").put("appUrl", "https://tvml.pl/strona/andrzejki?widok=app&osadzony=1")
+                .put("height", 320).put("autoHeight", true).put("maxHeight", 900))
+        fun kafel(t: String, u: String, obraz: String?, plakietka: String? = null) = JSONObject().put("title", t).put("url", u)
+            .also { j -> obraz?.let { j.put("image", it) }; plakietka?.let { j.put("badge", it) } }
+        val zdjecia = najnowsze.mapNotNull { it.obraz.ifEmpty { null } }
+        val kafelki = JSONObject().put("id", "cards-test").put("type", "cards").put("title", "Na skróty").put("minVersion", wersja)
+            .put("props", JSONObject().put("columns", 2).put("items", org.json.JSONArray()
+                .put(kafel("Pogoda w Lesznie", "https://tvml.pl/pogoda", zdjecia.getOrNull(0), "Nowe"))
+                .put(kafel("Andrzejki – noc wróżb", "https://tvml.pl/strona/andrzejki", zdjecia.getOrNull(1)))
+                .put(kafel("Sport", "https://tvml.pl/lista/aktualnosci/sport", zdjecia.getOrNull(2)))
+                .put(kafel("Kalendarz wydarzeń", "https://tvml.pl/wydarzenia", zdjecia.getOrNull(3), "Grudzień"))))
+        val home = k.optJSONArray("home") ?: org.json.JSONArray()
+        val nowe = org.json.JSONArray()
+        for (i in 0 until home.length()) {
+            nowe.put(home.get(i))
+            if (i == 1) nowe.put(kafelki).put(web)
+        }
+        k.put("home", nowe)
+        val tabs = k.optJSONArray("tabs")
+        if (tabs != null && tabs.length() > 1) {
+            tabs.put(1, JSONObject().put("id", "andrzejki").put("title", "Andrzejki").put("icon", "culture").put("target", "page")
+                .put("page", "andrzejki").put("url", "https://tvml.pl/strona/andrzejki").put("appUrl", "https://tvml.pl/strona/andrzejki?widok=app")
+                .put("minVersion", wersja))
+        }
+        return k
+    }
+
+    private fun zastosuj(konfZSerwera: JSONObject) {
+        val konf = if (BuildConfig.DEBUG && przyklad24) zPrzykladem24(konfZSerwera) else konfZSerwera
         Jezyk.zKonfiguracji(konf)
         if (komunikatTestowy == null) {
             komunikat = Komunikat.z(konf.optJSONObject("message"))
@@ -536,7 +617,10 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         }
         val wa = konf.o("weatherAnimation")
         animacjePogody = wa.keys().asSequence().associateWith { OpcjeSceny.z(wa.optJSONObject(it)) }
-        val z = konf.lista("tabs").mapNotNull(ZakladkaApp::z)
+        funkcje = Funkcje.z(konf.optJSONObject("features"))
+        val mo = konf.o("modules")
+        moduly = mo.keys().asSequence().filter { mo.opt(it) is Boolean }.associateWith { mo.optBoolean(it) }
+        val z = konf.lista("tabs").mapNotNull(ZakladkaApp::z).filter(::zakladkaWlaczona)
         if (z.isNotEmpty()) {
             val gotowe = z.take(5).toMutableList()
             if (gotowe.none { it.cel == ZakladkaApp.Cel.Wiecej }) {
@@ -546,7 +630,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             zakladki = gotowe
             if (gotowe.none { it.id == zakladka }) zakladka = gotowe[0].id
         }
-        val bl = konf.lista("home").mapIndexedNotNull { i, j -> BlokStartu.z(j, i) }
+        val bl = konf.lista("home").mapIndexedNotNull { i, j -> BlokStartu.z(j, i) }.filter(::blokWlaczony)
         if (bl.isNotEmpty()) bloki = if (banerTestowy) bl.take(2) + przykladBanera() + bl.drop(2) else bl
         val t = konf.o("ticker")
         pasek = Artykul.widoczne(t.lista("items"))
@@ -808,6 +892,46 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         val id = w.artykulId
         if (id != null) otworzArtykul(id) { otworz(Ekran.JednoWydarzenie(w)) } else otworz(Ekran.JednoWydarzenie(w))
     }
+
+    /** Dział z linku: zakładka tego działu, jeśli jest w panelu, a jeśli nie, lista działu nad bieżącym ekranem. */
+    fun otworzKategorie(slug: String) {
+        if (pokazZakladke { it is ZakladkaApp.Cel.Kategoria && it.slug.equals(slug, ignoreCase = true) }) return
+        val nazwa = kategorie.firstOrNull { it.slug.equals(slug, ignoreCase = true) }?.nazwa
+            ?: slug.replace('-', ' ').replaceFirstChar { it.titlecase(Jezyk.locale) }
+        otworz(Ekran.Kategoria(slug, nazwa))
+    }
+
+    /**
+     * Przełącza na pierwszą zakładkę, której cel spełnia [warunek], od jej początku. false = takiej zakładki nie ma.
+     */
+    fun pokazZakladke(warunek: (ZakladkaApp.Cel) -> Boolean): Boolean {
+        val z = zakladki.firstOrNull { warunek(it.cel) } ?: return false
+        zakladka = z.id
+        sciezki[z.id] = emptyList()
+        return true
+    }
+
+    /** Zakładka z linku (tvml://zakladka/video): po id z panelu albo po celu (home, video, weather, more). */
+    fun pokazZakladke(id: String) {
+        val z = zakladki.firstOrNull { it.id == id } ?: ZakladkaApp.z(JSONObject().put("target", id))?.let { c -> zakladki.firstOrNull { it.cel == c.cel } }
+        if (z != null) {
+            zakladka = z.id
+            sciezki[z.id] = emptyList()
+        }
+    }
+
+    /** Wydarzenie z linku (tvml.pl/wydarzenia?id=25): /api/v1/events/{id}; bez niego cały kalendarz. */
+    fun otworzWydarzenie(id: Int) {
+        zakres.launch { wydarzenie(id)?.let { otworz(it) } ?: otworz(Ekran.Wydarzenia) }
+    }
+
+    /** Sonda z linku: /api/v1/polls/{id} (ta sama postać co poll w spotlight); null = brak albo błąd sieci. */
+    suspend fun sonda(id: String): Sonda? =
+        Siec.v1Obiekt("polls/${Siec.koduj(id)}")?.takeIf { it.s("id").isNotEmpty() }?.let(::Sonda)
+
+    /** Wszystkie nadchodzące wydarzenia (ekran z linku tvml.pl/wydarzenia). */
+    suspend fun wszystkieWydarzenia(): List<Wydarzenie>? =
+        Siec.v1Obiekt("events", mapOf("limit" to "30"))?.lista("items")?.map(::Wydarzenie)
 
     fun wroc(): Boolean {
         val s = sciezki[zakladka].orEmpty()

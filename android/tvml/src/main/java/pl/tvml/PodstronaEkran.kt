@@ -95,20 +95,14 @@ fun PodstronaEkran(m: Magazyn, slug: String) {
     }
 }
 
-private fun zMotywem(adres: String, ciemny: Boolean): String =
+fun zMotywem(adres: String, ciemny: Boolean): String =
     adres + (if ('?' in adres) "&" else "?") + "motyw=" + if (ciemny) "ciemny" else "jasny"
 
-/** Link z treści podstrony: inne podstrony i artykuły w aplikacji, Pogoda i strona główna w zakładkach, reszta w systemie. */
+/** Link z treści podstrony przez jedną trasę aplikacji ([Trasa], TVML 2.4); link do tej samej podstrony nic nie otwiera. */
 private fun obsluzLink(m: Magazyn, kontekst: Context, slug: String, u: Uri) {
-    val strona = Linki.podstrona(u)
-    val artykul = Linki.artykul(u)
-    when {
-        strona != null -> if (strona != slug) m.otworz(Ekran.Strona(strona))
-        artykul != null -> m.otworzArtykul(artykul) { otworzWSystemie(kontekst, u) }
-        Linki.pogoda(u) -> m.pokaz(ZakladkaApp.Cel.Pogoda)
-        Linki.glowna(u) -> m.naStart()
-        else -> otworzWSystemie(kontekst, u)
-    }
+    val c = Trasa.cel(u.toString(), m.kategorieSubportali.keys) ?: return
+    if (c is CelLinku.Podstrona && c.slug == slug) return
+    Trasa.otworz(m, kontekst, c, u.toString())
 }
 
 /**
@@ -118,7 +112,7 @@ private fun obsluzLink(m: Magazyn, kontekst: Context, slug: String, u: Uri) {
  * do [link], a nie do tego samego widoku; błąd wczytania strony do [blad].
  */
 @Composable
-private fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: () -> Unit, modifier: Modifier) {
+fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: () -> Unit, modifier: Modifier) {
     val m = LocalMagazyn.current
     val b = LocalBarwy.current
     val powiekszenie = (LocalDensity.current.fontScale * 100 * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]).roundToInt()
@@ -130,7 +124,7 @@ private fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: 
             WebView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // skrypty tylko na stronie dla aplikacji z tvml.pl (adres z config.pages), treść z API bez nich
-                settings.javaScriptEnabled = adres?.let { Uri.parse(it) }?.let { it.scheme == "https" && it.host?.endsWith("tvml.pl") == true } == true
+                settings.javaScriptEnabled = adres?.let { Uri.parse(it) }?.let { it.scheme == "https" && naszaDomena(it.host) } == true
                 settings.domStorageEnabled = settings.javaScriptEnabled
                 settings.javaScriptCanOpenWindowsAutomatically = false
                 settings.setSupportMultipleWindows(false)

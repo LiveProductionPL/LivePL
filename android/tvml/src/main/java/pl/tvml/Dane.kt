@@ -157,14 +157,22 @@ class Pogoda(j: JSONObject) {
     }
 }
 
-/** Zakładka dolnego paska ustawiana w panelu (config.tabs). */
-data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val cel: Cel) {
+/**
+ * Zakładka dolnego paska ustawiana w panelu (config.tabs). [ikonaAdres]: ikona z adresu obrazka (iconUrl, API 1.11.0,
+ * jednokolorowa, barwiona jak pozostałe); do czasu wczytania i bez niej stała ikona [ikona].
+ */
+data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val cel: Cel, val ikonaAdres: String? = null) {
     sealed interface Cel {
         data object Start : Cel
         data object Pogoda : Cel
         data object Wideo : Cel
         data object Wiecej : Cel
         data class Kategoria(val slug: String) : Cel
+        /**
+         * Zakładka ze stroną tvml.pl (TVML 2.4): target „page” (podstrona [slug], appUrl = wersja dla aplikacji)
+         * albo „web” (dowolny adres tvml.pl, [slug] null).
+         */
+        data class Strona(val slug: String?, val adres: String, val adresApp: String?) : Cel
     }
 
     companion object {
@@ -178,20 +186,35 @@ data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val
             wiecej,
         )
 
+        /** Adres https z tvml.pl (strona w zakładce, w bloku, wersja dla aplikacji); inne adresy = null. */
+        fun adresTvml(a: String): String? = a.trim().takeIf {
+            val u = runCatching { android.net.Uri.parse(it) }.getOrNull()
+            u?.scheme == "https" && u.host.let { h -> h == "tvml.pl" || h == "www.tvml.pl" }
+        }
+
+        /** Zakładka z config; nieznany cel, zbyt stara wersja aplikacji (minVersion) albo strona bez adresu tvml.pl = null. */
         fun z(j: JSONObject): ZakladkaApp? {
+            if (!Wersja.conajmniej(Wersja.minimalna(j.opt("minVersion")))) return null
             val cel = j.s("target")
             val c: Cel = when (cel) {
                 "home" -> Cel.Start
                 "video" -> Cel.Wideo
                 "weather" -> Cel.Pogoda
                 "more" -> Cel.Wiecej
+                "page" -> {
+                    val slug = j.s("page").trim().ifEmpty { null }
+                    val adres = adresTvml(j.s("url")) ?: slug?.let { "${Siec.BAZA}strona/$it" } ?: return null
+                    Cel.Strona(slug, adres, adresTvml(j.s("appUrl")))
+                }
+                "web" -> Cel.Strona(null, adresTvml(j.s("url")) ?: return null, null)
                 else -> {
                     val i = cel.indexOf(':')
                     if (i < 0) return null
                     Cel.Kategoria(cel.substring(i + 1))
                 }
             }
-            return ZakladkaApp(j.s("id").ifEmpty { cel }, j.s("title"), j.s("icon"), c)
+            val ikonaAdres = j.s("iconUrl").trim().takeIf { it.startsWith("https://") }
+            return ZakladkaApp(j.s("id").ifEmpty { cel }, j.s("title"), j.s("icon"), c, ikonaAdres)
         }
     }
 }
@@ -205,7 +228,21 @@ data class BlokStartu(
     val ankieta: String? = null,
     /** Blok „banner” (API 1.10.0): obraz, tytuł, tekst i przycisk z adresem z panelu. */
     val baner: Baner? = null,
+    /** Blok „web” (API 1.11.0, TVML 2.4): podstrona tvml.pl osadzona na Starcie. */
+    val web: Web? = null,
+    /** Blok „cards” (API 1.11.0, TVML 2.4): kafelki z obrazkiem, tytułem, plakietką i linkiem. */
+    val kafelki: Kafelki? = null,
 ) {
+    /**
+     * Strona w bloku: [adres] do wczytania (appUrl z widok=app&osadzony=1: bez nagłówka strony, z wysyłaniem wysokości),
+     * [wysokosc] startowa w dp (80–2000), [auto] = wysokość ze strony (tvml-height), najwyżej [maks] dp.
+     */
+    data class Web(val adres: String, val wysokosc: Int, val auto: Boolean, val maks: Int)
+
+    /** [kolumny] 1–3, kafelki 1–12. [Kafelek.adresApp] = wersja strony dla aplikacji, gdy aplikacja nie zna adresu. */
+    data class Kafelki(val kolumny: Int, val elementy: List<Kafelek>)
+    data class Kafelek(val tytul: String, val obraz: String?, val adres: String, val adresApp: String?, val plakietka: String?)
+
     /**
      * Baner na Starcie ustawiany w panelu (Karol 28.11: „trzeba dac w nowej wersji opcje tez ze mozamy dodac jakis baner
      * gdzie podzie jakas podstorna”). Format od TVML Connect; serwer wysyła blok tylko w oknie from–until.
@@ -216,7 +253,7 @@ data class BlokStartu(
     )
 
     companion object {
-        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner")
+        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner", "web", "cards")
         val domyslne get() = listOf(
             BlokStartu("hero", "hero", "", true, 5, null),
             BlokStartu("weather", "weather", tl("app.weather", "Pogoda"), true, 0, null),
@@ -229,6 +266,8 @@ data class BlokStartu(
         fun z(j: JSONObject, nr: Int): BlokStartu? {
             val typ = j.s("type")
             if (typ !in znane) return null
+            // blok dla nowszej wersji aplikacji (minVersion {"ios": "2.4", "android": "2.4"}) znika bez błędu
+            if (!Wersja.conajmniej(Wersja.minimalna(j.opt("minVersion")))) return null
             val p = j.o("props")
             // artykuły sponsorowane są w aplikacji wyłączone (Karol, 22.11.2026): bez list z ich kategorią albo flagą
             if (p.s("category") == Artykul.SPONSOROWANE || p.b("sponsored")) return null
@@ -242,12 +281,40 @@ data class BlokStartu(
                     adres, p.s("appUrl").trim().takeIf { it.startsWith("https://") },
                 )
             } else null
+            // strona tvml.pl w bloku: tylko https tvml.pl, appUrl (osadzony=1) przed url; bez adresu blok pomijany
+            val web = if (typ == "web") {
+                val adres = ZakladkaApp.adresTvml(p.s("appUrl")) ?: ZakladkaApp.adresTvml(p.s("url"))?.let(::osadzona) ?: return null
+                val wysokosc = (p.d("height")?.toInt() ?: 320).coerceIn(80, 2000)
+                Web(adres, wysokosc, !p.has("autoHeight") || p.b("autoHeight"), (p.d("maxHeight")?.toInt() ?: 1600).coerceIn(wysokosc, 4000))
+            } else null
+            val kafelki = if (typ == "cards") {
+                val elementy = p.lista("items").mapNotNull { k ->
+                    val tytul = Html.tekst(k.s("title")).take(60)
+                    val adres = k.s("url").trim().takeIf { it.startsWith("https://") }
+                    if (tytul.isEmpty() || adres == null) null
+                    else Kafelek(
+                        tytul, k.s("image").trim().takeIf { it.startsWith("https://") }, adres, ZakladkaApp.adresTvml(k.s("appUrl")),
+                        Html.tekst(k.s("badge")).take(20).ifEmpty { null },
+                    )
+                }.take(12)
+                if (elementy.isEmpty()) return null
+                Kafelki((p.d("columns")?.toInt() ?: 2).coerceIn(1, 3), elementy)
+            } else null
             return BlokStartu(
                 j.s("id").ifEmpty { "$typ-$nr" }, typ, Html.tekst(j.s("title")), p.b("hideTitle"), p.i("limit"),
-                p.s("category").ifEmpty { null }, p.s("pollId").ifEmpty { null }, baner,
+                p.s("category").ifEmpty { null }, p.s("pollId").ifEmpty { null }, baner, web, kafelki,
             )
         }
     }
+}
+
+/** Podstrona w bloku „web” bez appUrl: wersja dla aplikacji bez nagłówka strony (widok=app&osadzony=1). */
+private fun osadzona(adres: String): String {
+    val u = android.net.Uri.parse(adres)
+    val b = u.buildUpon()
+    if (u.getQueryParameter("widok") == null) b.appendQueryParameter("widok", "app")
+    if (u.getQueryParameter("osadzony") == null) b.appendQueryParameter("osadzony", "1")
+    return b.build().toString()
 }
 
 class Gmina(j: JSONObject) {

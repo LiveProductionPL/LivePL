@@ -67,7 +67,7 @@ data class Komunikat(val id: String, val tytul: String, val tekst: String, val p
             val poziom = j.s("level").takeIf { it in setOf("info", "warning", "urgent") } ?: "info"
             return Komunikat(
                 j.s("id").ifEmpty { "$tytul|$tekst" }, tytul, tekst, poziom,
-                j.s("link").ifEmpty { null }, j.s("linkLabel").ifEmpty { tl("app.readMore", "Więcej") },
+                j.s("link").ifEmpty { j.s("url") }.ifEmpty { null }, j.s("linkLabel").ifEmpty { tl("app.readMore", "Więcej") },
             )
         }
     }
@@ -138,7 +138,8 @@ private fun BanerKomunikatu(k: Komunikat, m: Magazyn) {
         Modifier.fillMaxWidth().background(tlo)
             .then(
                 if (k.link != null) Modifier.clickable(role = Role.Button, onClickLabel = k.etykieta) {
-                    if (k.link == "sklep") AktualizacjaAplikacji.otworzSklep(kontekst) else otworzStrone(kontekst, k.link)
+                    // jedna trasa linków (TVML 2.4): „sklep”, ekrany aplikacji, strony tvml.pl w oknie aplikacji, reszta w przeglądarce
+                    Trasa.otworz(m, kontekst, k.link)
                 } else Modifier,
             )
             .padding(start = 16.dp, end = if (k.pilny) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
