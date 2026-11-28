@@ -184,6 +184,11 @@ extension Magazyn {
     }
 
     func idz(_ t: Trasa, adres: URL) {
+        // zakładka „web” z tym adresem (np. tvml.pl/wydarzenia) ma pierwszeństwo przed ekranem aplikacji (kontrakt 2.4)
+        if Linki.tvml(adres), adres.host != nil, let z = zakladkaWWW(adres) {
+            zakladka = z.id
+            return
+        }
         switch t {
         case .start:
             naStart()
@@ -247,15 +252,24 @@ extension Magazyn {
         case .alert:
             if wlaczona("alerts") { oknoStrony = StronaWWW(sciezka: "#alert") }
         case .wAplikacji(let u):
-            // zakładka „web” z tym samym adresem, jeśli jest
-            if let z = zakladki.first(where: { if case .www(let w) = $0.cel { return w.path == u.path } else { return false } }) {
-                zakladka = z.id
-            } else {
-                otworz(EkranWiecej.www(u))
-            }
+            otworz(EkranWiecej.www(u))
         case .naZewnatrz(let u):
             UIApplication.shared.open(u)
         }
+    }
+
+    /// Zakładka „web” z tą samą ścieżką (bez /uk/, /en/ i końcowego „/”).
+    private func zakladkaWWW(_ u: URL) -> ZakladkaApp? {
+        func sciezka(_ x: URL) -> String {
+            var c = x.pathComponents.filter { $0 != "/" }
+            if let j = c.first, j == "uk" || j == "en" { c.removeFirst() }
+            return c.joined(separator: "/").lowercased()
+        }
+        // adres z parametrami (np. /wydarzenia?id=5) albo kotwicą prowadzi do swojego ekranu, a nie do zakładki
+        let parametry = (URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems ?? []).filter { !["widok", "motyw"].contains($0.name) }
+        let szukana = sciezka(u)
+        guard !szukana.isEmpty, parametry.isEmpty, u.fragment == nil else { return nil }
+        return zakladki.first { if case .www(let w) = $0.cel { return sciezka(w) == szukana } else { return false } }
     }
 
     /// Kategoria albo subportal: zakładka z panelu, jeśli jest, a jeśli nie, lista na bieżącej zakładce.
