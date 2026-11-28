@@ -169,8 +169,9 @@ struct BlokWidok: View {
                     }
                 }
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: {
-                    Text(Napisy.t("app.allEvents", "Wszystkie wydarzenia na tvml.pl")).czcionka(14, .semibold)
+                // TVML 2.4: lista w aplikacji zamiast portalu w oknie Safari (bez cookies i statystyk, Panel-TVML#276)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: {
+                    Text(Napisy.t("app.allEventsList", "Wszystkie wydarzenia")).czcionka(14, .semibold)
                 }
             }
         case "poll":
@@ -199,8 +200,9 @@ struct BlokWidok: View {
                 }
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
                 .sheet(item: $ogloszenie) { OgloszenieWidok(ogloszenie: $0) }
-                Button { strona = StronaWWW(sciezka: "lista/ogloszenia") } label: {
-                    Text(Napisy.t("app.classifiedsAll", "Wszystkie ogłoszenia na tvml.pl")).czcionka(14, .semibold)
+                // TVML 2.4: ogłoszenia w aplikacji zamiast portalu w oknie Safari
+                Button { m.otworz(EkranWiecej.ogloszenia) } label: {
+                    Text(Napisy.t("app.classifiedsAllList", "Wszystkie ogłoszenia")).czcionka(14, .semibold)
                 }
             }
         case "counties":
@@ -1262,8 +1264,8 @@ struct KalendarzWidok: View {
             } else if listaDnia == nil {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             } else if dzienNaStronie {
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: {
-                    Text(Napisy.t("app.dayOnWebsite", "Szczegóły tego dnia są na tvml.pl")).czcionka(14, .semibold)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: {
+                    Text(Napisy.t("app.allEventsList", "Wszystkie wydarzenia")).czcionka(14, .semibold)
                 }
             } else {
                 Text(Napisy.t("app.noEventsDay", "Brak wydarzeń tego dnia.")).czcionka(14).foregroundStyle(Barwy.slaby)
@@ -1272,7 +1274,8 @@ struct KalendarzWidok: View {
             HStack {
                 Button { strona = StronaWWW(sciezka: "wydarzenia#dodaj") } label: { Text(Napisy.t("app.eventSubmit", "Zgłoś wydarzenie")).czcionka(14, .semibold) }
                 Spacer()
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: { Text(Napisy.t("app.eventsAllShort", "Wszystkie")).czcionka(14, .semibold) }
+                // TVML 2.4: lista w aplikacji; „Zgłoś wydarzenie” zostaje w oknie Safari (przeglądarka systemu)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: { Text(Napisy.t("app.eventsAllShort", "Wszystkie")).czcionka(14, .semibold) }
             }
         }
         .padding(14)
