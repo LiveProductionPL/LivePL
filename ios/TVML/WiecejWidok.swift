@@ -386,6 +386,9 @@ struct HtmlWidok: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let k = WKWebViewConfiguration()
         k.defaultWebpagePreferences.allowsContentJavaScript = false
+        // „TVMLApp/2.4 (iOS …)” w UA: tvml.pl rozpoznaje okno aplikacji (bez nagłówka, stopki, cookies i statystyk,
+        // Panel-TVML#276), także po przekierowaniu, które zgubi ?widok=app
+        k.applicationNameForUserAgent = Siec.agent
         let w = WKWebView(frame: .zero, configuration: k)
         w.navigationDelegate = context.coordinator
         w.isOpaque = false
