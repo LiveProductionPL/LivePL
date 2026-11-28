@@ -51,7 +51,9 @@ start() {
   zywy || koniec "przed $nazwa"
   adb shell cmd uimode night "$noc" > /dev/null
   adb shell am force-stop "$ID"
-  timeout 60 adb shell am start -W -n "$ID/pl.tvml.MainActivity" --es jezyk pl --ez bezPowiadomien true --ez scenaWbudowana true "$@" > /dev/null
+  # DODATKI z workflow (np. --es motyw zwykly): wariant przy awarii emulatora z motywem z serwera
+  # shellcheck disable=SC2086
+  timeout 60 adb shell am start -W -n "$ID/pl.tvml.MainActivity" --es jezyk pl --ez bezPowiadomien true --ez scenaWbudowana true "$@" ${DODATKI:-} > /dev/null
   sleep "$CZEKAJ"
   zywy || koniec "po starcie $nazwa"
   zrzut "$nazwa"

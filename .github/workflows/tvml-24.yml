@@ -21,9 +21,21 @@ concurrency:
 
 jobs:
   zrzuty:
-    name: TVML 2.4 debug i zrzuty
+    name: TVML 2.4 debug i zrzuty (${{ matrix.nazwa }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # emulator GitHuba padał ok. 10 s po starcie TVML (od 28.11, motyw Andrzejek; przebieg 46200562032, sama aplikacja
+    # bez błędu): dwie próby naraz, zwykły motyw i scena zimowa z argumentów albo grafika w samym emulatorze (-gpu guest)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nazwa: motyw-zwykly
+            gpu: swiftshader_indirect
+            dodatki: "--es motyw zwykly --es scena leszno-zima"
+          - nazwa: gpu-guest
+            gpu: guest
+            dodatki: ""
     steps:
       - uses: actions/checkout@v7
 
@@ -45,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tvml24-debug-${{ github.run_number }}
+          name: tvml24-debug-${{ github.run_number }}-${{ matrix.nazwa }}
           path: |
             android/tvml/build/outputs/apk/debug/*.apk
             android/tvml/build/reports/lint-results-*.html
@@ -72,12 +84,12 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: bash android/narzedzia/zrzuty-tvml24.sh android/tvml/build/outputs/apk/debug/tvml-debug.apk zrzuty
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          script: DODATKI="${{ matrix.dodatki }}" bash android/narzedzia/zrzuty-tvml24.sh android/tvml/build/outputs/apk/debug/tvml-debug.apk zrzuty
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tvml24-zrzuty-${{ github.run_number }}
+          name: tvml24-zrzuty-${{ github.run_number }}-${{ matrix.nazwa }}
           path: zrzuty/
           retention-days: 7
