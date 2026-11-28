@@ -107,7 +107,7 @@ struct Glowny: View {
                                 pasek: Motyw.Pasek(etykieta: "ANDRZEJKI", tekst: "Andrzejkowe wróżby z TVML.PL – stuknij i sprawdź, co Cię czeka!",
                                                    adres: URL(string: "https://tvml.pl/strona/andrzejki")))
             case "bloki24":
-                // zrzut TVML 2.4: kafelki z panelu (blok cards) i podstrona w bloku (blok web) na górze Startu
+                // zrzut TVML 2.4: podstrona w bloku (blok web) i kafelki z panelu (blok cards) na górze Startu
                 let obrazy = m.najnowsze.dropFirst(3).prefix(4).compactMap { $0.miniatura(600)?.absoluteString }
                 func kafel(_ t: String, _ u: String, _ i: Int, _ p: String? = nil) -> Slownik {
                     var k: Slownik = ["title": t, "url": u]
@@ -125,7 +125,8 @@ struct Glowny: View {
                 let kafelki: Slownik = ["id": "kafelki-zrzut", "type": "cards", "title": "Na skróty", "props": propsKafelkow]
                 let propsStrony: Slownik = ["url": "https://tvml.pl/strona/andrzejki", "height": 320, "autoHeight": true, "maxHeight": 900]
                 let strona: Slownik = ["id": "strona-zrzut", "type": "web", "title": "Andrzejki", "props": propsStrony]
-                for j in [strona, kafelki] { if let b = BlokStartu(j) { m.bloki.insert(b, at: 0) } }
+                // blok strony na samej górze (wysokość z app-wysokosc.js na tvml.pl), kafelki pod nim
+                for j in [kafelki, strona] { if let b = BlokStartu(j) { m.bloki.insert(b, at: 0) } }
             default: break
             }
         }
