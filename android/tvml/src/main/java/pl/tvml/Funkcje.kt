@@ -23,6 +23,8 @@ class Funkcje(private val stan: Map<String, Boolean>) {
         const val BLOK_WEB = "blockWeb"
         const val BLOK_KAFELKI = "blockCards"
         const val ZAKLADKA_STRONA = "tabPage"
+        /** Ikony pogody z serwera (config.weatherIcons); wyłączone = wbudowane. */
+        const val IKONY_POGODY = "weatherIconsRemote"
 
         val wszystkie = Funkcje(emptyMap())
 

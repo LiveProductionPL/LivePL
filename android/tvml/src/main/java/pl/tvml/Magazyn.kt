@@ -620,6 +620,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         funkcje = Funkcje.z(konf.optJSONObject("features"))
         val mo = konf.o("modules")
         moduly = mo.keys().asSequence().filter { mo.opt(it) is Boolean }.associateWith { mo.optBoolean(it) }
+        // ikony pogody z serwera (TVML 2.4): nowa wersja pliku pobiera się w tle, bez niej wbudowane
+        IkonyZSerwera.zKonfiguracji(konf.optJSONObject("weatherIcons"), funkcja(Funkcje.IKONY_POGODY), zakres)
         val z = konf.lista("tabs").mapNotNull(ZakladkaApp::z).filter(::zakladkaWlaczona)
         if (z.isNotEmpty()) {
             val gotowe = z.take(5).toMutableList()

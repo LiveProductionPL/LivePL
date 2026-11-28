@@ -53,7 +53,8 @@ object IkonyPogodyStrony {
     /** resolve(icon, opts): stan zestawu i wariant nocny z klucza API, opisu i temperatury (bez kodu WMO i godziny). */
     fun stan(klucz: String, noc: Boolean, opis: String? = null, temp: Double? = null): Pair<String, Boolean> {
         val k = klucz.trim().lowercase()
-        val al = ALIASY[k] ?: ("clear" to null)
+        // od TVML 2.4 tabela z serwera (ikony-pogody.json, api[klucz]), wbudowana jako zapas
+        val al = IkonyZSerwera.alias(k) ?: ALIASY[k] ?: ("clear" to null)
         var s = al.first
         val d = opis?.lowercase().orEmpty()
         if (d.isNotEmpty()) {
@@ -317,21 +318,26 @@ object IkonyPogodyStrony {
 
     private val pamiec = LruCache<String, ImageBitmap>(48)
 
-    /** Ikona jako obrazek [px]×[px] (pamięć według stanu, nocy i rozmiaru). */
+    /**
+     * Ikona jako obrazek [px]×[px] (pamięć według wersji ikon, stanu, nocy i rozmiaru). Od TVML 2.4 SVG z serwera
+     * ([IkonyZSerwera]), a bez niego wbudowany.
+     */
     fun obraz(stan: String, noc: Boolean, px: Int): ImageBitmap? {
-        val klucz = "$stan|$noc|$px"
+        val zSerwera = IkonyZSerwera.svg(stan, noc)
+        val zrodlo = zSerwera ?: svg(stan, noc)
+        val klucz = "${if (zSerwera != null) IkonyZSerwera.wersja else "wbud"}|$stan|$noc|$px"
         pamiec.get(klucz)?.let { return it }
         return runCatching {
             val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(bmp)
             // miękki cień w granacie marki jak feDropShadow na stronie (dy 1,2, przezroczystość 0,28)
-            val cien = svg(stan, noc).replace(Regex("""(fill|stroke)="(?!none)[^"]*""""), "$1=\"#0a1f44\"")
+            val cien = zrodlo.replace(Regex("""(fill|stroke)="(?!none)[^"]*""""), "$1=\"#0a1f44\"")
             val dy = px * 1.2f / 64f
             val warstwa = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
             com.caverock.androidsvg.SVG.getFromString(cien).renderToCanvas(android.graphics.Canvas(warstwa), RectF(0f, dy, px.toFloat(), px + dy))
             c.drawBitmap(warstwa, 0f, 0f, android.graphics.Paint().apply { alpha = (0.28f * 255).toInt() })
             warstwa.recycle()
-            com.caverock.androidsvg.SVG.getFromString(svg(stan, noc)).renderToCanvas(c, RectF(0f, 0f, px.toFloat(), px.toFloat()))
+            com.caverock.androidsvg.SVG.getFromString(zrodlo).renderToCanvas(c, RectF(0f, 0f, px.toFloat(), px.toFloat()))
             bmp.asImageBitmap()
         }.getOrNull()?.also { pamiec.put(klucz, it) }
     }
@@ -341,7 +347,9 @@ object IkonyPogodyStrony {
 @Composable
 fun IkonaPogodyStrony(klucz: String, noc: Boolean, rozmiar: Dp, modifier: Modifier = Modifier, opis: String? = null, temp: Double? = null) {
     val px = with(LocalDensity.current) { rozmiar.roundToPx() }.coerceAtLeast(1)
-    val (stan, wariantNocny) = IkonyPogodyStrony.stan(klucz, noc, opis, temp)
-    val obraz = remember(stan, wariantNocny, px) { IkonyPogodyStrony.obraz(stan, wariantNocny, px) }
+    // nowe ikony z serwera (IkonyZSerwera.pokolenie) rysują się od razu, bez ponownego uruchomienia
+    val pokolenie = IkonyZSerwera.pokolenie
+    val (stan, wariantNocny) = remember(klucz, noc, opis, temp, pokolenie) { IkonyPogodyStrony.stan(klucz, noc, opis, temp) }
+    val obraz = remember(stan, wariantNocny, px, pokolenie) { IkonyPogodyStrony.obraz(stan, wariantNocny, px) }
     if (obraz != null) Image(obraz, null, modifier.size(rozmiar).clearAndSetSemantics { })
 }
