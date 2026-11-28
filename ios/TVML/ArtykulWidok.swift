@@ -80,6 +80,8 @@ struct ArtykulWidok: View {
                     }
                     HStack(spacing: 8) {
                         // lektor czyta w języku pokazanego tekstu: oryginał po polsku, tłumaczenie po ukraińsku albo angielsku
+                        // lektor wyłączony w panelu (config.features.tts, TVML 2.4): bez przycisku
+                        if m.wlaczona("tts") {
                         Button { lektor.przelacz(tekstDoCzytania, jezyk: a.przetlumaczony ? Jezyk.biezacy : "pl", tytul: a.tytul) } label: {
                             Label(lektor.mowi ? Napisy.t("app.stopListening", "Zatrzymaj") : Napisy.t("app.listen", "Odsłuchaj"),
                                   systemImage: lektor.mowi ? "stop.fill" : "speaker.wave.2")
@@ -90,6 +92,7 @@ struct ArtykulWidok: View {
                                 .foregroundStyle(lektor.mowi ? Barwy.link : Barwy.tekst)
                                 .background(lektor.mowi ? Barwy.link.opacity(0.1) : Color.clear, in: Capsule())
                                 .overlay(Capsule().stroke(lektor.mowi ? Barwy.link : Barwy.ramka))
+                        }
                         }
                         Spacer()
                         Button { m.przelaczZapis(a) } label: {

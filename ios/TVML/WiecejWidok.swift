@@ -43,11 +43,14 @@ struct WiecejWidok: View {
 
     var body: some View {
         List {
-            Section {
-                // formularz Alertu TVML od razu: w aplikacji (AlertWidok) albo tvml.pl/#alert, gdy serwer go nie zgłasza
-                Button { strona = StronaWWW(sciezka: "#alert") } label: {
-                    Label(Napisy.t("app.reportIncident", "Zgłoś zdarzenie (Alert TVML)"), systemImage: "exclamationmark.triangle")
-                        .czcionka(16, .bold).foregroundStyle(Color(hex: "#c8102e"))
+            // Alert TVML wyłączony w panelu (config.features.alerts): bez przycisku
+            if m.wlaczona("alerts") {
+                Section {
+                    // formularz Alertu TVML od razu: w aplikacji (AlertWidok) albo tvml.pl/#alert, gdy serwer go nie zgłasza
+                    Button { strona = StronaWWW(sciezka: "#alert") } label: {
+                        Label(Napisy.t("app.reportIncident", "Zgłoś zdarzenie (Alert TVML)"), systemImage: "exclamationmark.triangle")
+                            .czcionka(16, .bold).foregroundStyle(Color(hex: "#c8102e"))
+                    }
                 }
             }
             Section(Napisy.t("app.mine", "Moje")) {
@@ -216,6 +219,12 @@ enum EkranWiecej: Hashable {
     case zapisane, ogloszenia, fotorelacje, powiadomienia
     case strona(String)
     case wydarzenie(Wydarzenie)
+    /// TVML 2.4, ekrany z adresu (Trasa.swift): strona tvml.pl w oknie aplikacji, kategoria (slug, tytuł),
+    /// kalendarz, sonda, powiat i najczęściej czytane
+    case www(URL)
+    case kategoria(String, String)
+    case wydarzenia, powiat, najczytniejsze
+    case sonda(String)
 }
 
 struct EkranWiecejWidok: View {
@@ -229,6 +238,12 @@ struct EkranWiecejWidok: View {
         case .fotorelacje: FotorelacjeWidok().kolumna()
         case .strona(let slug): PodstronaWidok(slug: slug).kolumna()
         case .wydarzenie(let w): WydarzenieWidok(poczatkowe: w).kolumna()
+        case .www(let u): StronaWAplikacji(adres: u).kolumna()
+        case .kategoria(let slug, let tytul): ListaKategorii(slug: slug, tytul: tytul, zPowrotem: true).kolumna().toolbar(.hidden, for: .navigationBar)
+        case .wydarzenia: ListaWydarzen().kolumna()
+        case .powiat: ListaPowiatu().kolumna()
+        case .najczytniejsze: ListaNajczytniejszych().kolumna()
+        case .sonda(let id): EkranSondy(id: id).kolumna()
         }
     }
 }
@@ -241,6 +256,8 @@ struct PodstronaWidok: View {
     @Environment(\.colorScheme) private var schemat
     @Environment(\.openURL) private var otworzAdres
     let slug: String
+    /// false: podstrona jako zakładka z panelu (target „page”, TVML 2.4), bez „Wróć”
+    var zPowrotem = true
     @State private var tresc: TrescPodstrony?
     @State private var laduje = true
     /// strona dla aplikacji (appUrl) nie wczytała się: zostaje treść z API
@@ -250,18 +267,20 @@ struct PodstronaWidok: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { wroc() } label: {
-                HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
+            if zPowrotem {
+                Button { wroc() } label: {
+                    HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
+                }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
             VStack(alignment: .leading, spacing: 4) {
                 Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 if let d = tresc?.aktualizacja {
                     Text(Napisy.t("app.updated", "Aktualizacja") + ": " + PodstronaWidok.data.string(from: d)).czcionka(12).foregroundStyle(Barwy.slaby)
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 6)
+            .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, zPowrotem ? 0 : 12)
             if let u = adresDlaAplikacji, !bladStronyApp {
                 // najpierw strona dla aplikacji z config.pages (appUrl), jak na Androidzie: ma skrypty (np. salon
                 // wróżb Andrzejek) i kotwice tej strony; treść z API zostaje zapasem (Karol 28.11: linki wróżb nie działały)
@@ -302,17 +321,10 @@ struct PodstronaWidok: View {
         return URL(string: baza + (baza.contains("?") ? "&" : "?") + "motyw=" + (schemat == .dark ? "ciemny" : "jasny"))
     }
 
-    /// Linki w treści: inne podstrony i artykuły tvml.pl w aplikacji, reszta w systemie (Safari, poczta, telefon).
+    /// Linki w treści: jedna trasa dla wszystkich adresów (Trasa.swift, TVML 2.4); link do tej samej podstrony nic nie robi.
     private func obsluz(_ u: URL) {
-        if let s = Linki.podstrona(u) {
-            if s != slug { m.otworz(EkranWiecej.strona(s)) }
-        } else if let id = Linki.artykul(u) {
-            Task { @MainActor in
-                if let a = await m.artykul(id) { m.otworz(a) } else { otworzAdres(u) }
-            }
-        } else {
-            otworzAdres(u)
-        }
+        if let s = Linki.podstrona(u), s == slug { return }
+        m.otworzAdres(u)
     }
 
     static let data: DateFormatter = {

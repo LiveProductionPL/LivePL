@@ -102,6 +102,9 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   # baner Startu z panelu (blok banner, przykład) i belka motywu z adresem; nic nie idzie do serwera
   zrzut 26-tvml-baner light -ekran baner -tvml-jezyk pl
   zrzut 27-tvml-baner-noc dark -ekran baner -tvml-jezyk pl
+  # TVML 2.4: kafelki i podstrona w bloku na Starcie
+  zrzut 28-tvml-bloki24 light -ekran bloki24 -tvml-jezyk pl
+  zrzut 29-tvml-bloki24-noc dark -ekran bloki24 -tvml-jezyk pl
   # „Większy tekst” na poziomie AX3 (górna granica w aplikacji)
   xcrun simctl ui "$UDID" content_size accessibility-extra-large || true
   zrzut 15-tvml-duzy-tekst light

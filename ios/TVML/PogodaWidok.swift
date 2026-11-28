@@ -12,7 +12,7 @@ struct PogodaWidok: View {
         let s = m.aktywnaScena
         let warunki = WarunkiSceny.z(stan: p?.ikona ?? "", efekt: p?.efekt, dzien: p?.dzien ?? true,
                                      ustawienia: m.ustawieniaScen[p?.ikona ?? ""], karta: false, bezRuchu: bezRuchu)
-        let zeStrony: URL? = m.podgladDnia == nil ? AdresSceny.url(tryb: "zakladka", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
+        let zeStrony: URL? = m.podgladDnia == nil && m.wlaczona("siteScene") ? AdresSceny.url(tryb: "zakladka", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
         return ScenaZZapasem(adres: zeStrony) { stoi in
             if let svg = s.svg {
                 TloSVG(adres: warunki.noc ? (s.svgNoc ?? svg) : svg, przyciemnij: warunki.noc && s.svgNoc == nil)

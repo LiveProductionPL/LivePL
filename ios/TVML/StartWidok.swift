@@ -177,6 +177,17 @@ struct BlokWidok: View {
             BlokSpotlight(blok: blok, strona: $strona)
         case "banner":
             if let b = blok.baner { BanerStartu(baner: b, zapasowyTytul: blok.tytul) }
+        case "web":
+            // TVML 2.4: podstrona tvml.pl w bloku (BlokStrony.swift)
+            if let s = blok.strona {
+                tytul
+                BlokStrony(strona: s)
+            }
+        case "cards":
+            if let k = blok.kafelki {
+                tytul
+                KafelkiStartu(kafelki: k)
+            }
         case "classifieds":
             if !m.ogloszenia.isEmpty {
                 Naglowek(tytul: blok.tytul.isEmpty ? Napisy.t("app.classifieds", "Ogłoszenia drobne") : blok.tytul)
@@ -349,12 +360,21 @@ struct ListaGminy: View {
 /// Lista jednej kategorii (zakładka Sport, a później także subportale z panelu).
 struct ListaKategorii: View {
     @EnvironmentObject private var m: Magazyn
+    @Environment(\.dismiss) private var wroc
     let slug: String
     let tytul: String
+    /// true: lista otwarta z adresu (Trasa.swift), nie jako zakładka
+    var zPowrotem = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if zPowrotem {
+                    Button { wroc() } label: {
+                        HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
+                            .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
+                    }
+                }
                 Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
                 let lista = m.wKategorii[slug] ?? []
                 if lista.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
@@ -710,7 +730,7 @@ struct KafelPogody: View {
         let linie = m.podgladDnia.map { PaletaBelki.linie(scena, swieto: nil, imieniny: nil, dzisiaj: $0) }
             ?? PaletaBelki.linie(scena, swieto: m.dzisiaj?.swieto, imieniny: imieniny)
         // scena prosto ze strony; w podglądzie dnia (Xcode) zostaje wbudowana, bo strona pokazuje dzisiejszy dzień
-        let zeStrony: URL? = m.podgladDnia == nil ? AdresSceny.url(tryb: "karta", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
+        let zeStrony: URL? = m.podgladDnia == nil && m.wlaczona("siteScene") ? AdresSceny.url(tryb: "karta", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
         Button { m.pokaz(.pogoda) } label: {
             KartaPogody(temperatura: m.pogoda.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–",
                         opis: m.pogoda?.opis ?? "",

@@ -696,6 +696,17 @@ final class Magazyn: ObservableObject {
     var zegarPodgladu: Task<Void, Never>?
     @Published var arkuszPogody = false
     @Published var arkuszWideo = false
+    /// TVML 2.4 (Trasa.swift): okno strony (#alert) i film otwarte z adresu; push z adresem czeka na pierwszy config.
+    @Published var oknoStrony: StronaWWW?
+    @Published var filmDoOtwarcia: Film?
+    var konfigGotowa = false
+    var odlozonyAdres: URL?
+    /// Nazwy kategorii z config.categories (tytuł listy otwartej z adresu).
+    var nazwyKategorii: [String: String] = [:]
+    /// Funkcje wyłączone w panelu dla iOS albo dopiero od wyższej wersji (config.features, API 1.11.0).
+    @Published var wylaczone: Set<String> = []
+    /// Ikony zakładek z iconUrl (PNG z panelu), barwione jak ikony systemowe.
+    @Published var ikonyZakladek: [URL: UIImage] = [:]
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {
         didSet { UserDefaults.standard.set(zapisane, forKey: "tvml-zapisane") }
     }
@@ -772,6 +783,8 @@ final class Magazyn: ObservableObject {
         Napisy.ustaw(konf.slownik("i18n"))
         // formularz „Zgłoś zdarzenie” w aplikacji (config.alerts.native); bez klucza dalej tvml.pl/#alert
         UstawieniaAlertu.ustaw(konf["alerts"] as? Slownik)
+        // TVML 2.4: wyłączniki funkcji z panelu; bez pola wszystko jak dotąd
+        wylaczone = Funkcje.wylaczone(konf.slownik("features"))
         // push o nowym wpisie: tematy z panelu, gdy serwer ma powiadomienia włączone
         let push = konf.slownik("push")
         tematyPush = push.b("enabled") ? push.lista("topics").compactMap(TematPush.init) : []
@@ -786,7 +799,7 @@ final class Magazyn: ObservableObject {
         if let m = Motyw.zV1(konf.slownik("theme"), wersjaApi: konf.s("apiVersion")) { motywZConfig = m }
         // TestFlight, podgląd dnia: motyw liczony na wybraną chwilę, odświeżenie go nie nadpisuje
         motyw = podgladDnia.map { motywNa($0) } ?? motywZConfig
-        let z = konf.lista("tabs").compactMap(ZakladkaApp.init)
+        let z = konf.lista("tabs").compactMap(ZakladkaApp.init).filter { wlaczona($0) }
         if !z.isEmpty {
             var gotowe = Array(z.prefix(5))
             if !gotowe.contains(where: { $0.cel == .wiecej }) {
@@ -795,10 +808,12 @@ final class Magazyn: ObservableObject {
             }
             zakladki = gotowe
             if !gotowe.contains(where: { $0.id == zakladka }) { zakladka = gotowe[0].id }
+            Task { await wczytajIkonyZakladek() }
         }
         // drugi blok ogłoszeń (np. „popularne”) pokazywałby tę samą listę, więc zostaje pierwszy
         var bylyOgloszenia = false
         let bl = konf.lista("home").compactMap(BlokStartu.init).filter { b in
+            guard wlaczony(b) else { return false }
             guard b.typ == "classifieds" else { return true }
             defer { bylyOgloszenia = true }
             return !bylyOgloszenia
@@ -819,6 +834,7 @@ final class Magazyn: ObservableObject {
             // „TVML.pl - Sport” albo po tłumaczeniu „TVML.pl – Спорт” (półpauza): na przycisku sama nazwa działu
             KategoriaMenu(nazwa: s.s("name").replacingOccurrences(of: #"^TVML\.pl\s*[-–—]\s*"#, with: "", options: .regularExpression), slug: s.s("slug"))
         }
+        for c in konf.lista("categories") where !c.s("slug").isEmpty { nazwyKategorii[c.s("slug")] = Html.tekst(c.s("name")) }
         let aktualnosci = konf.lista("categories").first { $0.s("slug") == "aktualnosci" }.map { Html.tekst($0.s("name")) } ?? ""
         if !sub.isEmpty {
             kategorie = [.init(nazwa: Napisy.t("app.all", "Wszystko"), slug: nil),
@@ -856,6 +872,51 @@ final class Magazyn: ObservableObject {
         }
         for b in bloki where b.typ == "poll" { await wczytajSpotlight(b) }
         return true
+    }
+
+    /// Kalendarz wydarzeń otwarty z adresu (/wydarzenia), gdy Start go jeszcze nie pobrał.
+    func wczytajWydarzenia() async {
+        if let j = (try? await Siec.v1("events", ["limit": "20"])) as? Slownik { wydarzenia = j.lista("items").map(Wydarzenie.init) }
+    }
+
+    /// Jedno wydarzenie (/wydarzenia?id=N): z listy albo z /api/v1/events/{id}.
+    func wydarzenie(_ id: Int) async -> Wydarzenie? {
+        if let w = wydarzenia.first(where: { $0.id == id }) { return w }
+        guard let j = (try? await Siec.v1("events/\(id)")) as? Slownik else { return nil }
+        let d = (j["item"] as? Slownik) ?? (j["event"] as? Slownik) ?? j
+        return d.i("id") > 0 ? Wydarzenie(d) : nil
+    }
+
+    func wlaczona(_ f: String) -> Bool { !wylaczone.contains(f) }
+
+    /// Blok wyłączony w panelu (config.features) znika bez błędu.
+    func wlaczony(_ b: BlokStartu) -> Bool {
+        switch b.typ {
+        case "web": return wlaczona("blockWeb")
+        case "cards": return wlaczona("blockCards")
+        case "poll": return wlaczona("polls")
+        case "alert": return wlaczona("alerts")
+        case "video": return wlaczona("video")
+        default: return true
+        }
+    }
+
+    func wlaczona(_ z: ZakladkaApp) -> Bool {
+        switch z.cel {
+        case .strona, .www: return wlaczona("tabPage")
+        case .wideo: return wlaczona("video")
+        default: return true
+        }
+    }
+
+    /// iconUrl zakładek: PNG z panelu jako szablon 25 pt (barwi go pasek zakładek). SVG i błąd: zostaje ikona systemowa.
+    func wczytajIkonyZakladek() async {
+        for u in zakladki.compactMap(\.ikonaUrl) where ikonyZakladek[u] == nil {
+            guard let (d, odp) = try? await URLSession.shared.data(from: u), (odp as? HTTPURLResponse)?.statusCode == 200,
+                  let obraz = UIImage(data: d), let cg = obraz.cgImage else { continue }
+            let skala = CGFloat(cg.width) / 25
+            ikonyZakladek[u] = UIImage(cgImage: cg, scale: max(skala, 1), orientation: .up).withRenderingMode(.alwaysTemplate)
+        }
     }
 
     /// Kolejne 15 filmów w zakładce Wideo po stuknięciu „Starsze filmy” (cursor=nextCursor). Archiwum na serwerze ma
@@ -1073,11 +1134,14 @@ final class Magazyn: ObservableObject {
 
 /// Zakładka dolnego paska ustawiana w panelu (mobileApp.tabs).
 struct ZakladkaApp: Identifiable, Hashable {
-    enum Cel: Hashable { case start, pogoda, wideo, wiecej, kategoria(String) }
+    /// strona: podstrona /strona/{slug} (target „page”), www: adres tvml.pl (target „web”), TVML 2.4
+    enum Cel: Hashable { case start, pogoda, wideo, wiecej, kategoria(String), strona(String), www(URL) }
     let id: String
     let tytul: String
     let ikona: String
     let cel: Cel
+    /// ikona z panelu (iconUrl, API 1.11.0); ikona systemowa zostaje zapasem
+    var ikonaUrl: URL? = nil
 
     static var wiecej: ZakladkaApp { ZakladkaApp(id: "more", tytul: Napisy.t("app.tab.more", "Więcej"), ikona: "square.grid.2x2", cel: .wiecej) }
     static var domyslne: [ZakladkaApp] { [
@@ -1093,12 +1157,22 @@ struct ZakladkaApp: Identifiable, Hashable {
     }
 
     init?(_ j: Slownik) {
+        // minVersion {"ios": "2.4"}: zakładka dla nowszej wersji aplikacji znika
+        guard Wersja.spelnia(j["minVersion"]) else { return nil }
         let cel = j.s("target")
         switch cel {
         case "home": self.cel = .start
         case "video": self.cel = .wideo
         case "weather": self.cel = .pogoda
         case "more": self.cel = .wiecej
+        case "page":
+            // podstrona: pole page (slug), a bez niego slug z url
+            let slug = j.s("page").isEmpty ? (URL(string: j.s("url")).flatMap(Linki.podstrona) ?? "") : j.s("page")
+            guard !slug.isEmpty else { return nil }
+            self.cel = .strona(slug)
+        case "web":
+            guard let u = URL(string: j.s("url")), u.scheme == "https", u.host != nil, Linki.tvml(u) else { return nil }
+            self.cel = .www(u)
         default:
             guard let i = cel.firstIndex(of: ":") else { return nil }
             self.cel = .kategoria(String(cel[cel.index(after: i)...]))
@@ -1108,6 +1182,7 @@ struct ZakladkaApp: Identifiable, Hashable {
         let ikony = ["home": "house", "sport": "sportscourt", "video": "play.rectangle", "weather": "cloud.sun", "more": "square.grid.2x2",
                      "news": "newspaper", "culture": "theatermasks", "music": "music.note", "alert": "light.beacon.max", "county": "map"]
         ikona = ikony[j.s("icon")] ?? "circle.grid.2x2"
+        ikonaUrl = URL(string: j.s("iconUrl")).flatMap { $0.scheme == "https" ? $0 : nil }
     }
 }
 
@@ -1127,7 +1202,8 @@ struct Komunikat: Equatable {
         if let koniec = ISO8601DateFormatter().date(from: j.s("until")), koniec < .now { return nil }
         id = j.s("id").isEmpty ? tytul + "|" + tekst : j.s("id")
         poziom = ["info", "warning", "urgent"].contains(j.s("level")) ? j.s("level") : "info"
-        link = j.s("link").isEmpty ? nil : URL(string: j.s("link"))
+        let adres = j.s("link").isEmpty ? j.s("url") : j.s("link")
+        link = adres.isEmpty ? nil : URL(string: adres)
         etykieta = j.s("linkLabel").isEmpty ? Napisy.t("app.readMore", "Więcej") : j.s("linkLabel")
     }
 
@@ -1176,6 +1252,28 @@ enum Wersja {
         }
         return false
     }
+
+    /// minVersion z panelu: „2.4” albo {"ios": "2.4", "android": …}; pusty albo brak = bez progu.
+    static func spelnia(_ v: Any?) -> Bool {
+        let prog = (v as? String) ?? (v as? NSNumber)?.stringValue ?? (v as? Slownik)?.s("ios") ?? ""
+        return prog.isEmpty || !starsza(biezaca, niz: prog)
+    }
+}
+
+/// Wyłączniki funkcji z panelu (config.features, API 1.11.0): {nazwa: {"ios": {"enabled", "minVersion"}, "android": …}}.
+/// Nazwy: tts, alerts, polls, video, siteScene, blockWeb, blockCards, tabPage. Brak klucza = funkcja działa jak dotąd.
+enum Funkcje {
+    static func wylaczone(_ f: Slownik) -> Set<String> {
+        var w = Set<String>()
+        for (nazwa, v) in f {
+            if let b = v as? Bool { if !b { w.insert(nazwa) }; continue }
+            guard let d = v as? Slownik else { continue }
+            let ios = (d["ios"] as? Slownik) ?? d
+            if ios["enabled"] != nil && !ios.b("enabled") { w.insert(nazwa) }
+            else if !Wersja.spelnia(ios["minVersion"]) { w.insert(nazwa) }
+        }
+        return w
+    }
 }
 
 /// Blok ekranu Start z panelu (Page builder, wersja na telefon).
@@ -1192,6 +1290,62 @@ struct BlokStartu: Identifiable, Hashable {
     let ankieta: String?
     /// Blok banner (API 1.10.0): obraz, tytuł, tekst i przycisk z panelu, stuknięcie otwiera url.
     var baner: Baner? = nil
+    /// Blok web (API 1.11.0, TVML 2.4): podstrona tvml.pl osadzona na Starcie.
+    var strona: Strona? = nil
+    /// Blok cards (API 1.11.0, TVML 2.4): kafelki z obrazkiem, tytułem, plakietką i adresem.
+    var kafelki: Kafelki? = nil
+
+    /// Podstrona w bloku: appUrl (?widok=app&osadzony=1) bez nagłówka strony; wysokość startowa z panelu, potem ze strony
+    /// (wiadomość {"type": "tvml-height", "height": N} przez handler „tvml”), najwyżej maxHeight.
+    struct Strona: Hashable {
+        let adres: URL
+        let wysokosc: Double
+        let auto: Bool
+        let maks: Double
+
+        init?(_ p: Slownik) {
+            func nasz(_ k: String) -> URL? {
+                guard let u = URL(string: p.s(k)), u.scheme == "https", u.host != nil, Linki.tvml(u) else { return nil }
+                return u
+            }
+            if let app = nasz("appUrl") {
+                adres = app
+            } else if let zwykly = nasz("url") {
+                adres = Trasa.dopisz(zwykly, ["widok": "app", "osadzony": "1"])
+            } else {
+                return nil
+            }
+            wysokosc = min(max(p.d("height") ?? 320, 80), 2000)
+            auto = p["autoHeight"] == nil ? true : p.b("autoHeight")
+            maks = max(wysokosc, min(p.d("maxHeight") ?? 1600, 4000))
+        }
+    }
+
+    struct Kafelki: Hashable {
+        struct Kafelek: Identifiable, Hashable {
+            let id: Int
+            let tytul: String
+            let obraz: URL?
+            let adres: URL
+            let plakietka: String?
+        }
+        let kolumny: Int
+        let lista: [Kafelek]
+
+        init?(_ p: Slownik) {
+            let c = p.i("columns")
+            kolumny = (1...3).contains(c) ? c : 2
+            lista = Array(p.lista("items").prefix(12)).enumerated().compactMap { i, k in
+                let tytul = Html.tekst(k.s("title")).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !tytul.isEmpty, let adres = URL(string: k.s("url")), adres.scheme == "https" || adres.scheme == "http" else { return nil }
+                let obraz = URL(string: k.s("image")).flatMap { $0.scheme == "https" ? $0 : nil }
+                let plakietka = Html.tekst(k.s("badge")).trimmingCharacters(in: .whitespacesAndNewlines)
+                return Kafelek(id: i, tytul: String(tytul.prefix(60)), obraz: obraz, adres: adres,
+                               plakietka: plakietka.isEmpty ? nil : String(plakietka.prefix(20)))
+            }
+            if lista.isEmpty { return nil }
+        }
+    }
 
     /// Baner Startu ustawiany w panelu (Karol 28.11: „trzeba dac w nowej wersji opcje tez ze mozamy dodac jakis baner
     /// gdzie podzie jakas podstorna”). Serwer wysyła blok tylko w oknie from–until.
@@ -1236,7 +1390,10 @@ struct BlokStartu: Identifiable, Hashable {
     init?(_ j: Slownik) {
         let p = j.slownik("props")
         let typ = j.s("type")
-        guard ["hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "classifieds", "events", "poll", "banner"].contains(typ) else { return nil }
+        guard ["hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "classifieds", "events", "poll", "banner",
+               "web", "cards"].contains(typ) else { return nil }
+        // minVersion {"ios": "2.4"}: blok dla nowszej wersji aplikacji znika
+        guard Wersja.spelnia(j["minVersion"]) else { return nil }
         // artykuły sponsorowane są w aplikacji wyłączone (Karol, 22.11.2026): bez bloku sponsored i bez list sponsorowanych
         if p.s("category") == "artykuly-sponsorowane" || p.b("sponsored") { return nil }
         self.typ = typ
@@ -1251,6 +1408,14 @@ struct BlokStartu: Identifiable, Hashable {
             // baner bez poprawnego adresu nie ma sensu
             guard let b = Baner(p) else { return nil }
             baner = b
+        }
+        if typ == "web" {
+            guard let s = Strona(p) else { return nil }
+            strona = s
+        }
+        if typ == "cards" {
+            guard let k = Kafelki(p) else { return nil }
+            kafelki = k
         }
     }
 

@@ -45,6 +45,8 @@ final class Powiadomienia: NSObject, ObservableObject, UNUserNotificationCenterD
     @Published private(set) var brakZgody = false
     /// Artykuł do otwarcia po dotknięciu powiadomienia; Glowny otwiera go i czyści.
     @Published var doOtwarcia: Int?
+    /// adres z pola url dotkniętego powiadomienia (TVML 2.4)
+    @Published var adresDoOtwarcia: URL?
     /// Ostatni błąd rejestracji (pokazany pod przełącznikiem), nil = w porządku.
     @Published private(set) var blad: String?
 
@@ -188,9 +190,14 @@ final class Powiadomienia: NSObject, ObservableObject, UNUserNotificationCenterD
         [.banner, .list, .sound]
     }
 
-    /// Dotknięcie powiadomienia: artykuł z articleId (liczba albo tekst).
+    /// Dotknięcie powiadomienia: adres z pola url (TVML 2.4, każdy ekran przez Trasa.swift), a bez niego artykuł z articleId
+    /// (liczba albo tekst), jak w 2.3.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let dane = response.notification.request.content.userInfo
+        if let s = dane["url"] as? String, let u = URL(string: s.trimmingCharacters(in: .whitespaces)), u.scheme == "https" || u.scheme == "http" {
+            await MainActor.run { Powiadomienia.shared.adresDoOtwarcia = u }
+            return
+        }
         let id: Int? = (dane["articleId"] as? NSNumber)?.intValue ?? (dane["articleId"] as? String).flatMap { Int($0) }
         guard let id, id > 0 else { return }
         await MainActor.run { Powiadomienia.shared.doOtwarcia = id }
