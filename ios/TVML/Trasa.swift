@@ -298,7 +298,7 @@ struct StronaWAplikacji: View {
             }
             if blad {
                 VStack(spacing: 12) {
-                    Text(Napisy.t("app.pageError", "Nie udało się wczytać strony.")).czcionka(15).foregroundStyle(Barwy.slaby)
+                    Text(Napisy.t("app.pageLoadError", "Nie udało się wczytać strony.")).czcionka(15).foregroundStyle(Barwy.slaby)
                     Button(Napisy.t("app.openInSafari", "Otwórz w Safari")) { UIApplication.shared.open(adres) }
                         .czcionka(15, .semibold)
                 }
