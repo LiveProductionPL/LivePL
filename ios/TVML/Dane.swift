@@ -879,14 +879,6 @@ final class Magazyn: ObservableObject {
         if let j = (try? await Siec.v1("events", ["limit": "20"])) as? Slownik { wydarzenia = j.lista("items").map(Wydarzenie.init) }
     }
 
-    /// Jedno wydarzenie (/wydarzenia?id=N): z listy albo z /api/v1/events/{id}.
-    func wydarzenie(_ id: Int) async -> Wydarzenie? {
-        if let w = wydarzenia.first(where: { $0.id == id }) { return w }
-        guard let j = (try? await Siec.v1("events/\(id)")) as? Slownik else { return nil }
-        let d = (j["item"] as? Slownik) ?? (j["event"] as? Slownik) ?? j
-        return d.i("id") > 0 ? Wydarzenie(d) : nil
-    }
-
     func wlaczona(_ f: String) -> Bool { !wylaczone.contains(f) }
 
     /// Blok wyłączony w panelu (config.features) znika bez błędu.

@@ -223,7 +223,10 @@ extension Magazyn {
             otworz(EkranWiecej.wydarzenia)
         case .wydarzenie(let id):
             Task { @MainActor in
-                if let w = await wydarzenie(id) {
+                // z listy kalendarza, a gdy go tam nie ma, z /api/v1/events/{id}
+                var znalezione = wydarzenia.first { $0.id == id }
+                if znalezione == nil { znalezione = await wydarzenie(id) }
+                if let w = znalezione {
                     if let a = w.artykulId, let art = await artykul(a) { otworz(art) } else { otworz(EkranWiecej.wydarzenie(w)) }
                 } else {
                     otworz(EkranWiecej.wydarzenia)
