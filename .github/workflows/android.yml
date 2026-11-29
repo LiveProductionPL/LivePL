@@ -78,7 +78,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          # -gpu guest: ze swiftshader_indirect emulator GitHuba padał ok. 10 s po starcie TVML (budowy 31–33; tvml-24.yml, przebieg 46201401919)
+          emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
           script: CZEKAJ=20 bash android/narzedzia/zrzuty.sh android/app/build/outputs/apk/przegladarka/debug/app-przegladarka-debug.apk zrzuty android/app/build/outputs/apk/poczta/debug/app-poczta-debug.apk android/app/build/outputs/apk/connect/debug/app-connect-debug.apk android/tvml/build/outputs/apk/debug/tvml-debug.apk
 
       - uses: actions/upload-artifact@v7
