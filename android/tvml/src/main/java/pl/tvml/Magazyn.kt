@@ -263,6 +263,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
 
     /** Czy w „Więcej” pokazać ogłoszenia i fotorelacje (tylko gdy coś w nich jest). */
     var maOgloszenia by mutableStateOf(false)
+    /** Blok „classifieds” na Starcie (jak iOS): najnowsze ogłoszenia drobne (/api/v1/classifieds). */
+    var ogloszenia by mutableStateOf<List<Ogloszenie>>(emptyList())
     var maFotorelacje by mutableStateOf(true)
     /** Blok events: kalendarz wydarzeń (/api/v1/events, API 1.7). */
     var wydarzenia by mutableStateOf<List<Wydarzenie>>(emptyList())
@@ -305,6 +307,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         "cards" -> funkcja(Funkcje.BLOK_KAFELKI)
         "video" -> funkcja(Funkcje.WIDEO)
         "alert" -> funkcja(Funkcje.ALERTY)
+        "classifieds" -> modul("classifieds")
         else -> true
     }
 
@@ -531,6 +534,12 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         e.await()?.let { if (it.ma("current")) pogoda = Pogoda(it) }
         // listy bloków Startu z kategorii z panelu
         bloki.mapNotNull { it.kategoria }.distinct().forEach { slug -> zakres.launch { kategoria(slug) } }
+        // blok ogłoszeń drobnych (jak iOS): tyle, ile ustawi panel, domyślnie 4
+        bloki.firstOrNull { it.typ == "classifieds" }?.let { o ->
+            zakres.launch {
+                Siec.v1Obiekt("classifieds", mapOf("limit" to (if (o.limit > 0) o.limit else 4).toString()))?.let { ogloszenia = it.lista("items").map(::Ogloszenie) }
+            }
+        }
         // blok poll: sonda albo kalendarz; osobny blok events tylko bez bloku poll (bez podwójnego kalendarza)
         bloki.filter { it.typ == "poll" }.forEach { blok -> zakres.launch { wczytajSpotlight(blok) } }
         val blokWydarzen = bloki.firstOrNull { it.typ == "events" }
@@ -632,7 +641,16 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             zakladki = gotowe
             if (gotowe.none { it.id == zakladka }) zakladka = gotowe[0].id
         }
+        // drugi blok ogłoszeń (np. „Popularne”) pokazałby tę samą listę, więc zostaje pierwszy (jak iOS)
+        var bylyOgloszenia = false
         val bl = konf.lista("home").mapIndexedNotNull { i, j -> BlokStartu.z(j, i) }.filter(::blokWlaczony)
+            .filter { b ->
+                when {
+                    b.typ != "classifieds" -> true
+                    bylyOgloszenia -> false
+                    else -> { bylyOgloszenia = true; true }
+                }
+            }
         if (bl.isNotEmpty()) bloki = if (banerTestowy) bl.take(2) + przykladBanera() + bl.drop(2) else bl
         val t = konf.o("ticker")
         pasek = Artykul.widoczne(t.lista("items"))

@@ -253,7 +253,7 @@ data class BlokStartu(
     )
 
     companion object {
-        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner", "web", "cards")
+        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner", "web", "cards", "classifieds")
         val domyslne get() = listOf(
             BlokStartu("hero", "hero", "", true, 5, null),
             BlokStartu("weather", "weather", tl("app.weather", "Pogoda"), true, 0, null),
@@ -262,7 +262,7 @@ data class BlokStartu(
             BlokStartu("video", "video", tl("app.video", "Wideo"), false, 6, null),
         )
 
-        /** Typy nieznane aplikacji (ogłoszenia, newsletter…) pomija, jak na iPhonie. */
+        /** Typy nieznane aplikacji (newsletter…) pomija, jak na iPhonie; ogłoszenia („classifieds”) od TVML 2.4 jak iOS. */
         fun z(j: JSONObject, nr: Int): BlokStartu? {
             val typ = j.s("type")
             if (typ !in znane) return null

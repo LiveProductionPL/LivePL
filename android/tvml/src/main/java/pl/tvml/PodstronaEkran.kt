@@ -226,6 +226,20 @@ object Linki {
     fun glowna(u: Uri): Boolean = naszWww(u) && u.path.orEmpty() in setOf("", "/", "/index.html")
 }
 
+/**
+ * Blok ogłoszeń drobnych na Starcie (jak iOS): wiersze najnowszych ogłoszeń, stuknięcie otwiera szczegóły,
+ * „Wszystkie ogłoszenia” ekran w aplikacji (TVML 2.4, jak iOS 4cdba36; wcześniej portal w przeglądarce).
+ */
+@Composable
+fun BlokOgloszen(m: Magazyn, lista: List<Ogloszenie>) {
+    var wybrane by remember { mutableStateOf<Ogloszenie?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        lista.forEach { o -> WierszOgloszenia(o) { wybrane = o } }
+        Odnosnik(tl("app.classifiedsAllList", "Wszystkie ogłoszenia")) { m.otworz(Ekran.Ogloszenia) }
+    }
+    wybrane?.let { OgloszenieArkusz(it) { wybrane = null } }
+}
+
 /** Ogłoszenia drobne z panelu (/api/v1/classifieds) w aplikacji. */
 @Composable
 fun OgloszeniaEkran(m: Magazyn) {
@@ -255,7 +269,7 @@ fun OgloszeniaEkran(m: Magazyn) {
 }
 
 @Composable
-private fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
+fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
     val b = LocalBarwy.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))
@@ -275,7 +289,7 @@ private fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
 
 /** Szczegóły ogłoszenia: zdjęcia, cena, treść i kontakt (do zaznaczenia i skopiowania). */
 @Composable
-private fun OgloszenieArkusz(o: Ogloszenie, zamknij: () -> Unit) {
+fun OgloszenieArkusz(o: Ogloszenie, zamknij: () -> Unit) {
     val b = LocalBarwy.current
     Arkusz(tl("app.classified", "Ogłoszenie"), zamknij) {
         if (o.zdjecia.isNotEmpty()) {

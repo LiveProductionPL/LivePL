@@ -223,13 +223,15 @@ fun KalendarzWydarzen(m: Magazyn, k: KalendarzSpot) {
                     if (i < l.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
                 }
             }
-            dzienNaStronie -> Odnosnik(tl("app.dayOnWebsite", "Szczegóły tego dnia są na tvml.pl")) { otworzStrone(kontekst, k.adres) }
+            // TVML 2.4: kalendarz w aplikacji zamiast portalu w karcie przeglądarki (jak iOS 4cdba36)
+            dzienNaStronie -> Odnosnik(tl("app.allEventsList", "Wszystkie wydarzenia")) { m.otworz(Ekran.Wydarzenia) }
             else -> Text(tl("app.noEventsDay", "Brak wydarzeń tego dnia."), color = b.slaby, fontSize = 14.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Odnosnik(tl("app.eventSubmit", "Zgłoś wydarzenie")) { otworzStrone(kontekst, Siec.BAZA + "wydarzenia#dodaj") }
             Spacer(Modifier.weight(1f))
-            Odnosnik(tl("app.eventsAllShort", "Wszystkie")) { otworzStrone(kontekst, k.adres) }
+            // TVML 2.4: lista w aplikacji; „Zgłoś wydarzenie” zostaje w przeglądarce
+            Odnosnik(tl("app.eventsAllShort", "Wszystkie")) { m.otworz(Ekran.Wydarzenia) }
         }
     }
 }
@@ -275,7 +277,7 @@ private fun DzienKalendarza(d: LocalDate, k: KalendarzSpot, wybrany: Boolean, mo
 }
 
 @Composable
-private fun Odnosnik(tekst: String, akcja: () -> Unit) {
+fun Odnosnik(tekst: String, akcja: () -> Unit) {
     Text(
         tekst,
         Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = akcja).padding(vertical = 8.dp, horizontal = 2.dp),
@@ -283,11 +285,13 @@ private fun Odnosnik(tekst: String, akcja: () -> Unit) {
     )
 }
 
-/** Blok „Kalendarz wydarzeń” na Start (/api/v1/events), gdy w układzie nie ma bloku sondy. */
+/**
+ * Blok „Kalendarz wydarzeń” na Start (/api/v1/events), gdy w układzie nie ma bloku sondy. [zOdnosnikiem]: „Wszystkie
+ * wydarzenia” otwiera listę w aplikacji (TVML 2.4, jak iOS); na samej liście bez niego.
+ */
 @Composable
-fun ListaWydarzen(m: Magazyn, lista: List<Wydarzenie>) {
+fun ListaWydarzen(m: Magazyn, lista: List<Wydarzenie>, zOdnosnikiem: Boolean = true) {
     val b = LocalBarwy.current
-    val kontekst = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))) {
             lista.forEachIndexed { i, w ->
@@ -295,7 +299,7 @@ fun ListaWydarzen(m: Magazyn, lista: List<Wydarzenie>) {
                 if (i < lista.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
             }
         }
-        Odnosnik(tl("app.allEvents", "Wszystkie wydarzenia na tvml.pl")) { otworzStrone(kontekst, Siec.BAZA + "wydarzenia") }
+        if (zOdnosnikiem) Odnosnik(tl("app.allEventsList", "Wszystkie wydarzenia")) { m.otworz(Ekran.Wydarzenia) }
     }
 }
 

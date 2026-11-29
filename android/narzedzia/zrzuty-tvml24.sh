@@ -90,6 +90,13 @@ start 09-start-noc yes --ez przyklad24 true
 przewin 1500
 zrzut 10-kafelki-noc
 
+# 6) „Wszystkie wydarzenia” i „Wszystkie ogłoszenia” w aplikacji (jak iOS 4cdba36) i blok ogłoszeń na końcu Startu
+start 11-wydarzenia no --es link "'https://tvml.pl/wydarzenia'"
+start 12-ogloszenia no --es link "'https://tvml.pl/lista/ogloszenia'"
+start 13-start-koniec no
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do przewin 1500; done
+zrzut 13-start-koniec
+
 adb shell cmd uimode night no > /dev/null || true
 kill "$DZIENNIK" 2> /dev/null || true
 echo "gotowe"

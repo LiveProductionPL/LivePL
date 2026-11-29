@@ -389,7 +389,7 @@ fun WydarzeniaEkran(m: Magazyn) {
         item(key = "tytul") { Naglowek(tl("app.events", "Kalendarz wydarzeń"), wielkosc = 26) }
         val l = lista
         when {
-            l != null && l.isNotEmpty() -> item(key = "lista") { ListaWydarzen(m, l) }
+            l != null && l.isNotEmpty() -> item(key = "lista") { ListaWydarzen(m, l, zOdnosnikiem = false) }
             l != null -> item(key = "pusta") { Text(tl("app.noEvents", "Brak nadchodzących wydarzeń."), color = b.slaby, fontSize = 15.sp) }
             wczytana -> item(key = "blad") { Text(tl("app.pageLoadError", "Nie udało się wczytać strony."), color = b.slaby, fontSize = 15.sp) }
             else -> item(key = "laduje") { Postep() }

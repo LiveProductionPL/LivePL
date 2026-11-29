@@ -206,6 +206,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok
         // TVML 2.4 (API 1.11.0): podstrona tvml.pl w bloku i kafelki z linkami, tytuł w bloku (znika razem z nim)
         "web" -> blok.web?.let { w -> item(key = blok.id) { BlokStrony(m, blok, w) } }
         "cards" -> blok.kafelki?.let { k -> item(key = blok.id) { BlokKafelkow(m, blok, k) } }
+        // ogłoszenia drobne (jak iOS): najnowsze, stuknięcie otwiera szczegóły, „Wszystkie ogłoszenia” ekran w aplikacji
+        "classifieds" -> if (m.ogloszenia.isNotEmpty()) {
+            if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.classifieds", "Ogłoszenia drobne") }) }
+            item(key = blok.id) { BlokOgloszen(m, m.ogloszenia.take(if (blok.limit > 0) blok.limit else 4)) }
+        }
         "social" -> {
             tytul()
             item(key = blok.id) { Spolecznosc() }
