@@ -128,7 +128,11 @@ struct ArtykulWidok: View {
                              : Napisy.t("app.translationPending", "Tłumaczenie w przygotowaniu. Poniżej oryginalna wersja po polsku."))
                             .czcionka(13).foregroundStyle(Barwy.slaby)
                     }
-                    if let tresc = zrodlo?.tresc {
+                    if let z = zrodlo, m.wlaczonaJawnie("articleBlocks"), !z.bloki.isEmpty {
+                        // TVML 2.5: treść w blokach (pogrubienia, linki, tabele, galerie, cytaty); nieznany blok z html
+                        BlokiTresciWidok(bloki: z.bloki, wielkosc: wielkosc, pogrubPierwszy: true)
+                            .environment(\.locale, poPolsku ? Locale(identifier: "pl_PL") : Jezyk.locale())
+                    } else if let tresc = zrodlo?.tresc {
                         ForEach(Array(Html.bloki(tresc).enumerated()), id: \.offset) { i, blok in
                             switch blok {
                             case .akapit(let t):

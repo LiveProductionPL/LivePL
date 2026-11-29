@@ -105,6 +105,10 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   # TVML 2.4: kafelki i podstrona w bloku na Starcie
   zrzut 28-tvml-bloki24 light -ekran bloki24 -tvml-jezyk pl
   zrzut 29-tvml-bloki24-noc dark -ekran bloki24 -tvml-jezyk pl
+  # TVML 2.5: treść artykułu w blokach (tabela, galeria, osadzenie, lista, cytat) i linki społecznościowe z panelu
+  zrzut 32-tvml-bloki25 light -ekran bloki25 -tvml-jezyk pl
+  zrzut 33-tvml-bloki25b dark -ekran bloki25b -tvml-jezyk pl
+  zrzut 34-tvml-spolecznosc light -ekran spolecznosc -tvml-jezyk pl
   # TVML 2.4: ikony pogody z pliku serwera (config.weatherIcons, format 1) obok wbudowanych; plik testowy z Panel-TVML#270
   DANE_IKON=$(xcrun simctl get_app_container "$UDID" "$ID" data 2>/dev/null || true)
   if [ -n "$DANE_IKON" ]; then

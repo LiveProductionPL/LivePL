@@ -31,6 +31,8 @@ struct Glowny: View {
     private let motywTestowy = Motyw.zArgumentu(UserDefaults.standard.string(forKey: "motyw"))
     /// zrzut -ekran ikony: wszystkie ikony pogody z pliku testowego obok wbudowanych
     @State private var galeriaIkon = false
+    /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
+    @State private var blokiZrzutu: [BlokTresci]?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
@@ -63,6 +65,15 @@ struct Glowny: View {
         .overlay { if powiadomienia.pytanieStartowe && !m.wymaganaAktualizacja { PytanieOPowiadomienia() } }
         .overlay { if m.wymaganaAktualizacja { EkranAktualizacji() } }
         .overlay { if galeriaIkon { GaleriaIkonPogody() } }
+        .overlay {
+            if let blokiZrzutu {
+                ScrollView {
+                    BlokiTresciWidok(bloki: blokiZrzutu, wielkosc: 18)
+                        .padding(18)
+                }
+                .background(Barwy.karta)
+            }
+        }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
         // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
@@ -112,6 +123,26 @@ struct Glowny: View {
             case "ikony":
                 await IkonyPogodySerwer.shared.wczytajTestowy()
                 galeriaIkon = true
+            case "bloki25", "bloki25b":
+                // zrzut TVML 2.5: akapit, śródtytuł, tabela i galeria (57535) albo osadzenie tvml, lista (73010) i cytat (78581)
+                var b: [BlokTresci] = []
+                if ekranStartowy == "bloki25" {
+                    if let a = await m.artykul(57535) { b = Array(a.bloki.dropFirst(3)) }
+                } else {
+                    if let a = await m.artykul(73010) { b = Array(a.bloki.dropFirst(4).prefix(4)) }
+                    if let a = await m.artykul(78581) {
+                        b += a.bloki.filter { x -> Bool in
+                            if case .cytat = x { return true }
+                            return false
+                        }.prefix(1)
+                    }
+                }
+                blokiZrzutu = b
+            case "spolecznosc":
+                // zrzut TVML 2.5: blok „social” z linkami z panelu (config.social) na górze Startu
+                if let s = BlokStartu(["id": "social-zrzut", "type": "social", "title": Napisy.t("app.followUs", "Obserwuj nas")]) {
+                    m.bloki.insert(s, at: 0)
+                }
             case "bloki24":
                 // zrzut TVML 2.4: podstrona w bloku (blok web) i kafelki z panelu (blok cards) na górze Startu
                 let obrazy = m.najnowsze.dropFirst(3).prefix(4).compactMap { $0.miniatura(600)?.absoluteString }

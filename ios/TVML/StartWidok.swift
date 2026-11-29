@@ -227,12 +227,12 @@ struct BlokWidok: View {
                 }
             }
         case "social":
-            tytul
-            HStack(spacing: 10) {
-                spolecznosc("Facebook", "https://www.facebook.com/TVMLpl")
-                spolecznosc("YouTube", "https://www.youtube.com/@TVMLlive")
-                spolecznosc("Instagram", "https://www.instagram.com/tvmlpl/")
-                spolecznosc("TikTok", "https://www.tiktok.com/@tvml.pl")
+            // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie; pusta lista = blok znika razem z tytułem
+            if !m.linkiSpoleczne.isEmpty {
+                tytul
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(m.linkiSpoleczne.count, 4)), spacing: 10) {
+                    ForEach(m.linkiSpoleczne) { l in spolecznosc(l.nazwa, l.adres) }
+                }
             }
         default:
             EmptyView()
@@ -262,9 +262,10 @@ struct BlokWidok: View {
         }
     }
 
-    private func spolecznosc(_ nazwa: String, _ adres: String) -> some View {
-        Link(destination: URL(string: adres)!) {
-            Text(nazwa).czcionka(13, .semibold).foregroundStyle(Barwy.tekst)
+    private func spolecznosc(_ nazwa: String, _ adres: URL) -> some View {
+        Link(destination: adres) {
+            Text(nazwa).czcionka(13, .semibold).foregroundStyle(Barwy.tekst).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity).frame(minHeight: 40)
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Barwy.ramka))

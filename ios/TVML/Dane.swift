@@ -381,6 +381,8 @@ struct Artykul: Identifiable, Hashable {
     let tagi: [String]
     let zrodloZdjecia: String
     let tresc: String?
+    /// TVML 2.5 (API 1.12.0): treść w blokach (pole blocks obok contentHtml); puste u starszego serwera i na listach
+    let bloki: [BlokTresci]
     let pilne: Bool
     let sponsorowany: Bool
     /// Gotowe rozmiary obrazu z API v1 (400, 800, 1200).
@@ -430,6 +432,7 @@ struct Artykul: Identifiable, Hashable {
         }
         let t = j["contentHtml"] != nil ? j.s("contentHtml") : j.s("content")
         tresc = t.isEmpty ? nil : t
+        bloki = BlokTresci.zApi(j["blocks"])
         pilne = j.slownik("flags").b("urgent")
         sponsorowany = j.slownik("flags").b("sponsored")
         przetlumaczony = j.b("translated")
@@ -705,6 +708,10 @@ final class Magazyn: ObservableObject {
     var nazwyKategorii: [String: String] = [:]
     /// Funkcje wyłączone w panelu dla iOS albo dopiero od wyższej wersji (config.features, API 1.11.0).
     @Published var wylaczone: Set<String> = []
+    /// TVML 2.5: funkcje włączone jawnie w config.features dla tej wersji (socialFromConfig, articleBlocks).
+    @Published var wlaczoneJawnie: Set<String> = []
+    /// TVML 2.5: linki społecznościowe (config.social po włączeniu socialFromConfig, inaczej wbudowane cztery).
+    @Published var linkiSpoleczne: [LinkSpoleczny] = LinkSpoleczny.wbudowane
     /// Ikony zakładek z iconUrl (PNG z panelu), barwione jak ikony systemowe.
     @Published var ikonyZakladek: [URL: UIImage] = [:]
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {
@@ -785,6 +792,14 @@ final class Magazyn: ObservableObject {
         UstawieniaAlertu.ustaw(konf["alerts"] as? Slownik)
         // TVML 2.4: wyłączniki funkcji z panelu; bez pola wszystko jak dotąd
         wylaczone = Funkcje.wylaczone(konf.slownik("features"))
+        // TVML 2.5: funkcje włączane jawnie (bez pola albo przy wyłączeniu zostaje to, co w 2.4)
+        wlaczoneJawnie = Funkcje.wlaczone(konf.slownik("features"))
+        // TVML 2.5 (API 1.12.0): linki społecznościowe z panelu; pusta lista = żadnego, bez pola albo wyłącznika wbudowane
+        if wlaczonaJawnie("socialFromConfig"), let lista = konf["social"] as? [Slownik] {
+            linkiSpoleczne = Array(lista.compactMap(LinkSpoleczny.init).prefix(12))
+        } else {
+            linkiSpoleczne = LinkSpoleczny.wbudowane
+        }
         // TVML 2.4: ikony pogody z serwera (bez pola albo po wyłączeniu wbudowane); w zrzucie -ekran ikony plik testowy
         if UserDefaults.standard.string(forKey: "ekran") != "ikony" {
             IkonyPogodySerwer.shared.ustaw(konf.slownik("weatherIcons"), wlaczone: wlaczona("weatherIconsRemote"))
@@ -884,6 +899,9 @@ final class Magazyn: ObservableObject {
     }
 
     func wlaczona(_ f: String) -> Bool { !wylaczone.contains(f) }
+
+    /// Funkcje od 2.5 (socialFromConfig, articleBlocks): działają tylko po jawnym włączeniu w config.features.
+    func wlaczonaJawnie(_ f: String) -> Bool { wlaczoneJawnie.contains(f) }
 
     /// Blok wyłączony w panelu (config.features) znika bez błędu.
     func wlaczony(_ b: BlokStartu) -> Bool {
@@ -1270,6 +1288,69 @@ enum Funkcje {
         }
         return w
     }
+
+    /// Od 2.5: nazwy włączone jawnie dla iOS (enabled true albo bez enabled) i z minVersion spełnionym przez tę wersję.
+    /// Brak nazwy = funkcja nieaktywna (inaczej niż wyłączniki 2.4, gdzie brak klucza znaczy „działa jak dotąd”).
+    static func wlaczone(_ f: Slownik) -> Set<String> {
+        var w = Set<String>()
+        for (nazwa, v) in f {
+            if let b = v as? Bool { if b { w.insert(nazwa) }; continue }
+            guard let d = v as? Slownik else { continue }
+            let ios = (d["ios"] as? Slownik) ?? d
+            if ios["enabled"] != nil && !ios.b("enabled") { continue }
+            if Wersja.spelnia(ios["minVersion"]) { w.insert(nazwa) }
+        }
+        return w
+    }
+}
+
+/// Link społecznościowy z config.social (API 1.12.0, TVML 2.5); enabled false i adresy inne niż https pomijane.
+struct LinkSpoleczny: Identifiable, Hashable {
+    /// facebook, youtube, instagram, tiktok, x, threads, linkedin albo other
+    let rodzaj: String
+    let nazwa: String
+    let adres: URL
+    var id: String { rodzaj + "|" + adres.absoluteString }
+
+    init(rodzaj: String, nazwa: String, adres: String) {
+        self.rodzaj = rodzaj
+        self.nazwa = nazwa
+        self.adres = URL(string: adres)!
+    }
+
+    init?(_ j: Slownik) {
+        if j["enabled"] != nil && !j.b("enabled") { return nil }
+        guard let u = URL(string: j.s("url").trimmingCharacters(in: .whitespaces)), u.scheme?.lowercased() == "https", u.host != nil else { return nil }
+        rodzaj = j.s("id").lowercased()
+        let n = Html.tekst(j.s("label"))
+        nazwa = n.isEmpty ? (LinkSpoleczny.nazwy[rodzaj] ?? "Link") : String(n.prefix(40))
+        adres = u
+    }
+
+    /// Ikona SF Symbols według rodzaju; dla „other” i nieznanych ogólna ikona linku.
+    var ikona: String {
+        switch rodzaj {
+        case "facebook": return "f.circle"
+        case "youtube": return "play.rectangle"
+        case "instagram": return "camera"
+        case "tiktok": return "music.note"
+        case "x": return "x.circle"
+        case "threads": return "at"
+        case "linkedin": return "briefcase"
+        default: return "link"
+        }
+    }
+
+    static let nazwy = ["facebook": "Facebook", "youtube": "YouTube", "instagram": "Instagram", "tiktok": "TikTok",
+                        "x": "X", "threads": "Threads", "linkedin": "LinkedIn"]
+
+    /// Te same cztery adresy co w 2.3 i 2.4 (starszy serwer, socialFromConfig wyłączony albo brak sieci).
+    static let wbudowane: [LinkSpoleczny] = [
+        LinkSpoleczny(rodzaj: "facebook", nazwa: "Facebook", adres: "https://www.facebook.com/TVMLpl"),
+        LinkSpoleczny(rodzaj: "youtube", nazwa: "YouTube", adres: "https://www.youtube.com/@TVMLlive"),
+        LinkSpoleczny(rodzaj: "instagram", nazwa: "Instagram", adres: "https://www.instagram.com/tvmlpl/"),
+        LinkSpoleczny(rodzaj: "tiktok", nazwa: "TikTok", adres: "https://www.tiktok.com/@tvml.pl")
+    ]
 }
 
 /// Blok ekranu Start z panelu (Page builder, wersja na telefon).
@@ -1487,6 +1568,16 @@ enum Html {
     static func tekst(_ html: String, zachowajAkapity: Bool = false) -> String {
         var t = html.replacingOccurrences(of: #"<script.*?</script>|<style.*?</style>"#, with: "", options: [.regularExpression, .caseInsensitive])
         t = t.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        t = encje(t)
+        if !zachowajAkapity {
+            t = t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Rozkodowane encje HTML (&amp;, &quot;, &#8211; …) bez zmiany odstępów i znaczników.
+    static func encje(_ wejscie: String) -> String {
+        var t = wejscie
         let nazwy = ["&nbsp;": " ", "&amp;": "&", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&lt;": "<", "&gt;": ">",
                      "&bdquo;": "„", "&rdquo;": "”", "&ldquo;": "“", "&ndash;": "–", "&mdash;": "—", "&hellip;": "…", "&oacute;": "ó"]
         for (k, v) in nazwy { t = t.replacingOccurrences(of: k, with: v) }
@@ -1505,10 +1596,7 @@ enum Html {
             wynik += ns.substring(from: od)
             t = wynik
         }
-        if !zachowajAkapity {
-            t = t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        }
-        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t
     }
 }
 
@@ -1522,6 +1610,8 @@ struct Podstrona: Identifiable, Hashable {
     let sekcja: String
     /// API 1.7.1: ready=false (pusta, „Wkrótce”, w budowie) i app=false (tylko www) aplikacja pomija.
     let doPokazania: Bool
+    /// preferAppUrl (podstrony z wyglądem specjalnym, np. Andrzejki): zawsze strona dla aplikacji ze skryptami, nie bloki
+    let preferujAdresApp: Bool
     var id: String { slug }
 
     init(slug: String, tytul: String) {
@@ -1531,6 +1621,7 @@ struct Podstrona: Identifiable, Hashable {
         adresApp = URL(string: "https://tvml.pl/strona/" + slug + "?widok=app")
         sekcja = ""
         doPokazania = true
+        preferujAdresApp = false
     }
 
     init(_ j: Slownik) {
@@ -1540,6 +1631,7 @@ struct Podstrona: Identifiable, Hashable {
         adresApp = URL(string: j.s("appUrl"))
         sekcja = j.s("section")
         doPokazania = (j["ready"] == nil || j.b("ready")) && (j["app"] == nil || j.b("app"))
+        preferujAdresApp = j.b("preferAppUrl")
     }
 
     /// Bez API (stary serwer albo brak sieci przy pierwszym starcie).
@@ -1556,11 +1648,14 @@ struct TrescPodstrony {
     let tytul: String
     let html: String
     let aktualizacja: Date?
+    /// TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok html)
+    let bloki: [BlokTresci]
 
     init(_ j: Slownik) {
         slug = j.s("slug")
         tytul = Html.tekst(j.s("title"))
         html = j.s("html")
+        bloki = BlokTresci.zApi(j["blocks"])
         aktualizacja = ISO8601DateFormatter().date(from: j.s("updatedAt"))
     }
 }

@@ -108,11 +108,13 @@ struct WiecejWidok: View {
             if !dokumenty.isEmpty {
                 Section(Napisy.t("app.documents", "Dokumenty")) { ForEach(dokumenty) { s in pozycja(s) } }
             }
-            Section(Napisy.t("app.followUs", "Obserwuj nas")) {
-                Link(destination: URL(string: "https://www.facebook.com/TVMLpl")!) { Label("Facebook", systemImage: "f.circle") }
-                Link(destination: URL(string: "https://www.youtube.com/@TVMLlive")!) { Label("YouTube", systemImage: "play.rectangle") }
-                Link(destination: URL(string: "https://www.instagram.com/tvmlpl/")!) { Label("Instagram", systemImage: "camera") }
-                Link(destination: URL(string: "https://www.tiktok.com/@tvml.pl")!) { Label("TikTok", systemImage: "music.note") }
+            // TVML 2.5: linki z panelu (config.social); pusta lista = bez sekcji
+            if !m.linkiSpoleczne.isEmpty {
+                Section(Napisy.t("app.followUs", "Obserwuj nas")) {
+                    ForEach(m.linkiSpoleczne) { l in
+                        Link(destination: l.adres) { Label(l.nazwa, systemImage: l.ikona) }
+                    }
+                }
             }
             Section {
                 Text("TVML \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · \(m.stopka)")
@@ -281,7 +283,15 @@ struct PodstronaWidok: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, zPowrotem ? 0 : 12)
-            if let u = adresDlaAplikacji, !bladStronyApp {
+            if uzyjBlokow && laduje {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if uzyjBlokow, let t = tresc, !t.bloki.isEmpty {
+                // TVML 2.5: podstrona w blokach tym samym rendererem co artykuł; bez bloków dalej strona dla aplikacji
+                ScrollView {
+                    BlokiTresciWidok(bloki: t.bloki, wielkosc: UIFont.preferredFont(forTextStyle: .body).pointSize)
+                        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
+                }
+            } else if let u = adresDlaAplikacji, !bladStronyApp {
                 // najpierw strona dla aplikacji z config.pages (appUrl), jak na Androidzie: ma skrypty (np. salon
                 // wróżb Andrzejek) i kotwice tej strony; treść z API zostaje zapasem (Karol 28.11: linki wróżb nie działały)
                 HtmlWidok(zrodlo: .adres(u), ciemny: schemat == .dark, link: obsluz, blad: { bladStronyApp = true })
@@ -305,6 +315,11 @@ struct PodstronaWidok: View {
             tresc = await m.podstrona(slug)
             laduje = false
         }
+    }
+
+    /// TVML 2.5: bloki z API (features.articleBlocks), oprócz podstron z preferAppUrl (wygląd specjalny ze skryptami, np. Andrzejki).
+    private var uzyjBlokow: Bool {
+        m.wlaczonaJawnie("articleBlocks") && m.strony.first(where: { $0.slug == slug })?.preferujAdresApp != true
     }
 
     /// appUrl podstrony z config.pages (w motywie aplikacji); nil, gdy strony nie ma w config.pages.
