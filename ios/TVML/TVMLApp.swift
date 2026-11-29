@@ -125,17 +125,27 @@ struct Glowny: View {
                 galeriaIkon = true
             case "bloki25", "bloki25b":
                 // zrzut TVML 2.5: akapit, śródtytuł, tabela i galeria (57535) albo osadzenie tvml, lista (73010) i cytat (78581)
+                // (dla jednego zrzutu galeria i cytat na górze, reszta w kolejności z artykułu)
                 var b: [BlokTresci] = []
                 if ekranStartowy == "bloki25" {
-                    if let a = await m.artykul(57535) { b = Array(a.bloki.dropFirst(3)) }
+                    if let a = await m.artykul(57535) {
+                        let galeria = a.bloki.filter { x -> Bool in
+                            if case .galeria = x { return true }
+                            return false
+                        }
+                        b = galeria + a.bloki.dropFirst(4).filter { x -> Bool in
+                            if case .galeria = x { return false }
+                            return true
+                        }
+                    }
                 } else {
-                    if let a = await m.artykul(73010) { b = Array(a.bloki.dropFirst(4).prefix(4)) }
                     if let a = await m.artykul(78581) {
-                        b += a.bloki.filter { x -> Bool in
+                        b = Array(a.bloki.filter { x -> Bool in
                             if case .cytat = x { return true }
                             return false
-                        }.prefix(1)
+                        }.prefix(1))
                     }
+                    if let a = await m.artykul(73010) { b += a.bloki.dropFirst(4).prefix(4) }
                 }
                 blokiZrzutu = b
             case "spolecznosc":

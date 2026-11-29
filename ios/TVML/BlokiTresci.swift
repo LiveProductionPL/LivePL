@@ -304,24 +304,53 @@ struct ObrazTresciWidok: View {
     }
 }
 
-/// Tabela natywnie (do 4 kolumn): nagłówek pogrubiony na tle, wiersze w paski, ramka jak karty.
+/// Tabela natywnie (do 4 kolumn): nagłówek pogrubiony na tle, wiersze w paski na całą wysokość, ramka jak karty.
+/// Szerokość kolumny według treści: najdłuższe słowo mieści się w całości, krótka kolumna (np. „1.”) nie zabiera miejsca.
 struct TabelaTresci: View {
     let wiersze: [[String]]
     let naglowek: Bool
     let wielkosc: CGFloat
+    @State private var dostepna: CGFloat = 0
+
+    private var kolumny: Int { wiersze.map(\.count).max() ?? 0 }
+    private var rozmiar: CGFloat { max(wielkosc - 3, 13) }
+
+    /// Szerokości kolumn: cała treść w jednym wierszu, gdy się mieści; inaczej najdłuższe słowo plus część reszty
+    /// według tego, ile kolumnie brakuje do jednego wiersza.
+    private var szerokosci: [CGFloat] {
+        let n = kolumny
+        guard n > 0, dostepna > 0 else { return [] }
+        let znak = rozmiar * 0.6, odstep: CGFloat = 16
+        var najmniej: [CGFloat] = [], naturalnie: [CGFloat] = []
+        for c in 0..<n {
+            let komorki = wiersze.compactMap { c < $0.count ? $0[c] : nil }
+            let slowo = komorki.flatMap { $0.split(whereSeparator: { $0.isWhitespace }) }.map(\.count).max() ?? 1
+            let wiersz = komorki.flatMap { $0.split(separator: "\n") }.map(\.count).max() ?? 1
+            najmniej.append(CGFloat(slowo) * znak + odstep)
+            naturalnie.append(CGFloat(max(wiersz, slowo)) * znak + odstep)
+        }
+        let sumaN = naturalnie.reduce(0, +), sumaM = najmniej.reduce(0, +)
+        if sumaN <= dostepna { return naturalnie.map { $0 * dostepna / sumaN } }
+        if sumaM >= dostepna { return najmniej.map { $0 * dostepna / sumaM } }
+        let potrzeby = (0..<n).map { naturalnie[$0] - najmniej[$0] }
+        let sumaP = max(potrzeby.reduce(0, +), 1)
+        return (0..<n).map { najmniej[$0] + (dostepna - sumaM) * potrzeby[$0] / sumaP }
+    }
 
     var body: some View {
-        let kolumny = wiersze.map(\.count).max() ?? 0
+        let w = szerokosci
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(Array(wiersze.enumerated()), id: \.offset) { r, wiersz in
                 GridRow {
                     ForEach(0..<kolumny, id: \.self) { c in
                         Text(c < wiersz.count ? wiersz[c] : "")
-                            .czcionka(max(wielkosc - 3, 13), r == 0 && naglowek ? .bold : .regular)
+                            .czcionka(rozmiar, r == 0 && naglowek ? .bold : .regular)
                             .foregroundStyle(Barwy.tekst)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 8).padding(.vertical, 7)
-                            .background(r == 0 && naglowek ? Barwy.ramka : (r % 2 == 1 ? Color.clear : Barwy.tlo.opacity(0.6)))
+                            .frame(width: c < w.count ? w[c] : nil, alignment: .leading)
+                            .frame(maxWidth: c < w.count ? nil : .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .background(tlo(r))
                     }
                 }
             }
@@ -329,6 +358,13 @@ struct TabelaTresci: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Barwy.ramka))
         .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dostepna = $0 }
+    }
+
+    private func tlo(_ r: Int) -> Color {
+        if r == 0 && naglowek { return Barwy.ramka }
+        return r % 2 == 1 ? Color.clear : Barwy.tlo.opacity(0.6)
     }
 }
 
