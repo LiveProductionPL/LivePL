@@ -83,7 +83,9 @@ przewin 1500
 zrzut 05-art-57535
 przewin 1500
 zrzut 06-art-57535-tabela
-przewin 1500
+# tabela ma 14 wierszy, galeria jest na samym końcu artykułu
+for i in 1 2 3 4; do przewin 1500; done
+sleep 6
 zrzut 07-art-57535-galeria
 
 #    78581 dwa cytaty (w nocy)
@@ -97,7 +99,7 @@ zrzut 10-art-78581-cytaty-noc
 start 11-art-73010-noc yes --ez blokiTestowe true --es link "'https://tvml.pl/artykul/73010'"
 przewin 1500
 zrzut 12-art-73010-osadzenie-noc
-przewin 1500
+przewin 1300
 zrzut 13-art-73010-lista-noc
 for i in 1 2 3 4; do przewin 1500; done
 sleep 6
