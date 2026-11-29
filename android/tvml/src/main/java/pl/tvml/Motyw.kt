@@ -229,6 +229,7 @@ data class Motyw(
             val pasek = if (p.s("text").isEmpty()) null else {
                 val domyslna = when (rodzaj) {
                     Rodzaj.LISTOPAD -> "ŚWIĘTO NIEPODLEGŁOŚCI"
+                    Rodzaj.ANDRZEJKI -> "ANDRZEJKI"
                     Rodzaj.ZIMA -> "ZIMA"
                     Rodzaj.MIKOLAJKI -> "6 GRUDNIA · MIKOŁAJKI"
                     Rodzaj.CZAPECZKA, Rodzaj.WIGILIA, Rodzaj.SWIETA -> "BOŻE NARODZENIE"
