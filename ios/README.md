@@ -22,6 +22,8 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Od 2.4 (API 1.11.0) redakcja zmienia więcej bez nowej wersji: jeden sposób otwierania linków z push, belki, banera,
     komunikatu, kafelków i zakładek ([Trasa.swift](TVML/Trasa.swift)), bloki „Strona” i „Kafelki” ([BlokStrony.swift](TVML/BlokStrony.swift)),
     zakładki ze stroną, wyłączniki funkcji `config.features` i ikony pogody z serwera ([IkonyPogodySerwer.swift](TVML/IkonyPogodySerwer.swift)).
+  - Od 2.5 (API 1.12.0): linki społecznościowe z panelu (`config.social`) i treść artykułów oraz podstron w blokach
+    z zapasem html ([BlokiTresci.swift](TVML/BlokiTresci.swift)); oba tylko po jawnym włączeniu w `config.features`.
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
