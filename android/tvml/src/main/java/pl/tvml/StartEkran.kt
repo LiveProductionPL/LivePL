@@ -211,9 +211,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok
             if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.classifieds", "Ogłoszenia drobne") }) }
             item(key = blok.id) { BlokOgloszen(m, m.ogloszenia.take(if (blok.limit > 0) blok.limit else 4)) }
         }
-        "social" -> {
+        // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie; pusta lista = blok znika razem z tytułem
+        "social" -> if (m.linkiSpoleczne.isNotEmpty()) {
             tytul()
-            item(key = blok.id) { Spolecznosc() }
+            item(key = blok.id) { Spolecznosc(m.linkiSpoleczne) }
         }
         // sonda tylko wtedy, gdy trwa, a w pozostałym czasie w tym miejscu kalendarz wydarzeń (/api/v1/spotlight)
         "poll" -> when (val s = m.spotlight[blok.id]) {
@@ -316,29 +317,38 @@ fun PigulkaGminy(g: Gmina) {
     }
 }
 
+/**
+ * Linki społecznościowe (TVML 2.5: z config.social, inaczej wbudowane cztery): po 4 w rzędzie, mniej linków = mniej
+ * kolumn, w niepełnym rzędzie przyciski tej samej szerokości co wyżej. Napis w 1 wierszu, przy długiej nazwie mniejszy
+ * (do 80%, jak minimumScaleFactor na iOS). Na Starcie (blok „social”) i w „Więcej” (Obserwuj nas).
+ */
 @Composable
-fun Spolecznosc() {
+fun Spolecznosc(linki: List<LinkSpoleczny>) {
     val b = LocalBarwy.current
     val kontekst = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((nazwa, adres) in SPOLECZNOSC) {
-            Box(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) { otworzStrone(kontekst, adres) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(nazwa, color = b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val kolumny = linki.size.coerceIn(1, 4)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        linki.chunked(kolumny).forEach { rzad ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (l in rzad) {
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { otworzStrone(kontekst, l.adres) }.padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.text.BasicText(
+                            l.nazwa,
+                            style = androidx.compose.ui.text.TextStyle(color = b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.5.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
+                        )
+                    }
+                }
+                repeat(kolumny - rzad.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
-
-val SPOLECZNOSC = listOf(
-    "Facebook" to "https://www.facebook.com/TVMLpl",
-    "YouTube" to "https://www.youtube.com/@TVMLlive",
-    "Instagram" to "https://www.instagram.com/tvmlpl/",
-    "TikTok" to "https://www.tiktok.com/@tvml.pl",
-)
 
 /**
  * Szkielet karuzeli przy pierwszym wczytaniu (Karol, 24.11: „czemu taki odstęp?”): karta w docelowym rozmiarze

@@ -98,6 +98,11 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     val bloki = remember(pelny?.tresc, oryginal?.tresc, pokazOryginal) {
         (if (pokazOryginal && oryginal != null) oryginal else pelny)?.tresc?.let { Html.bloki(it) }
     }
+    // TVML 2.5: treść w blokach z API (features.articleBlocks); bez wyłącznika albo bez bloków dotychczasowy contentHtml.
+    // Lektor i czas czytania dalej z contentHtml.
+    val blokiTresci = (if (pokazOryginal && oryginal != null) oryginal else pelny)?.bloki
+        ?.takeIf { it.isNotEmpty() && m.funkcjaJawna(Funkcje.BLOKI_TRESCI) }
+        ?.let { if (BuildConfig.DEBUG && m.blokiTestowe) it + BlokTresci.przykladyZapasu else it }
 
     Column(Modifier.fillMaxSize().background(b.karta)) {
         // pasek artykułu z postępem czytania
@@ -202,7 +207,9 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                     color = b.slaby, fontSize = 14.sp, lineHeight = 19.sp,
                 )
             }
-            if (bloki != null) {
+            if (blokiTresci != null) {
+                SelectionContainer { BlokiTresciWidok(blokiTresci, wielkosc.toFloat(), pogrubPierwszy = true, polski = polskiTekst) }
+            } else if (bloki != null) {
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         bloki.forEachIndexed { i, blok ->

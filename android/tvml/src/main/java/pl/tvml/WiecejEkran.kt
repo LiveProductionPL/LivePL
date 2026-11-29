@@ -156,8 +156,11 @@ fun WiecejEkran(m: Magazyn) {
         // w wersji do sklepu go nie ma, zostaje w wersji debug do sprawdzania motywów
         if (BuildConfig.DEBUG) PodgladDnia(m)
 
-        Naglowek(tl("app.followUs", "Obserwuj nas"), wielkosc = 18)
-        Spolecznosc()
+        // TVML 2.5: linki z panelu (config.social); pusta lista = bez sekcji
+        if (m.linkiSpoleczne.isNotEmpty()) {
+            Naglowek(tl("app.followUs", "Obserwuj nas"), wielkosc = 18)
+            Spolecznosc(m.linkiSpoleczne)
+        }
 
         Text(
             "TVML ${BuildConfig.VERSION_NAME} · ${m.stopka}",

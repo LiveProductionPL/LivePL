@@ -35,6 +35,8 @@ class Artykul(j: JSONObject) {
     val odslony: Int = j.i("views")
     val tagi: List<String>
     val tresc: String?
+    /** TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok contentHtml); puste u starszego serwera i na listach. */
+    val bloki: List<BlokTresci>
     val pilne: Boolean = j.o("flags").b("urgent")
     val link: String
     /** API 1.8.0: język tekstu (pl, uk, en) i czy to tłumaczenie redakcji. Bez tych pól (lang=pl) artykuł jest po polsku. */
@@ -71,6 +73,7 @@ class Artykul(j: JSONObject) {
         else j.s("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val tr = if (j.ma("contentHtml")) j.s("contentHtml") else j.s("content")
         tresc = tr.ifEmpty { null }
+        bloki = BlokTresci.zApi(j.optJSONArray("blocks"))
         link = j.s("shareUrl").ifEmpty { "${Siec.BAZA}artykul/$id" }
     }
 
@@ -345,13 +348,18 @@ data class Dzisiaj(val etykieta: String, val imieniny: List<String>, val data: j
  * z pól ready i app (false: pusta, „Wkrótce”, w budowie albo tylko www). Bez tych pól (starszy serwer) [gotowa] jest
  * null i o pokazaniu decyduje sprawdzenie treści w aplikacji (Magazyn.sprawdzStrony).
  */
-data class StronaRedakcji(val slug: String, val tytul: String, val adresApp: String = "", val sekcja: String = "tvml", val gotowa: Boolean? = null) {
+data class StronaRedakcji(
+    val slug: String, val tytul: String, val adresApp: String = "", val sekcja: String = "tvml", val gotowa: Boolean? = null,
+    /** preferAppUrl (wygląd specjalny ze skryptami, np. Andrzejki): zawsze strona dla aplikacji, nie bloki (TVML 2.5). */
+    val preferujAdresApp: Boolean = false,
+) {
     companion object {
         const val DOKUMENTY = "dokumenty"
 
         fun z(j: JSONObject) = StronaRedakcji(
             j.s("slug"), Html.tekst(j.s("title")), j.s("appUrl"), j.s("section").ifEmpty { "tvml" },
             if (j.ma("ready") || j.ma("app")) (!j.ma("ready") || j.b("ready")) && (!j.ma("app") || j.b("app")) else null,
+            j.b("preferAppUrl"),
         )
 
         private fun domyslna(slug: String, tytul: String, sekcja: String = "tvml") = StronaRedakcji(slug, tytul, "${Siec.BAZA}strona/$slug?widok=app", sekcja)
@@ -364,6 +372,37 @@ data class StronaRedakcji(val slug: String, val tytul: String, val adresApp: Str
     }
 }
 
+/**
+ * Link społecznościowy z config.social (API 1.12.0, TVML 2.5): enabled false i adresy inne niż https pomijane,
+ * nazwa bez znaczników (najwyżej 40 znaków), pusta = nazwa serwisu, a dla „other” i nieznanych „Link”. Tak samo na iOS.
+ */
+data class LinkSpoleczny(val rodzaj: String, val nazwa: String, val adres: String) {
+    companion object {
+        private val nazwy = mapOf(
+            "facebook" to "Facebook", "youtube" to "YouTube", "instagram" to "Instagram", "tiktok" to "TikTok",
+            "x" to "X", "threads" to "Threads", "linkedin" to "LinkedIn",
+        )
+
+        fun z(j: JSONObject): LinkSpoleczny? {
+            if (j.ma("enabled") && !j.b("enabled")) return null
+            val adres = j.s("url").trim()
+            val u = android.net.Uri.parse(adres)
+            if (u.scheme?.lowercase() != "https" || u.host.isNullOrEmpty()) return null
+            val rodzaj = j.s("id").lowercase()
+            val n = Html.tekst(j.s("label"))
+            return LinkSpoleczny(rodzaj, if (n.isEmpty()) nazwy[rodzaj] ?: "Link" else n.take(40), adres)
+        }
+
+        /** Te same cztery adresy co w 2.3 i 2.4 (starszy serwer, socialFromConfig wyłączony albo brak sieci). */
+        val wbudowane = listOf(
+            LinkSpoleczny("facebook", "Facebook", "https://www.facebook.com/TVMLpl"),
+            LinkSpoleczny("youtube", "YouTube", "https://www.youtube.com/@TVMLlive"),
+            LinkSpoleczny("instagram", "Instagram", "https://www.instagram.com/tvmlpl/"),
+            LinkSpoleczny("tiktok", "TikTok", "https://www.tiktok.com/@tvml.pl"),
+        )
+    }
+}
+
 /** Treść podstrony z /api/v1/pages/<slug>: bezpieczny HTML z panelu (p, h2–h4, a, listy, obrazy, tabele). */
 class TrescPodstrony(j: JSONObject) {
     val slug: String = j.s("slug")
@@ -371,6 +410,8 @@ class TrescPodstrony(j: JSONObject) {
     val html: String = j.s("html")
     val aktualizacja: ZonedDateTime? = Daty.iso(j.s("updatedAt"))
     val adresApp: String = j.s("appUrl")
+    /** TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok html). */
+    val bloki: List<BlokTresci> = BlokTresci.zApi(j.optJSONArray("blocks"))
     /**
      * Czy pokazać stronę w „Więcej” (Karol, 22.11: tego, co w budowie, nie publikujemy): API 1.7.1 ready i app,
      * a w starszych odpowiedziach (bez tych pól) co najmniej 40 znaków tekstu, więc bez pustych stron i samego „Wkrótce.”.
@@ -592,21 +633,27 @@ object Html {
         return tekst(t, zachowajAkapity = true).split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private val encje = mapOf(
+    private val nazwyEncji = mapOf(
         "&nbsp;" to " ", "&amp;" to "&", "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">",
         "&bdquo;" to "„", "&rdquo;" to "”", "&ldquo;" to "“", "&ndash;" to "–", "&mdash;" to "—", "&hellip;" to "…", "&oacute;" to "ó",
     )
+
+    /** Rozkodowane encje HTML (&amp;, &quot;, &#8211; …) bez zmiany odstępów i znaczników (TVML 2.5: cytaty, tabele). */
+    fun encje(wejscie: String): String {
+        if ('&' !in wejscie) return wejscie
+        var t = wejscie
+        for ((k, v) in nazwyEncji) t = t.replace(k, v)
+        return t.replace(Regex("&#(x?)([0-9a-fA-F]+);")) { m ->
+            val kod = m.groupValues[2].toIntOrNull(if (m.groupValues[1] == "x") 16 else 10)
+            kod?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+    }
 
     /** Tekst bez znaczników, z rozkodowanymi encjami. */
     fun tekst(html: String, zachowajAkapity: Boolean = false): String {
         if (html.isEmpty()) return ""
         var t = html.replace(Regex("""<script.*?</script>|<style.*?</style>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
-        t = t.replace(Regex("<[^>]+>"), "")
-        for ((k, v) in encje) t = t.replace(k, v)
-        t = t.replace(Regex("&#(x?)([0-9a-fA-F]+);")) { m ->
-            val kod = m.groupValues[2].toIntOrNull(if (m.groupValues[1] == "x") 16 else 10)
-            kod?.let { String(Character.toChars(it)) } ?: m.value
-        }
+        t = encje(t.replace(Regex("<[^>]+>"), ""))
         if (!zachowajAkapity) t = t.replace(Regex("""\s+"""), " ")
         else t = t.replace(Regex("""[ \t ]+"""), " ").replace(Regex(""" *\n *"""), "\n").replace(Regex("""\n{3,}"""), "\n\n")
         return t.trim()

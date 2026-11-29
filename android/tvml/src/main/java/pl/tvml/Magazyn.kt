@@ -294,6 +294,19 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         else -> true
     }
 
+    /** Funkcje od 2.5 (socialFromConfig, articleBlocks): tylko po jawnym włączeniu w config.features. */
+    fun funkcjaJawna(nazwa: String): Boolean = funkcje.wlaczonaJawnie(nazwa)
+
+    /** TVML 2.5: linki społecznościowe (config.social po włączeniu socialFromConfig, inaczej wbudowane cztery). */
+    var linkiSpoleczne by mutableStateOf(LinkSpoleczny.wbudowane)
+        private set
+
+    /** Do zrzutów (--ez spolecznoscNaGorze true, tylko wersja debug): blok „social” na górze Startu. */
+    var spolecznoscNaGorze = false
+
+    /** Do zrzutów (--ez blokiTestowe true, tylko wersja debug): na końcu artykułu bloki z zapasem html (BlokTresci). */
+    var blokiTestowe = false
+
     /** Zakładka z config widoczna przy obecnych wyłącznikach (wideo, strony). */
     private fun zakladkaWlaczona(z: ZakladkaApp): Boolean = when (z.cel) {
         ZakladkaApp.Cel.Wideo -> funkcja(Funkcje.WIDEO)
@@ -627,6 +640,13 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         val wa = konf.o("weatherAnimation")
         animacjePogody = wa.keys().asSequence().associateWith { OpcjeSceny.z(wa.optJSONObject(it)) }
         funkcje = Funkcje.z(konf.optJSONObject("features"))
+        // TVML 2.5 (API 1.12.0): linki z panelu; pusta lista = żadnego, bez pola albo wyłącznika wbudowane cztery
+        val social = konf.optJSONArray("social")
+        linkiSpoleczne = if (funkcjaJawna(Funkcje.SPOLECZNOSC) && social != null) {
+            social.obiekty().mapNotNull(LinkSpoleczny::z).take(12)
+        } else {
+            LinkSpoleczny.wbudowane
+        }
         val mo = konf.o("modules")
         moduly = mo.keys().asSequence().filter { mo.opt(it) is Boolean }.associateWith { mo.optBoolean(it) }
         // ikony pogody z serwera (TVML 2.4): nowa wersja pliku pobiera się w tle, bez niej wbudowane
@@ -651,7 +671,12 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
                     else -> { bylyOgloszenia = true; true }
                 }
             }
-        if (bl.isNotEmpty()) bloki = if (banerTestowy) bl.take(2) + przykladBanera() + bl.drop(2) else bl
+        if (bl.isNotEmpty()) bloki = when {
+            banerTestowy -> bl.take(2) + przykladBanera() + bl.drop(2)
+            // zrzut TVML 2.5: blok „social” z config.social na górze Startu (jak -ekran spolecznosc na iPhonie)
+            BuildConfig.DEBUG && spolecznoscNaGorze -> bl.filter { it.typ == "social" } + bl.filter { it.typ != "social" }
+            else -> bl
+        }
         val t = konf.o("ticker")
         pasek = Artykul.widoczne(t.lista("items"))
         pasekWlaczony = !t.ma("enabled") || t.b("enabled")
@@ -886,7 +911,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     }
 
     private fun skrot(a: Artykul): JSONObject =
-        JSONObject(a.dane.toString()).apply { listOf("contentHtml", "content", "related", "ttsUrl").forEach { remove(it) } }
+        JSONObject(a.dane.toString()).apply { listOf("contentHtml", "content", "blocks", "related", "ttsUrl").forEach { remove(it) } }
 
     private fun zapiszSkroty() {
         val j = JSONObject()

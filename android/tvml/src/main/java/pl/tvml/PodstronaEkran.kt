@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,8 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,11 +75,25 @@ fun PodstronaEkran(m: Magazyn, slug: String) {
     val wpis = m.strony.firstOrNull { it.slug == slug }
     val adresApp = (wpis?.adresApp?.ifEmpty { null } ?: tresc?.adresApp?.ifEmpty { null })?.takeIf { !bezAdresuApp }
     val obsluz: (Uri) -> Unit = { u -> obsluzLink(m, kontekst, slug, u) }
+    // TVML 2.5: bloki z API (features.articleBlocks), oprócz podstron z preferAppUrl (wygląd specjalny ze skryptami,
+    // np. Andrzejki); bez bloków albo przy błędzie jak w 2.4: strona dla aplikacji, potem html z API
+    val uzyjBlokow = m.funkcjaJawna(Funkcje.BLOKI_TRESCI) && wpis?.preferujAdresApp != true
     // tło jak w stronie dla aplikacji (w dzień białe), żeby pasek „Wróć” się od niej nie odcinał
     Column(Modifier.fillMaxSize().background(if (ciemny) b.tlo else b.karta)) {
         Box(Modifier.padding(horizontal = 16.dp)) { Wroc() }
         val t = tresc
         when {
+            uzyjBlokow && !pobrana -> Postep()
+            uzyjBlokow && t != null && t.bloki.isNotEmpty() -> Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Naglowek(t.tytul.ifEmpty { wpis?.tytul.orEmpty() }, wielkosc = 26)
+                t.aktualizacja?.let { Text(tl("app.updated", "Aktualizacja") + ": " + Daty.krotka(it), color = b.slaby, fontSize = 12.sp) }
+                Spacer(Modifier.height(12.dp))
+                // wielkość tekstu jak w stronie z API: 16 px razy rozmiar tekstu w aplikacji (sp rośnie z czcionką telefonu)
+                SelectionContainer { BlokiTresciWidok(t.bloki, 16f * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]) }
+            }
             adresApp != null -> HtmlWidok(zMotywem(adresApp, ciemny), null, obsluz, { bezAdresuApp = true }, Modifier.fillMaxWidth().weight(1f))
             !pobrana -> Postep()
             t != null -> {

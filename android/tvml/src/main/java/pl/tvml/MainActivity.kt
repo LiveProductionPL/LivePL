@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && i.getBooleanExtra("banerTestowy", false)) m.banerTestowy = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("scenaWbudowana", false)) m.scenaWbudowana = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("przyklad24", false)) m.przyklad24 = true
+        if (BuildConfig.DEBUG && i.getBooleanExtra("spolecznoscNaGorze", false)) m.spolecznoscNaGorze = true
+        if (BuildConfig.DEBUG && i.getBooleanExtra("blokiTestowe", false)) m.blokiTestowe = true
         // do sprawdzania trasy linków w wersji debug: --es link https://tvml.pl/wydarzenia?id=25
         if (BuildConfig.DEBUG) i.getStringExtra("link")?.let { otworzLink(it) }
         if (BuildConfig.DEBUG) i.getStringExtra("wylacz")?.let { ScenyStrony.wylaczone = it.split(',').map { s -> s.trim() }.toSet() }

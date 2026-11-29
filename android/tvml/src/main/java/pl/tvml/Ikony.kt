@@ -85,6 +85,10 @@ object Ikony {
     val miejsce = ikona("M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z", kolo(12f, 9.5f, 2.5f))
     val osoby = ikona(kolo(9f, 8f, 3.5f), "M2.5 20a6.5 6.5 0 0 1 13 0", "M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8")
     val bilet = ikona("M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z", "M14 7v2M14 11v2M14 15v2")
+    // TVML 2.5: karty osadzeń w treści (jak f.circle, x.circle i link na iOS)
+    val fKolo = ikona(kolo(12f, 12f, 9f), "M14.5 8h-1.3A2.2 2.2 0 0 0 11 10.2V18M9 12.5h5")
+    val xKolo = ikona(kolo(12f, 12f, 9f), "M9 9l6 6M15 9l-6 6")
+    val link = ikona("M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1", "M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1")
     val youtube = ikona("M6 5h12a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z", "!M10 9.5v5l4.5-2.5z")
 
     // ---------- Alert TVML (AlertEkran.kt): kafle rodzajów jak ikony Material, reszta kreskowa ----------
