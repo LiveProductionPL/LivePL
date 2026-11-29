@@ -19,6 +19,9 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Treści z API serwisu (`https://tvml.pl/api/v1/`, zapas `tvml-app.php?route=`): zakładki, bloki ekranu Start,
     pasek „NA ŻYWO”, wydanie okolicznościowe z kolorami i ikoną. Wszystkim zarządza redakcja w panelu tvml.pl ([Dane.swift](TVML/Dane.swift), [Motyw.swift](TVML/Motyw.swift)).
   - Pogoda ze sceną Ratusza zależną od stanu, pory dnia i wydania ([PogodaWidok.swift](TVML/PogodaWidok.swift)).
+  - Od 2.4 (API 1.11.0) redakcja zmienia więcej bez nowej wersji: jeden sposób otwierania linków z push, belki, banera,
+    komunikatu, kafelków i zakładek ([Trasa.swift](TVML/Trasa.swift)), bloki „Strona” i „Kafelki” ([BlokStrony.swift](TVML/BlokStrony.swift)),
+    zakładki ze stroną, wyłączniki funkcji `config.features` i ikony pogody z serwera ([IkonyPogodySerwer.swift](TVML/IkonyPogodySerwer.swift)).
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
