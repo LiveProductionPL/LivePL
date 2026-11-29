@@ -212,7 +212,8 @@ data class Motyw(
             val rodzaj = when (id) {
                 "mourning", "zaloba" -> Rodzaj.ZALOBA
                 "indep", "11listopada" -> Rodzaj.LISTOPAD
-                "winter" -> Rodzaj.ZIMA
+                // „styczen” (TVML Connect 29.11, 2–31.01): ten sam zimowy wygląd co „winter”, tylko inne daty
+                "winter", "styczen" -> Rodzaj.ZIMA
                 "xmas" -> when (wariant) {
                     "mikolajki" -> Rodzaj.MIKOLAJKI
                     "wigilia" -> Rodzaj.WIGILIA
