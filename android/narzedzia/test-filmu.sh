@@ -17,6 +17,8 @@ mkdir -p "$WYJSCIE"
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
 adb shell settings put global hide_error_dialogs 1
+# bez systemowej podpowiedzi „Widok pełnoekranowy” (zabierała okno i zasłaniała odtwarzacz w pomiarze)
+adb shell settings put secure immersive_mode_confirmations confirmed
 
 ROZMIAR=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 SZER=${ROZMIAR%x*}
@@ -96,6 +98,22 @@ obserwuj() {
     [ "$s" = 10 ] && timeout 30 adb exec-out screencap -p > "$folder/$nazwa-10s.png"
   done
   echo "  $(obraz "$folder/$nazwa-8s.png" "$folder/$nazwa-10s.png")" | tee -a "$folder/wynik.txt"
+  # zrzuty jako mały JPEG w base64 w dzienniku (artefakty bywają niedostępne do pobrania); ZRZUTY=1
+  if [ "${ZRZUTY:-}" = 1 ]; then
+    for k in 3s 10s; do
+      echo "=====ZRZUT $nazwa-$k====="
+      python3 -c "
+import base64, io, sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((640, 640))
+b = io.BytesIO(); im.save(b, 'JPEG', quality=55); print(base64.b64encode(b.getvalue()).decode())
+" "$folder/$nazwa-$k.png" | fold -w 120
+      echo "=====KONIEC====="
+    done
+    echo "  dziennik odtwarzacza (TVML-Film i chromium):"
+    timeout 20 adb logcat -d -s TVML-Film:D chromium:W | tail -40 | sed 's/^/    /'
+    adb logcat -c || true
+  fi
   adb shell input keyevent KEYCODE_BACK
   sleep 3
   echo "  po „Wstecz”: $(stan)" | tee -a "$folder/wynik.txt"
@@ -103,6 +121,7 @@ obserwuj() {
 
 start() {
   adb shell am force-stop "$ID"
+  adb logcat -c 2> /dev/null || true
   timeout 60 adb shell am start -W -n "$ID/pl.tvml.MainActivity" --es jezyk pl --ez bezPowiadomien true --ez scenaWbudowana true "$@" > /dev/null
   sleep 20
 }
