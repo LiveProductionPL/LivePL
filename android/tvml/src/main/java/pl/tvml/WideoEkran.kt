@@ -222,6 +222,10 @@ private fun mmss(s: Double): String {
  * 4 = nasz z warstwą sprzętową WebView (bez osobnej warstwy filmu), 5 = nasz z ramką filmu o przezroczystości 0,999
  * (to samo przez CSS), 6 = nasz z przezroczystym oknem aplikacji na czas filmu, 7 = małe okienko YouTube jak na
  * stronie (w pionie, bez obracania; Karol: „wydać wersję z normalnym okienkiem yt”).
+ * Test 41: F–H czarne, I = mały kawałek obrazu w lewym górnym rogu ekranu. 8 = zwykła ramka YouTube na całym ekranie
+ * w WebView dodanym zwykłym widokiem Androida nad aplikacją (android.R.id.content), bez Compose AndroidView.
+ * Karol: „na innych markach tel też”. 9 = zwykła strona https://tvml.pl/ w WebView przez Compose (film puszczany na
+ * stronie, jak w LivePL, gdzie gra), 10 = to samo w WebView poza Compose. Porównanie: nasza strona czy osadzenie.
  */
 object TestFilmu {
     var tryb by mutableIntStateOf(0)
@@ -240,8 +244,8 @@ object TestFilmu {
 @Composable
 fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     val wariant = TestFilmu.tryb
-    val tryb = when (wariant) { 1, 7 -> 1; 2 -> 2; else -> 0 }
-    val okienko = wariant == 7
+    val tryb = when (wariant) { 1, 7, 8, 9, 10 -> 1; 2 -> 2; else -> 0 }
+    val okienko = wariant == 7 || wariant == 9 || wariant == 10
     if (BuildConfig.DEBUG || BuildConfig.TESTY) LaunchedEffect(id) { android.util.Log.d("TVML-Film", "wariant=$wariant id=$id WebView=${WebView.getCurrentWebViewPackage()?.versionName}") }
     // wariant 6: przezroczyste okno aplikacji na czas filmu
     val oknoAkt = LocalView.current
@@ -297,6 +301,33 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     // ale obraz był czarny (Karol 3.12, Samsung, zdjęcie 0:13 z 1:24). Wstecz zamyka film; Glowny chowa resztę
     // aplikacji przed czytnikiem ekranu, a ta warstwa zabiera wszystkie dotknięcia.
     BackHandler(onBack = zamknij)
+    // wariant 8: WebView poza Compose, warstwa nad całą aplikacją z własnym przyciskiem ✕
+    val zamknijTeraz by androidx.compose.runtime.rememberUpdatedState(zamknij)
+    if (wariant == 8 || wariant == 10) DisposableEffect(id) {
+        val korzen = aktywnosc?.findViewById<android.view.ViewGroup>(android.R.id.content)
+        if (aktywnosc == null || korzen == null) return@DisposableEffect onDispose { }
+        val warstwa = android.widget.FrameLayout(aktywnosc).apply { setBackgroundColor(android.graphics.Color.BLACK); isClickable = true }
+        @SuppressLint("SetJavaScriptEnabled")
+        val w = WebView(aktywnosc).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            webChromeClient = android.webkit.WebChromeClient()
+            if (wariant == 10) { webViewClient = WebViewClient(); loadUrl(Siec.BAZA) } else loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
+                |<body><iframe src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Ftvml.pl"
+                | referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>""".trimMargin(), "text/html", "utf-8", null)
+        }
+        warstwa.addView(w, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val krzyzyk = android.widget.TextView(aktywnosc).apply {
+            text = "✕"; textSize = 24f; setTextColor(android.graphics.Color.WHITE); setPadding(48, 36, 48, 36)
+            setOnClickListener { zamknijTeraz() }
+        }
+        warstwa.addView(krzyzyk, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START))
+        korzen.addView(warstwa, -1, -1)
+        onDispose { korzen.removeView(warstwa); w.destroy() }
+    }
     val widok = LocalView.current
     DisposableEffect(aktywnosc, widok) {
         val sterownik = aktywnosc?.window?.let { WindowCompat.getInsetsController(it, widok) }
@@ -308,7 +339,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
         Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
-        if (blad == null) AndroidView(
+        if (blad == null && wariant != 8 && wariant != 10) AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.BLACK)
@@ -337,6 +368,14 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                             if (BuildConfig.DEBUG || BuildConfig.TESTY) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
                             return true
                         }
+                    }
+                    // wariant 9: zwykła strona tvml.pl (przejścia w WebView, przeglądarka bez dopisku TVMLApp)
+                    if (wariant == 9) {
+                        webViewClient = WebViewClient()
+                        settings.userAgentString = null
+                        loadUrl(Siec.BAZA)
+                        web = this
+                        return@apply
                     }
                     val styl = "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe,video{position:absolute;inset:0;width:100%;height:100%;border:0}</style>"
                     if (tryb == 1) {

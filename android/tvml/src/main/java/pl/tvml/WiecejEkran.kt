@@ -190,12 +190,25 @@ private fun TestFilmuKarta(m: Magazyn) {
         Wiersz("D: aplikacja YouTube", "") {
             if (id != null) runCatching { kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))) }
         }
-        listOf(3 to "E: nasz odtwarzacz, nic pod spodem", 4 to "F: nasz, warstwa sprzętowa", 5 to "G: nasz, ramka 0,999", 6 to "H: nasz, przezroczyste okno", 7 to "I: małe okienko YouTube jak na stronie").forEach { (t, nazwa) ->
+        listOf(3 to "E: nasz odtwarzacz, nic pod spodem", 4 to "F: nasz, warstwa sprzętowa", 5 to "G: nasz, ramka 0,999", 6 to "H: nasz, przezroczyste okno", 7 to "I: małe okienko YouTube jak na stronie", 8 to "J: YouTube poza Compose, cały ekran", 9 to "K: strona tvml.pl w TVML", 10 to "L: strona tvml.pl poza Compose").forEach { (t, nazwa) ->
             Wiersz(nazwa, if (TestFilmu.tryb == t) "wybrany" else "") {
                 TestFilmu.tryb = t
                 if (id != null) m.film = id
             }
         }
+        // ustawienia ekranu aplikacji i telefonu (czy system skaluje okno TVML inaczej niż ekran): Karol robi zdjęcie
+        val widok = androidx.compose.ui.platform.LocalView.current
+        val skalaCzcionki = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val ekran = remember(widok.width, widok.height, skalaCzcionki) {
+            val a = kontekst.resources.displayMetrics
+            val sys = android.content.res.Resources.getSystem().displayMetrics
+            val tryb = widok.display?.mode
+            val okno = IntArray(2).also { widok.getLocationOnScreen(it) }
+            "aplikacja ${a.widthPixels}×${a.heightPixels} ${a.densityDpi} dpi, system ${sys.widthPixels}×${sys.heightPixels} ${sys.densityDpi} dpi, " +
+                "panel ${tryb?.physicalWidth}×${tryb?.physicalHeight} ${tryb?.refreshRate?.toInt()} Hz, widok ${widok.width}×${widok.height} w ${okno[0]},${okno[1]}, " +
+                "skala czcionki $skalaCzcionki"
+        }
+        Text(ekran, Modifier.padding(16.dp), fontSize = 12.sp)
         // dziennik tej aplikacji (WebView, dekoder filmu, grafika) do schowka: Karol wkleja go w czacie
         Wiersz("Kopiuj dziennik filmu", "") {
             Thread {
