@@ -101,10 +101,28 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszPogody) Arkusz(tl("app.weather", "Pogoda"), { m.arkuszPogody = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { PogodaEkran(m) } }
     if (m.arkuszWideo) Arkusz(tl("app.video", "Wideo"), { m.arkuszWideo = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { WideoEkran(m) } }
     if (m.arkuszSzukaj) SzukajArkusz(m)
-    // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją, w oknie aplikacji;
-    // arkusz Wideo jest osobnym oknem i zasłaniałby odtwarzacz, więc się zamyka
-    LaunchedEffect(m.film) { if (m.film != null) m.arkuszWideo = false }
-    m.film?.let { Odtwarzacz(it) { m.film = null } }
+    // Film (push, kafelek, youtube.com w stronie) otwiera się w aplikacji YouTube, a bez niej w przeglądarce.
+    // Karol 3.12 na Galaxy S24 Ultra (Android 17, WebView 158): w każdym odtwarzaczu w WebView TVML (pełny ekran, zwykła
+    // ramka YouTube, MP4, małe okienko) dźwięk i czas szły, a obraz był czarny albo tylko jako mały kawałek w rogu
+    // ekranu; działała tylko aplikacja YouTube (wersje testowe 39 i 41). Własny odtwarzacz (Odtwarzacz) zostaje
+    // w wersji testowej ([tvml-test]) do szukania przyczyny.
+    if (BuildConfig.TESTY || BuildConfig.DEBUG) {
+        // arkusz Wideo jest osobnym oknem i zasłaniałby odtwarzacz, więc się zamyka
+        LaunchedEffect(m.film) { if (m.film != null) m.arkuszWideo = false }
+        m.film?.let { Odtwarzacz(it) { m.film = null } }
+    } else {
+        val kontekst = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(m.film) {
+            val id = m.film ?: return@LaunchedEffect
+            m.film = null
+            runCatching {
+                kontekst.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=" + android.net.Uri.encode(id)))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
 }
 
 private fun klucz(e: Ekran): String = when (e) {
