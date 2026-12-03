@@ -220,7 +220,8 @@ private fun mmss(s: Double): String {
  * Po teście 39 (tylko aplikacja YouTube dawała obraz, a w LivePL ten sam WebView grał film w małym okienku): film na
  * cały WebView, WebView może pokazywać osobną warstwą pod oknem aplikacji, a nasze okno jest nieprzezroczyste.
  * 4 = nasz z warstwą sprzętową WebView (bez osobnej warstwy filmu), 5 = nasz z ramką filmu o przezroczystości 0,999
- * (to samo przez CSS), 6 = nasz z przezroczystym oknem aplikacji na czas filmu.
+ * (to samo przez CSS), 6 = nasz z przezroczystym oknem aplikacji na czas filmu, 7 = małe okienko YouTube jak na
+ * stronie (w pionie, bez obracania; Karol: „wydać wersję z normalnym okienkiem yt”).
  */
 object TestFilmu {
     var tryb by mutableIntStateOf(0)
@@ -239,7 +240,8 @@ object TestFilmu {
 @Composable
 fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     val wariant = TestFilmu.tryb
-    val tryb = wariant.takeIf { it == 1 || it == 2 } ?: 0
+    val tryb = when (wariant) { 1, 7 -> 1; 2 -> 2; else -> 0 }
+    val okienko = wariant == 7
     if (BuildConfig.DEBUG || BuildConfig.TESTY) LaunchedEffect(id) { android.util.Log.d("TVML-Film", "wariant=$wariant id=$id WebView=${WebView.getCurrentWebViewPackage()?.versionName}") }
     // wariant 6: przezroczyste okno aplikacji na czas filmu
     val oknoAkt = LocalView.current
@@ -253,7 +255,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     val aktywnosc = remember(kontekst) { kontekst.aktywnosc() }
     DisposableEffect(aktywnosc) {
         val poprzednia = aktywnosc?.requestedOrientation
-        aktywnosc?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (!okienko) aktywnosc?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose { if (aktywnosc != null && poprzednia != null) aktywnosc.requestedOrientation = poprzednia }
     }
     var stan by remember { mutableIntStateOf(StanYT.NIE_RUSZYL) }
@@ -299,7 +301,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     DisposableEffect(aktywnosc, widok) {
         val sterownik = aktywnosc?.window?.let { WindowCompat.getInsetsController(it, widok) }
         sterownik?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        sterownik?.hide(WindowInsetsCompat.Type.systemBars())
+        if (!okienko) sterownik?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { sterownik?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     Box(
@@ -338,7 +340,9 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                     }
                     val styl = "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe,video{position:absolute;inset:0;width:100%;height:100%;border:0}</style>"
                     if (tryb == 1) {
-                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$styl</head>
+                        // małe okienko: ramka 16:9 na środku strony, jak film na tvml.pl
+                        val stylRamki = if (okienko) "<style>html,body{margin:0;height:100%;background:#000;display:flex;align-items:center}iframe{width:100%;aspect-ratio:16/9;border:0}</style>" else styl
+                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$stylRamki</head>
                             |<body><iframe src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Ftvml.pl"
                             | referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>""".trimMargin(), "text/html", "utf-8", null)
                         web = this
@@ -369,7 +373,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
         )
         // test: przyciski YouTube albo odtwarzacza MP4 zostają dostępne, z naszych tylko „Zamknij”
         if (tryb != 0) {
-            PrzyciskFilmu(Ikony.zamknij, tl("app.close", "Zamknij"), Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 12.dp), 44.dp, onClick = zamknij)
+            PrzyciskFilmu(Ikony.zamknij, tl("app.close", "Zamknij"), Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp, top = 12.dp), 44.dp, onClick = zamknij)
         } else {
         // przezroczysta warstwa nad filmem (bez przyciemniania, logo i tytuł YouTube zostają widoczne): stuknięcie
         // pokazuje albo chowa pasek, więc nic nie otwiera YouTube przypadkiem (jak na iPhonie)

@@ -190,7 +190,7 @@ private fun TestFilmuKarta(m: Magazyn) {
         Wiersz("D: aplikacja YouTube", "") {
             if (id != null) runCatching { kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))) }
         }
-        listOf(3 to "E: nasz odtwarzacz, nic pod spodem", 4 to "F: nasz, warstwa sprzętowa", 5 to "G: nasz, ramka 0,999", 6 to "H: nasz, przezroczyste okno").forEach { (t, nazwa) ->
+        listOf(3 to "E: nasz odtwarzacz, nic pod spodem", 4 to "F: nasz, warstwa sprzętowa", 5 to "G: nasz, ramka 0,999", 6 to "H: nasz, przezroczyste okno", 7 to "I: małe okienko YouTube jak na stronie").forEach { (t, nazwa) ->
             Wiersz(nazwa, if (TestFilmu.tryb == t) "wybrany" else "") {
                 TestFilmu.tryb = t
                 if (id != null) m.film = id
