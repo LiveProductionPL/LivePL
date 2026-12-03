@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Handler
 import android.os.Looper
-import android.view.MotionEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -56,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +77,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -212,76 +211,54 @@ private fun mmss(s: Double): String {
     return if (c >= 3600) "%d:%02d:%02d".format(c / 3600, c / 60 % 60, c % 60) else "%d:%02d".format(c / 60, c % 60)
 }
 
-/**
- * Test czarnego ekranu filmu (Karol 3.12, Samsung: dźwięk i czas idą, obraz czarny; tylko wersja [tvml-test] i debug):
- * „Więcej” → „Test filmu” wybiera sposób odtwarzania. 0 = nasz odtwarzacz (jak w sklepie), 1 = zwykły odtwarzacz
- * YouTube z jego przyciskami (jak w 2.1), 2 = film MP4 bez YouTube (czy WebView w ogóle pokazuje obraz filmu), 3 = nasz odtwarzacz bez reszty
- * aplikacji pod spodem (Glowny jej wtedy nie rysuje: inne WebView, np. scena ze strony, znikają).
- * Po teście 39 (tylko aplikacja YouTube dawała obraz, a w LivePL ten sam WebView grał film w małym okienku): film na
- * cały WebView, WebView może pokazywać osobną warstwą pod oknem aplikacji, a nasze okno jest nieprzezroczyste.
- * 4 = nasz z warstwą sprzętową WebView (bez osobnej warstwy filmu), 5 = nasz z ramką filmu o przezroczystości 0,999
- * (to samo przez CSS), 6 = nasz z przezroczystym oknem aplikacji na czas filmu, 7 = małe okienko YouTube jak na
- * stronie (w pionie, bez obracania; Karol: „wydać wersję z normalnym okienkiem yt”).
- * Test 41: F–H czarne, I = mały kawałek obrazu w lewym górnym rogu ekranu. 8 = zwykła ramka YouTube na całym ekranie
- * w WebView dodanym zwykłym widokiem Androida nad aplikacją (android.R.id.content), bez Compose AndroidView.
- * Karol: „na innych markach tel też”. 9 = zwykła strona https://tvml.pl/ w WebView przez Compose (film puszczany na
- * stronie, jak w LivePL, gdzie gra), 10 = to samo w WebView poza Compose. Porównanie: nasza strona czy osadzenie.
- */
-object TestFilmu {
-    var tryb by mutableIntStateOf(0)
-    const val MP4 = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
+/** Stan filmu wspólny dla [Odtwarzacz] (Compose aplikacji) i nakładki z przyciskami (osobny ComposeView nad filmem). */
+private class StanOdtwarzacza(bladNaStart: Int?) {
+    var stan by mutableIntStateOf(StanYT.NIE_RUSZYL)
+    var czas by mutableDoubleStateOf(0.0)
+    var dlugosc by mutableDoubleStateOf(0.0)
+    var przeciagany by mutableStateOf<Float?>(null)
+    var blad by mutableStateOf(bladNaStart)
+    var widoczne by mutableStateOf(true)
+    var dotyk by mutableLongStateOf(0L)
+    var web: WebView? = null
+    fun pokaz() { widoczne = true; dotyk = System.nanoTime() }
+    fun js(kod: String) { web?.evaluateJavascript("try{$kod}catch(e){}", null); pokaz() }
 }
 
 /**
  * Film z YouTube od razu na pełnym ekranie w poziomie (Karol, 24.11, „droga 1”): odtwarzacz IFrame API bez
  * przycisków i podpowiedzi YouTube (controls=0, rel=0, iv_load_policy=3, fs=0, disablekb=1), z własnym paskiem:
- * start/pauza, ±10 s, postęp z przewijaniem, zamknij. Logo i tytułu YouTube nie zasłaniamy (warunki YouTube API):
- * róg z logo zostaje wolny, a stuknięcia przechodzą do odtwarzacza. youtube-nocookie na stronie o adresie
- * https://tvml.pl (bez tego „Błąd 153”). Paski systemowe schowane (wracają po przesunięciu palcem); po zamknięciu
- * poprzednia orientacja. Przy błędzie odtwarzania „Otwórz w YouTube”.
+ * start/pauza, ±10 s, postęp z przewijaniem, zamknij. Logo i tytułu YouTube nie zasłaniamy (warunki YouTube API).
+ * youtube-nocookie na stronie o adresie https://tvml.pl (bez tego „Błąd 153”). Paski systemowe schowane (wracają po
+ * przesunięciu palcem); po zamknięciu poprzednia orientacja. Przy błędzie odtwarzania „Otwórz w YouTube”.
+ *
+ * WebView z filmem i przyciski są zwykłymi widokami Androida w warstwie nad aplikacją (android.R.id.content), a nie
+ * w Compose (AndroidView). Karol 3.12 (Galaxy S24 Ultra, Android 17, WebView 158; ludzie zgłaszali też inne marki):
+ * WebView osadzony przez AndroidView, w oknie Dialog i w oknie aplikacji, grał dźwięk, a obraz filmu był czarny albo
+ * był tylko małym kawałkiem w lewym górnym rogu ekranu (wersje testowe 39–44, warianty A–L). Ten sam film w WebView
+ * dodanym zwykłym widokiem (wersja testowa 44, wariant J) miał pełny obraz.
  */
-@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun Odtwarzacz(id: String, zamknij: () -> Unit) {
-    val wariant = TestFilmu.tryb
-    val tryb = when (wariant) { 1, 7, 8, 9, 10 -> 1; 2 -> 2; else -> 0 }
-    val okienko = wariant == 7 || wariant == 9 || wariant == 10
-    if (BuildConfig.DEBUG || BuildConfig.TESTY) LaunchedEffect(id) { android.util.Log.d("TVML-Film", "wariant=$wariant id=$id WebView=${WebView.getCurrentWebViewPackage()?.versionName}") }
-    // wariant 6: przezroczyste okno aplikacji na czas filmu
-    val oknoAkt = LocalView.current
-    DisposableEffect(wariant) {
-        val okno = if (wariant == 6) kontekstOkna(oknoAkt) else null
-        val bylo = okno?.attributes?.format
-        okno?.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        onDispose { if (okno != null && bylo != null) okno.setFormat(bylo) }
-    }
     val kontekst = LocalContext.current
     val aktywnosc = remember(kontekst) { kontekst.aktywnosc() }
     DisposableEffect(aktywnosc) {
         val poprzednia = aktywnosc?.requestedOrientation
-        if (!okienko) aktywnosc?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        aktywnosc?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose { if (aktywnosc != null && poprzednia != null) aktywnosc.requestedOrientation = poprzednia }
     }
-    var stan by remember { mutableIntStateOf(StanYT.NIE_RUSZYL) }
-    var czas by remember { mutableDoubleStateOf(0.0) }
-    var dlugosc by remember { mutableDoubleStateOf(0.0) }
-    var przeciagany by remember { mutableStateOf<Float?>(null) }
-    var blad by remember { mutableStateOf(if (ID_FILMU.matches(id)) null else 2) }
-    var widoczne by remember { mutableStateOf(true) }
-    var dotyk by remember { mutableLongStateOf(0L) }
-    var web by remember { mutableStateOf<WebView?>(null) }
+    val s = remember(id) { StanOdtwarzacza(if (ID_FILMU.matches(id)) null else 2) }
     // z TalkBackiem pasek zostaje cały czas (jak z VoiceOver na iPhonie)
     val czytnik = remember(kontekst) {
         (kontekst.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
     }
-    fun pokaz() { widoczne = true; dotyk = System.nanoTime() }
-    fun js(kod: String) { web?.evaluateJavascript("try{$kod}catch(e){}", null); pokaz() }
     // pasek chowa się po 3 s grania (z TalkBackiem dłużej, według ustawień dostępności)
     val dostepnosc = LocalAccessibilityManager.current
-    LaunchedEffect(widoczne, dotyk, stan) {
-        if (widoczne && stan == StanYT.GRA && przeciagany == null) {
+    LaunchedEffect(s.widoczne, s.dotyk, s.stan) {
+        if (s.widoczne && s.stan == StanYT.GRA && s.przeciagany == null) {
             delay(dostepnosc?.calculateRecommendedTimeoutMillis(3000, containsIcons = true, containsControls = true) ?: 3000)
-            widoczne = false
+            s.widoczne = false
         }
     }
     // w tle film staje (i nie gra dźwięk), po powrocie można go wznowić paskiem
@@ -289,165 +266,128 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
     DisposableEffect(cykl) {
         val obserwator = LifecycleEventObserver { _, z ->
             when (z) {
-                Lifecycle.Event.ON_PAUSE -> { web?.evaluateJavascript("try{gracz.pauseVideo()}catch(e){}", null); web?.onPause() }
-                Lifecycle.Event.ON_RESUME -> web?.onResume()
+                Lifecycle.Event.ON_PAUSE -> { s.web?.evaluateJavascript("try{gracz.pauseVideo()}catch(e){}", null); s.web?.onPause() }
+                Lifecycle.Event.ON_RESUME -> s.web?.onResume()
                 else -> {}
             }
         }
         cykl.lifecycle.addObserver(obserwator)
         onDispose { cykl.lifecycle.removeObserver(obserwator) }
     }
-    // Odtwarzacz w oknie aplikacji, nie w osobnym oknie Dialog: w oknie Dialog film grał (czas szedł, dźwięk był),
-    // ale obraz był czarny (Karol 3.12, Samsung, zdjęcie 0:13 z 1:24). Wstecz zamyka film; Glowny chowa resztę
-    // aplikacji przed czytnikiem ekranu, a ta warstwa zabiera wszystkie dotknięcia.
+    // Wstecz zamyka film; Glowny chowa resztę aplikacji przed czytnikiem ekranu
     BackHandler(onBack = zamknij)
-    // wariant 8: WebView poza Compose, warstwa nad całą aplikacją z własnym przyciskiem ✕
-    val zamknijTeraz by androidx.compose.runtime.rememberUpdatedState(zamknij)
-    if (wariant == 8 || wariant == 10) DisposableEffect(id) {
-        val korzen = aktywnosc?.findViewById<android.view.ViewGroup>(android.R.id.content)
-        if (aktywnosc == null || korzen == null) return@DisposableEffect onDispose { }
-        val warstwa = android.widget.FrameLayout(aktywnosc).apply { setBackgroundColor(android.graphics.Color.BLACK); isClickable = true }
-        @SuppressLint("SetJavaScriptEnabled")
-        val w = WebView(aktywnosc).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = android.webkit.WebChromeClient()
-            if (wariant == 10) { webViewClient = WebViewClient(); loadUrl(Siec.BAZA) } else loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
-                |<body><iframe src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Ftvml.pl"
-                | referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>""".trimMargin(), "text/html", "utf-8", null)
-        }
-        warstwa.addView(w, android.widget.FrameLayout.LayoutParams(-1, -1))
-        val krzyzyk = android.widget.TextView(aktywnosc).apply {
-            text = "✕"; textSize = 24f; setTextColor(android.graphics.Color.WHITE); setPadding(48, 36, 48, 36)
-            setOnClickListener { zamknijTeraz() }
-        }
-        warstwa.addView(krzyzyk, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START))
-        korzen.addView(warstwa, -1, -1)
-        onDispose { korzen.removeView(warstwa); w.destroy() }
-    }
     val widok = LocalView.current
     DisposableEffect(aktywnosc, widok) {
         val sterownik = aktywnosc?.window?.let { WindowCompat.getInsetsController(it, widok) }
         sterownik?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (!okienko) sterownik?.hide(WindowInsetsCompat.Type.systemBars())
+        sterownik?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { sterownik?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
-    ) {
-        if (blad == null && wariant != 8 && wariant != 10) AndroidView(
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    if (wariant == 4) setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    settings.userAgentString = settings.userAgentString + " " + Siec.agent
-                    webViewClient = object : WebViewClient() {
-                        // logo YouTube i tytuł filmu prowadzą do YouTube: w aplikacji YouTube albo w przeglądarce
-                        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                            if (!r.isForMainFrame) return false
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
-                            return true
-                        }
+    val zamknijTeraz by rememberUpdatedState(zamknij)
+    // warstwa nad całą aplikacją: czarne tło, WebView z filmem i ComposeView z przyciskami; zabiera wszystkie dotknięcia
+    DisposableEffect(aktywnosc, id) {
+        val korzen = aktywnosc?.findViewById<android.view.ViewGroup>(android.R.id.content)
+        if (aktywnosc == null || korzen == null) return@DisposableEffect onDispose { }
+        val warstwa = android.widget.FrameLayout(aktywnosc).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            isClickable = true
+        }
+        if (s.blad == null) {
+            val w = WebView(aktywnosc).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.userAgentString = settings.userAgentString + " " + Siec.agent
+                webViewClient = object : WebViewClient() {
+                    // logo YouTube i tytuł filmu prowadzą do YouTube: w aplikacji YouTube albo w przeglądarce
+                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                        if (!r.isForMainFrame) return false
+                        runCatching { aktywnosc.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+                        return true
                     }
-                    addJavascriptInterface(MostFilmu({ s, t, d ->
-                        // w wersji debug stan odtwarzacza w dzienniku (test-filmu.sh na emulatorze GitHuba)
-                        if ((BuildConfig.DEBUG || BuildConfig.TESTY) && (s != stan || t.toInt() != czas.toInt())) android.util.Log.d("TVML-Film", "stan=$s czas=${t.toInt()} dlugosc=${d.toInt()}")
-                        stan = s; czas = t; dlugosc = d
-                    }, { k -> if (BuildConfig.DEBUG || BuildConfig.TESTY) android.util.Log.d("TVML-Film", "blad=$k"); blad = k }), "TVML")
-                    // WebChromeClient zawsze, nie tylko w wersji debug: bez niego film w WebView potrafi zostać czarny
-                    // (Karol 3.12 na telefonie: „tylko czarny ekran”, a emulator z wersją debug grał). Dziennik tylko w debug.
-                    webChromeClient = object : android.webkit.WebChromeClient() {
-                        override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                            if (BuildConfig.DEBUG || BuildConfig.TESTY) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
-                            return true
-                        }
-                    }
-                    // wariant 9: zwykła strona tvml.pl (przejścia w WebView, przeglądarka bez dopisku TVMLApp)
-                    if (wariant == 9) {
-                        webViewClient = WebViewClient()
-                        settings.userAgentString = null
-                        loadUrl(Siec.BAZA)
-                        web = this
-                        return@apply
-                    }
-                    val styl = "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe,video{position:absolute;inset:0;width:100%;height:100%;border:0}</style>"
-                    if (tryb == 1) {
-                        // małe okienko: ramka 16:9 na środku strony, jak film na tvml.pl
-                        val stylRamki = if (okienko) "<style>html,body{margin:0;height:100%;background:#000;display:flex;align-items:center}iframe{width:100%;aspect-ratio:16/9;border:0}</style>" else styl
-                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$stylRamki</head>
-                            |<body><iframe src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Ftvml.pl"
-                            | referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>""".trimMargin(), "text/html", "utf-8", null)
-                        web = this
-                        return@apply
-                    }
-                    if (tryb == 2) {
-                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$styl</head>
-                            |<body><video src="${TestFilmu.MP4}" autoplay controls playsinline></video></body></html>""".trimMargin(), "text/html", "utf-8", null)
-                        web = this
-                        return@apply
-                    }
-                    val strona = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                        |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%${if (wariant == 5) ";opacity:.999" else ""}}</style></head>
-                        |<body><div id="p"></div><script>
-                        |var gracz;
-                        |function zglos(){try{TVML.stan(gracz.getPlayerState(),gracz.getCurrentTime()||0,gracz.getDuration()||0)}catch(e){}}
-                        |function onYouTubeIframeAPIReady(){gracz=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'$id',width:'100%',height:'100%',
-                        |playerVars:{autoplay:1,controls:0,rel:0,iv_load_policy:3,fs:0,playsinline:1,disablekb:1,origin:'https://tvml.pl'},
-                        |events:{onReady:function(e){e.target.playVideo();zglos()},onStateChange:zglos,onError:function(e){TVML.blad(e.data|0)}}})}
-                        |setInterval(zglos,500);
-                        |</script><script src="https://www.youtube.com/iframe_api"></script></body></html>""".trimMargin()
-                    loadDataWithBaseURL(Siec.BAZA, strona, "text/html", "utf-8", null)
-                    web = this
                 }
-            },
-            onRelease = { it.destroy(); web = null },
-            modifier = Modifier.fillMaxSize(),
-        )
-        // test: przyciski YouTube albo odtwarzacza MP4 zostają dostępne, z naszych tylko „Zamknij”
-        if (tryb != 0) {
-            PrzyciskFilmu(Ikony.zamknij, tl("app.close", "Zamknij"), Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp, top = 12.dp), 44.dp, onClick = zamknij)
-        } else {
-        // przezroczysta warstwa nad filmem (bez przyciemniania, logo i tytuł YouTube zostają widoczne): stuknięcie
-        // pokazuje albo chowa pasek, więc nic nie otwiera YouTube przypadkiem (jak na iPhonie)
+                addJavascriptInterface(MostFilmu({ st, t, d ->
+                    // w wersji debug stan odtwarzacza w dzienniku (test-filmu.sh na emulatorze GitHuba)
+                    if (BuildConfig.DEBUG && (st != s.stan || t.toInt() != s.czas.toInt())) android.util.Log.d("TVML-Film", "stan=$st czas=${t.toInt()} dlugosc=${d.toInt()}")
+                    s.stan = st; s.czas = t; s.dlugosc = d
+                }, { k -> if (BuildConfig.DEBUG) android.util.Log.d("TVML-Film", "blad=$k"); s.blad = k }), "TVML")
+                // WebChromeClient zawsze: bez niego film w WebView potrafi zostać czarny. Dziennik tylko w debug.
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                        if (BuildConfig.DEBUG) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
+                        return true
+                    }
+                }
+                val strona = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                    |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
+                    |<body><div id="p"></div><script>
+                    |var gracz;
+                    |function zglos(){try{TVML.stan(gracz.getPlayerState(),gracz.getCurrentTime()||0,gracz.getDuration()||0)}catch(e){}}
+                    |function onYouTubeIframeAPIReady(){gracz=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'$id',width:'100%',height:'100%',
+                    |playerVars:{autoplay:1,controls:0,rel:0,iv_load_policy:3,fs:0,playsinline:1,disablekb:1,origin:'https://tvml.pl'},
+                    |events:{onReady:function(e){e.target.playVideo();zglos()},onStateChange:zglos,onError:function(e){TVML.blad(e.data|0)}}})}
+                    |setInterval(zglos,500);
+                    |</script><script src="https://www.youtube.com/iframe_api"></script></body></html>""".trimMargin()
+                loadDataWithBaseURL(Siec.BAZA, strona, "text/html", "utf-8", null)
+            }
+            s.web = w
+            warstwa.addView(w, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val przyciski = androidx.compose.ui.platform.ComposeView(aktywnosc).apply {
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { NakladkaFilmu(id, s, czytnik) { zamknijTeraz() } }
+        }
+        warstwa.addView(przyciski, android.widget.FrameLayout.LayoutParams(-1, -1))
+        korzen.addView(warstwa, -1, -1)
+        onDispose {
+            korzen.removeView(warstwa)
+            s.web?.destroy()
+            s.web = null
+        }
+    }
+}
+
+/**
+ * Przyciski nad filmem (osobny ComposeView w warstwie odtwarzacza). Przezroczysta warstwa na całym filmie (bez
+ * przyciemniania, logo i tytuł YouTube zostają widoczne): stuknięcie pokazuje albo chowa pasek, więc nic nie otwiera
+ * YouTube przypadkiem (jak na iPhonie).
+ */
+@Composable
+private fun NakladkaFilmu(id: String, s: StanOdtwarzacza, czytnik: Boolean, zamknij: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().clearAndSetSemantics { }
-                .pointerInput(Unit) { detectTapGestures { if (widoczne) widoczne = false else pokaz() } },
+                .pointerInput(Unit) { detectTapGestures { if (s.widoczne) s.widoczne = false else s.pokaz() } },
         )
+        val blad = s.blad
         if (blad != null) {
             // błąd YouTube (osadzanie wyłączone, „potwierdź, że nie jesteś botem”…): czarne tło zasłania stronę błędu,
             // zostaje komunikat, „Otwórz w YouTube” i samo „Zamknij”
             Box(Modifier.fillMaxSize().background(Color.Black))
             BladFilmu(id)
             PrzyciskFilmu(Ikony.zamknij, tl("app.close", "Zamknij"), Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 12.dp), 44.dp, onClick = zamknij)
-        } else AnimatedVisibility(widoczne || stan != StanYT.GRA || czytnik, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        } else AnimatedVisibility(s.widoczne || s.stan != StanYT.GRA || czytnik, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             PasekFilmu(
-                gotowy = dlugosc > 0,
-                gra = stan == StanYT.GRA || stan == StanYT.BUFOROWANIE,
-                czas = przeciagany?.let { it * dlugosc } ?: czas, dlugosc = dlugosc,
+                gotowy = s.dlugosc > 0,
+                gra = s.stan == StanYT.GRA || s.stan == StanYT.BUFOROWANIE,
+                czas = s.przeciagany?.let { it * s.dlugosc } ?: s.czas, dlugosc = s.dlugosc,
                 naPrzycisk = {
-                    when (stan) {
-                        StanYT.GRA, StanYT.BUFOROWANIE -> js("gracz.pauseVideo()")
-                        StanYT.KONIEC -> js("gracz.seekTo(0,true);gracz.playVideo()")
-                        else -> js("gracz.playVideo()")
+                    when (s.stan) {
+                        StanYT.GRA, StanYT.BUFOROWANIE -> s.js("gracz.pauseVideo()")
+                        StanYT.KONIEC -> s.js("gracz.seekTo(0,true);gracz.playVideo()")
+                        else -> s.js("gracz.playVideo()")
                     }
                 },
                 naPrzesun = { o ->
-                    val cel = (czas + o).coerceIn(0.0, (dlugosc - 1).coerceAtLeast(0.0))
-                    czas = cel
-                    js("gracz.seekTo($cel,true)")
+                    val cel = (s.czas + o).coerceIn(0.0, (s.dlugosc - 1).coerceAtLeast(0.0))
+                    s.czas = cel
+                    s.js("gracz.seekTo($cel,true)")
                 },
-                naSuwak = { przeciagany = it; pokaz() },
-                naSuwakKoniec = { przeciagany?.let { u -> js("gracz.seekTo(${u * dlugosc},true)"); czas = u * dlugosc }; przeciagany = null },
+                naSuwak = { s.przeciagany = it; s.pokaz() },
+                naSuwakKoniec = { s.przeciagany?.let { u -> s.js("gracz.seekTo(${u * s.dlugosc},true)"); s.czas = u * s.dlugosc }; s.przeciagany = null },
                 zamknij = zamknij,
             )
-        }
         }
     }
 }
@@ -529,6 +469,3 @@ private fun androidx.compose.foundation.layout.BoxScope.BladFilmu(id: String) {
         )
     }
 }
-
-/** Okno aktywności z widoku Compose (wariant 6 testu filmu). */
-private fun kontekstOkna(v: android.view.View): android.view.Window? = v.context.aktywnosc()?.window
