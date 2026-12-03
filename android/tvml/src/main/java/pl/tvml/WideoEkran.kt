@@ -217,6 +217,10 @@ private fun mmss(s: Double): String {
  * „Więcej” → „Test filmu” wybiera sposób odtwarzania. 0 = nasz odtwarzacz (jak w sklepie), 1 = zwykły odtwarzacz
  * YouTube z jego przyciskami (jak w 2.1), 2 = film MP4 bez YouTube (czy WebView w ogóle pokazuje obraz filmu), 3 = nasz odtwarzacz bez reszty
  * aplikacji pod spodem (Glowny jej wtedy nie rysuje: inne WebView, np. scena ze strony, znikają).
+ * Po teście 39 (tylko aplikacja YouTube dawała obraz, a w LivePL ten sam WebView grał film w małym okienku): film na
+ * cały WebView, WebView może pokazywać osobną warstwą pod oknem aplikacji, a nasze okno jest nieprzezroczyste.
+ * 4 = nasz z warstwą sprzętową WebView (bez osobnej warstwy filmu), 5 = nasz z ramką filmu o przezroczystości 0,999
+ * (to samo przez CSS), 6 = nasz z przezroczystym oknem aplikacji na czas filmu.
  */
 object TestFilmu {
     var tryb by mutableIntStateOf(0)
@@ -234,7 +238,17 @@ object TestFilmu {
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun Odtwarzacz(id: String, zamknij: () -> Unit) {
-    val tryb = TestFilmu.tryb.let { if (it == 3) 0 else it }
+    val wariant = TestFilmu.tryb
+    val tryb = wariant.takeIf { it == 1 || it == 2 } ?: 0
+    if (BuildConfig.DEBUG || BuildConfig.TESTY) LaunchedEffect(id) { android.util.Log.d("TVML-Film", "wariant=$wariant id=$id WebView=${WebView.getCurrentWebViewPackage()?.versionName}") }
+    // wariant 6: przezroczyste okno aplikacji na czas filmu
+    val oknoAkt = LocalView.current
+    DisposableEffect(wariant) {
+        val okno = if (wariant == 6) kontekstOkna(oknoAkt) else null
+        val bylo = okno?.attributes?.format
+        okno?.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        onDispose { if (okno != null && bylo != null) okno.setFormat(bylo) }
+    }
     val kontekst = LocalContext.current
     val aktywnosc = remember(kontekst) { kontekst.aktywnosc() }
     DisposableEffect(aktywnosc) {
@@ -296,6 +310,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.BLACK)
+                    if (wariant == 4) setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
@@ -310,14 +325,14 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                     }
                     addJavascriptInterface(MostFilmu({ s, t, d ->
                         // w wersji debug stan odtwarzacza w dzienniku (test-filmu.sh na emulatorze GitHuba)
-                        if (BuildConfig.DEBUG && (s != stan || t.toInt() != czas.toInt())) android.util.Log.d("TVML-Film", "stan=$s czas=${t.toInt()} dlugosc=${d.toInt()}")
+                        if ((BuildConfig.DEBUG || BuildConfig.TESTY) && (s != stan || t.toInt() != czas.toInt())) android.util.Log.d("TVML-Film", "stan=$s czas=${t.toInt()} dlugosc=${d.toInt()}")
                         stan = s; czas = t; dlugosc = d
-                    }, { k -> if (BuildConfig.DEBUG) android.util.Log.d("TVML-Film", "blad=$k"); blad = k }), "TVML")
+                    }, { k -> if (BuildConfig.DEBUG || BuildConfig.TESTY) android.util.Log.d("TVML-Film", "blad=$k"); blad = k }), "TVML")
                     // WebChromeClient zawsze, nie tylko w wersji debug: bez niego film w WebView potrafi zostać czarny
                     // (Karol 3.12 na telefonie: „tylko czarny ekran”, a emulator z wersją debug grał). Dziennik tylko w debug.
                     webChromeClient = object : android.webkit.WebChromeClient() {
                         override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                            if (BuildConfig.DEBUG) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
+                            if (BuildConfig.DEBUG || BuildConfig.TESTY) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
                             return true
                         }
                     }
@@ -336,7 +351,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                         return@apply
                     }
                     val strona = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                        |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
+                        |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%${if (wariant == 5) ";opacity:.999" else ""}}</style></head>
                         |<body><div id="p"></div><script>
                         |var gracz;
                         |function zglos(){try{TVML.stan(gracz.getPlayerState(),gracz.getCurrentTime()||0,gracz.getDuration()||0)}catch(e){}}
@@ -471,3 +486,6 @@ private fun androidx.compose.foundation.layout.BoxScope.BladFilmu(id: String) {
         )
     }
 }
+
+/** Okno aktywności z widoku Compose (wariant 6 testu filmu). */
+private fun kontekstOkna(v: android.view.View): android.view.Window? = v.context.aktywnosc()?.window

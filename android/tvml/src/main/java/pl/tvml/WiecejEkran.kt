@@ -172,7 +172,8 @@ fun WiecejEkran(m: Magazyn) {
 
 /**
  * Test czarnego ekranu filmu (tylko wersja [tvml-test] i debug): wybór sposobu odtwarzania dla wszystkich filmów
- * i od razu najnowszy film. D otwiera film w aplikacji YouTube, E to A bez reszty aplikacji pod odtwarzaczem.
+ * i od razu najnowszy film. D otwiera film w aplikacji YouTube, E to A bez reszty aplikacji pod odtwarzaczem, F–H to A
+ * z poprawkami (TestFilmu). „Kopiuj dziennik filmu” kopiuje dziennik aplikacji do schowka.
  */
 @Composable
 private fun TestFilmuKarta(m: Magazyn) {
@@ -189,9 +190,27 @@ private fun TestFilmuKarta(m: Magazyn) {
         Wiersz("D: aplikacja YouTube", "") {
             if (id != null) runCatching { kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))) }
         }
-        Wiersz("E: nasz odtwarzacz, nic pod spodem", if (TestFilmu.tryb == 3) "wybrany" else "") {
-            TestFilmu.tryb = 3
-            if (id != null) m.film = id
+        listOf(3 to "E: nasz odtwarzacz, nic pod spodem", 4 to "F: nasz, warstwa sprzętowa", 5 to "G: nasz, ramka 0,999", 6 to "H: nasz, przezroczyste okno").forEach { (t, nazwa) ->
+            Wiersz(nazwa, if (TestFilmu.tryb == t) "wybrany" else "") {
+                TestFilmu.tryb = t
+                if (id != null) m.film = id
+            }
+        }
+        // dziennik tej aplikacji (WebView, dekoder filmu, grafika) do schowka: Karol wkleja go w czacie
+        Wiersz("Kopiuj dziennik filmu", "") {
+            Thread {
+                val tekst = runCatching {
+                    val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=${android.os.Process.myPid()}", "-t", "4000"))
+                    val waga = Regex("chromium|cr_|TVML|MediaCodec|CCodec|Codec2|ACodec|SurfaceControl|BLASTBuffer|BufferQueue|SurfaceTexture|SurfaceView|OpenGLRenderer|HWUI|Adreno|EGL|GLES|Vulkan|AwDrawFn|Overlay|overlay|ImageReader|HardwareBuffer|video|Video|webview|WebView")
+                    p.inputStream.bufferedReader().readLines().filter { waga.containsMatchIn(it) }.takeLast(300).joinToString("\n")
+                }.getOrElse { "błąd odczytu: $it" }
+                val wstep = "TVML ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, WebView ${android.webkit.WebView.getCurrentWebViewPackage()?.versionName}\n"
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val schowek = kontekst.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    schowek.setPrimaryClip(android.content.ClipData.newPlainText("Dziennik TVML", wstep + tekst))
+                    android.widget.Toast.makeText(kontekst, "Skopiowano dziennik (${tekst.lines().size} wierszy)", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.start()
         }
     }
 }
