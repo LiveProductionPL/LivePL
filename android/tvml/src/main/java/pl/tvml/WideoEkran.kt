@@ -213,6 +213,17 @@ private fun mmss(s: Double): String {
 }
 
 /**
+ * Test czarnego ekranu filmu (Karol 3.12, Samsung: dźwięk i czas idą, obraz czarny; tylko wersja [tvml-test] i debug):
+ * „Więcej” → „Test filmu” wybiera sposób odtwarzania. 0 = nasz odtwarzacz (jak w sklepie), 1 = zwykły odtwarzacz
+ * YouTube z jego przyciskami (jak w 2.1), 2 = film MP4 bez YouTube (czy WebView w ogóle pokazuje obraz filmu), 3 = nasz odtwarzacz bez reszty
+ * aplikacji pod spodem (Glowny jej wtedy nie rysuje: inne WebView, np. scena ze strony, znikają).
+ */
+object TestFilmu {
+    var tryb by mutableIntStateOf(0)
+    const val MP4 = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
+}
+
+/**
  * Film z YouTube od razu na pełnym ekranie w poziomie (Karol, 24.11, „droga 1”): odtwarzacz IFrame API bez
  * przycisków i podpowiedzi YouTube (controls=0, rel=0, iv_load_policy=3, fs=0, disablekb=1), z własnym paskiem:
  * start/pauza, ±10 s, postęp z przewijaniem, zamknij. Logo i tytułu YouTube nie zasłaniamy (warunki YouTube API):
@@ -223,6 +234,7 @@ private fun mmss(s: Double): String {
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun Odtwarzacz(id: String, zamknij: () -> Unit) {
+    val tryb = TestFilmu.tryb.let { if (it == 3) 0 else it }
     val kontekst = LocalContext.current
     val aktywnosc = remember(kontekst) { kontekst.aktywnosc() }
     DisposableEffect(aktywnosc) {
@@ -309,6 +321,20 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                             return true
                         }
                     }
+                    val styl = "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe,video{position:absolute;inset:0;width:100%;height:100%;border:0}</style>"
+                    if (tryb == 1) {
+                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$styl</head>
+                            |<body><iframe src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&origin=https%3A%2F%2Ftvml.pl"
+                            | referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>""".trimMargin(), "text/html", "utf-8", null)
+                        web = this
+                        return@apply
+                    }
+                    if (tryb == 2) {
+                        loadDataWithBaseURL(Siec.BAZA, """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">$styl</head>
+                            |<body><video src="${TestFilmu.MP4}" autoplay controls playsinline></video></body></html>""".trimMargin(), "text/html", "utf-8", null)
+                        web = this
+                        return@apply
+                    }
                     val strona = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                         |<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
                         |<body><div id="p"></div><script>
@@ -326,6 +352,10 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
             onRelease = { it.destroy(); web = null },
             modifier = Modifier.fillMaxSize(),
         )
+        // test: przyciski YouTube albo odtwarzacza MP4 zostają dostępne, z naszych tylko „Zamknij”
+        if (tryb != 0) {
+            PrzyciskFilmu(Ikony.zamknij, tl("app.close", "Zamknij"), Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 12.dp), 44.dp, onClick = zamknij)
+        } else {
         // przezroczysta warstwa nad filmem (bez przyciemniania, logo i tytuł YouTube zostają widoczne): stuknięcie
         // pokazuje albo chowa pasek, więc nic nie otwiera YouTube przypadkiem (jak na iPhonie)
         Box(
@@ -359,6 +389,7 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                 naSuwakKoniec = { przeciagany?.let { u -> js("gracz.seekTo(${u * dlugosc},true)"); czas = u * dlugosc }; przeciagany = null },
                 zamknij = zamknij,
             )
+        }
         }
     }
 }

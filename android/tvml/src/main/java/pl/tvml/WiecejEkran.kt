@@ -155,6 +155,7 @@ fun WiecejEkran(m: Magazyn) {
         // „Podgląd dnia” był tylko w testach (Karol 24.11: „usun podglad dnia bo bylo tylko w testach”):
         // w wersji do sklepu go nie ma, zostaje w wersji debug do sprawdzania motywów
         if (BuildConfig.DEBUG) PodgladDnia(m)
+        if (BuildConfig.DEBUG || BuildConfig.TESTY) TestFilmuKarta(m)
 
         // TVML 2.5: linki z panelu (config.social); pusta lista = bez sekcji
         if (m.linkiSpoleczne.isNotEmpty()) {
@@ -166,6 +167,32 @@ fun WiecejEkran(m: Magazyn) {
             "TVML ${BuildConfig.VERSION_NAME} · ${m.stopka}",
             Modifier.fillMaxWidth().padding(vertical = 12.dp), color = b.slaby, fontSize = 12.sp, textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * Test czarnego ekranu filmu (tylko wersja [tvml-test] i debug): wybór sposobu odtwarzania dla wszystkich filmów
+ * i od razu najnowszy film. D otwiera film w aplikacji YouTube, E to A bez reszty aplikacji pod odtwarzaczem.
+ */
+@Composable
+private fun TestFilmuKarta(m: Magazyn) {
+    val kontekst = LocalContext.current
+    val id = m.filmy.firstOrNull()?.id
+    val sposoby = listOf("A: nasz odtwarzacz (jak w sklepie)", "B: zwykły odtwarzacz YouTube", "C: film MP4 bez YouTube")
+    Karta {
+        sposoby.forEachIndexed { i, nazwa ->
+            Wiersz(nazwa, if (TestFilmu.tryb == i) "wybrany" else "", pierwszy = i == 0) {
+                TestFilmu.tryb = i
+                if (id != null) m.film = id
+            }
+        }
+        Wiersz("D: aplikacja YouTube", "") {
+            if (id != null) runCatching { kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))) }
+        }
+        Wiersz("E: nasz odtwarzacz, nic pod spodem", if (TestFilmu.tryb == 3) "wybrany" else "") {
+            TestFilmu.tryb = 3
+            if (id != null) m.film = id
+        }
     }
 }
 

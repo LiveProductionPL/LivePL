@@ -61,7 +61,8 @@ fun Glowny(m: Magazyn) {
     PytanieOPowiadomienia()
     OknoKoncaPodgladu(m)
     // przy otwartym filmie reszta aplikacji jest pod odtwarzaczem: czytnik ekranu jej nie czyta
-    Column(Modifier.fillMaxSize().background(b.tlo).then(if (m.film != null) Modifier.clearAndSetSemantics { } else Modifier)) {
+    // test czarnego ekranu filmu (TestFilmu.tryb 3): przy otwartym filmie bez reszty aplikacji pod spodem
+    if (m.film == null || TestFilmu.tryb != 3) Column(Modifier.fillMaxSize().background(b.tlo).then(if (m.film != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         Baner(m)
         PasekPodgladu(m)
         KomunikatyAplikacji(m)
