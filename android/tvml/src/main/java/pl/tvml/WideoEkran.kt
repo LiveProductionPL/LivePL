@@ -294,9 +294,11 @@ fun Odtwarzacz(id: String, zamknij: () -> Unit) {
                             }
                         }
                         addJavascriptInterface(MostFilmu({ s, t, d -> stan = s; czas = t; dlugosc = d }, { k -> blad = k }), "TVML")
-                        if (BuildConfig.DEBUG) webChromeClient = object : android.webkit.WebChromeClient() {
+                        // WebChromeClient zawsze, nie tylko w wersji debug: bez niego film w WebView potrafi zostać czarny
+                        // (Karol 3.12 na telefonie: „tylko czarny ekran”, a emulator z wersją debug grał). Dziennik tylko w debug.
+                        webChromeClient = object : android.webkit.WebChromeClient() {
                             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                                android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
+                                if (BuildConfig.DEBUG) android.util.Log.d("TVML-Film", "${m.message()} (${m.lineNumber()})")
                                 return true
                             }
                         }

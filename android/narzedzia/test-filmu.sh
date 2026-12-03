@@ -10,7 +10,8 @@ set -uo pipefail
 
 WYJSCIE="$1"
 shift
-ID=pl.tvml.debug
+# ID=pl.tvml dla wersji release (jak w sklepie), domyślnie debug
+ID="${ID:-pl.tvml.debug}"
 mkdir -p "$WYJSCIE"
 
 adb wait-for-device
@@ -66,15 +67,35 @@ stan() {
   echo "$ekran, $okno"
 }
 
-# 12 próbek co sekundę po stuknięciu; zrzuty po 3 i 10 s
+# czy w środku ekranu jest obraz (jasność) i czy się rusza (różnica między zrzutami po 8 i 10 s);
+# czarny ekran = jasność bliska 0 i brak ruchu
+obraz() {
+  python3 - "$1" "$2" << 'PY' 2> /dev/null || echo "obraz: nie da się policzyć"
+import sys
+from PIL import Image, ImageChops, ImageStat
+a = Image.open(sys.argv[1]).convert("L")
+b = Image.open(sys.argv[2]).convert("L")
+w, h = b.size
+pole = (int(w * 0.2), int(h * 0.2), int(w * 0.8), int(h * 0.8))
+b2 = b.crop(pole)
+jasnosc = ImageStat.Stat(b2).mean[0]
+jasne = sum(1 for p in b2.getdata() if p > 40) * 100 / (b2.size[0] * b2.size[1])
+ruch = ImageStat.Stat(ImageChops.difference(a.crop(pole), b2)).mean[0] if a.size == b.size else -1
+print(f"obraz: jasność {jasnosc:.0f}/255, jasne piksele {jasne:.0f}%, ruch {ruch:.1f}")
+PY
+}
+
+# 12 próbek co sekundę po stuknięciu; zrzuty po 3, 8 i 10 s
 obserwuj() {
   local nazwa="$1" folder="$2"
   for s in $(seq 1 12); do
     sleep 1
     echo "  ${s} s: $(stan)" | tee -a "$folder/wynik.txt"
     [ "$s" = 3 ] && timeout 30 adb exec-out screencap -p > "$folder/$nazwa-3s.png"
+    [ "$s" = 8 ] && timeout 30 adb exec-out screencap -p > "$folder/$nazwa-8s.png"
     [ "$s" = 10 ] && timeout 30 adb exec-out screencap -p > "$folder/$nazwa-10s.png"
   done
+  echo "  $(obraz "$folder/$nazwa-8s.png" "$folder/$nazwa-10s.png")" | tee -a "$folder/wynik.txt"
   adb shell input keyevent KEYCODE_BACK
   sleep 3
   echo "  po „Wstecz”: $(stan)" | tee -a "$folder/wynik.txt"
