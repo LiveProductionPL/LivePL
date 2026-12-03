@@ -62,7 +62,6 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     val kontekst = LocalContext.current
     var pelny by remember(poczatkowy.id) { mutableStateOf(if (poczatkowy.tresc != null) poczatkowy else null) }
     var komentarze by remember { mutableStateOf(false) }
-    var film by remember { mutableStateOf<String?>(null) }
     // wyjście z artykułu kończy czytanie tego artykułu (wygaszony ekran i aplikacja w tle go nie przerywają)
     DisposableEffect(poczatkowy.id) { onDispose { if (Lektor.artykul == poczatkowy.id) Lektor.zatrzymaj() } }
     LaunchedEffect(poczatkowy.id) { if (pelny == null) pelny = m.artykul(poczatkowy.id) }
@@ -222,7 +221,7 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                                 is Html.Blok.Obraz -> Obraz(Siec.obraz(blok.adres, 1200), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)))
                                 is Html.Blok.Film -> Box(
                                     Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp))
-                                        .clickable(role = Role.Button, onClickLabel = tl("app.playVideo", "Odtwórz film")) { film = blok.id },
+                                        .clickable(role = Role.Button, onClickLabel = tl("app.playVideo", "Odtwórz film")) { m.film = blok.id },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Obraz("https://i.ytimg.com/vi/${blok.id}/hqdefault.jpg", Modifier.matchParentSize())
@@ -254,7 +253,6 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     }
 
     if (komentarze) Komentarze(m, a) { komentarze = false }
-    film?.let { Odtwarzacz(it) { film = null } }
 }
 
 @Composable

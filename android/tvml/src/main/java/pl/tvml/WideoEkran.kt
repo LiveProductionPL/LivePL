@@ -55,7 +55,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +99,6 @@ private val szaryWideo = kolor(0xa8b3c8)
 @Composable
 fun WideoEkran(m: Magazyn) {
     val zakres = rememberCoroutineScope()
-    var odtwarzany by rememberSaveable { mutableStateOf<String?>(null) }
     PullToRefreshBox(isRefreshing = m.laduje, onRefresh = { zakres.launch { m.odswiezTeraz(wymus = true) } }, modifier = Modifier.fillMaxSize().background(tloWideo)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "naglowek") {
@@ -113,7 +111,7 @@ fun WideoEkran(m: Magazyn) {
             if (m.filmy.isEmpty()) item(key = "laduje") { Postep() }
             m.filmy.firstOrNull()?.let { f ->
                 item(key = f.id) {
-                    Column(Modifier.clickable(role = Role.Button) { odtwarzany = f.id }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.clickable(role = Role.Button) { m.film = f.id }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(kolor(0x1c2840))) {
                             AsyncImage(f.obraz, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
@@ -131,7 +129,7 @@ fun WideoEkran(m: Magazyn) {
                 }
             }
             items(m.filmy.drop(1), key = { it.id }) { f ->
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { odtwarzany = f.id }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { m.film = f.id }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     KafelFilmu(f, Modifier.width(150.dp), zPodpisem = false, wlasnyKlik = false)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(f.tytul, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -158,16 +156,20 @@ fun WideoEkran(m: Magazyn) {
             }
         }
     }
-    odtwarzany?.let { Odtwarzacz(it) { odtwarzany = null } }
 }
 
-/** Miniatura filmu z przyciskiem odtwarzania; stuknięcie otwiera odtwarzacz (chyba że robi to wiersz listy). */
+/**
+ * Miniatura filmu z przyciskiem odtwarzania; stuknięcie otwiera odtwarzacz (chyba że robi to wiersz listy).
+ * Odtwarzacz jest jeden, nad całą aplikacją (m.film w Glowny), a nie w kafelku: kafelek na Starcie leży w LazyColumn,
+ * więc po obróceniu do poziomu wypadał z ekranu, lista go usuwała razem z odtwarzaczem, ekran wracał do pionu
+ * i film otwierał się znowu (Karol 3.12: „obraz obraca się poziomo i cofa lub czarny ekran”; błąd od 2.2).
+ */
 @Composable
 fun KafelFilmu(f: Film, modifier: Modifier = Modifier, zPodpisem: Boolean = true, wlasnyKlik: Boolean = true) {
     val b = LocalBarwy.current
-    var otwarty by rememberSaveable { mutableStateOf(false) }
+    val m = LocalMagazyn.current
     Column(
-        modifier.then(if (wlasnyKlik) Modifier.clickable(role = Role.Button) { otwarty = true } else Modifier)
+        modifier.then(if (wlasnyKlik) Modifier.clickable(role = Role.Button) { m.film = f.id } else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = tl("app.videoItem", "Film") + ": ${f.tytul}" },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -179,7 +181,6 @@ fun KafelFilmu(f: Film, modifier: Modifier = Modifier, zPodpisem: Boolean = true
         }
         if (zPodpisem) Text(f.tytul, color = b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    if (otwarty) Odtwarzacz(f.id) { otwarty = false }
 }
 
 /** Stany odtwarzacza YouTube IFrame API (YT.PlayerState). */

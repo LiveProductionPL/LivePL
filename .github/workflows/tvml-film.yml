@@ -1,0 +1,91 @@
+# Test filmu TVML na Androida (3.12, Karol: „nie działają filmy, obraz obraca się poziomo i cofa lub czarny ekran”):
+# debug APK sprzed poprawki (cb04fa2 = 2.5, kod 35) i z poprawką (ta gałąź), oba na tym samym emulatorze GitHuba
+# (android/narzedzia/test-filmu.sh). Bez podpisu, bez AAB i bez Google Play. Uruchamia się po wysłaniu gałęzi android-2.5.
+# Po scaleniu poprawki do gałęzi android ten plik można usunąć (jak tvml-25.yml w cb04fa2).
+name: TVML film (test przed i po)
+
+on:
+  # jedno uruchomienie po wysłaniu tej gałęzi (workflow_dispatch działa tylko dla plików z gałęzi domyślnej)
+  push:
+    branches: [android-2.5]
+    paths:
+      - ".github/workflows/tvml-film.yml"
+      - "android/narzedzia/test-filmu.sh"
+      - "android/tvml/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tvml-film-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  film:
+    name: Film przed i po poprawce
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Debug APK z poprawką
+        working-directory: android
+        run: |
+          bash ./gradlew :tvml:assembleDebug --console=plain
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp tvml/build/outputs/apk/debug/tvml-debug.apk "$RUNNER_TEMP/apk/po.apk"
+
+      - name: Debug APK sprzed poprawki (cb04fa2, 2.5 kod 35)
+        run: |
+          git worktree add "$RUNNER_TEMP/przed" cb04fa2
+          cd "$RUNNER_TEMP/przed/android"
+          bash ./gradlew :tvml:assembleDebug --console=plain
+          cp tvml/build/outputs/apk/debug/tvml-debug.apk "$RUNNER_TEMP/apk/przed.apk"
+          bash ./gradlew --stop --console=plain
+
+      - name: Zatrzymanie demonów Gradle
+        working-directory: android
+        run: |
+          bash ./gradlew --stop --console=plain
+          pkill -f KotlinCompileDaemon || true
+          free -m
+
+      - name: KVM dla emulatora
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # api 34 i -gpu guest jak w tvml-25.yml (ze swiftshader_indirect emulator GitHuba padał przy starcie TVML)
+      - name: Test filmu
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          script: bash android/narzedzia/test-filmu.sh wyniki przed=${{ runner.temp }}/apk/przed.apk po=${{ runner.temp }}/apk/po.apk
+
+      - name: Podsumowanie
+        if: always()
+        run: cat wyniki/podsumowanie.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tvml-film-${{ github.run_number }}
+          path: |
+            wyniki/
+            ${{ runner.temp }}/apk/po.apk
+          retention-days: 7
