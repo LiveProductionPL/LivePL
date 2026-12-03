@@ -2,6 +2,7 @@
 # debug APK tej gałęzi na emulatorze GitHuba, bez podpowiedzi „Widok pełnoekranowy”, ze stanem odtwarzacza YouTube
 # i komunikatami z dziennika oraz małymi zrzutami w base64 w dzienniku (pobieranie artefaktów: limit konta).
 # Bez podpisu, bez AAB i bez Google Play. Po diagnozie plik do usunięcia.
+# Przebieg 2: odtwarzacz w oknie aplikacji zamiast okna Dialog (kompilacja, otwieranie i Wstecz).
 name: TVML film (diagnoza)
 
 on:

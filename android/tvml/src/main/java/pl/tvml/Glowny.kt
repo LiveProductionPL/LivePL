@@ -27,6 +27,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +60,8 @@ fun Glowny(m: Magazyn) {
     // raz przy pierwszym uruchomieniu (także po aktualizacji): czy włączyć powiadomienia (Tak / Nie)
     PytanieOPowiadomienia()
     OknoKoncaPodgladu(m)
-    Column(Modifier.fillMaxSize().background(b.tlo)) {
+    // przy otwartym filmie reszta aplikacji jest pod odtwarzaczem: czytnik ekranu jej nie czyta
+    Column(Modifier.fillMaxSize().background(b.tlo).then(if (m.film != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         Baner(m)
         PasekPodgladu(m)
         KomunikatyAplikacji(m)
@@ -97,7 +100,9 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszPogody) Arkusz(tl("app.weather", "Pogoda"), { m.arkuszPogody = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { PogodaEkran(m) } }
     if (m.arkuszWideo) Arkusz(tl("app.video", "Wideo"), { m.arkuszWideo = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { WideoEkran(m) } }
     if (m.arkuszSzukaj) SzukajArkusz(m)
-    // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją
+    // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją, w oknie aplikacji;
+    // arkusz Wideo jest osobnym oknem i zasłaniałby odtwarzacz, więc się zamyka
+    LaunchedEffect(m.film) { if (m.film != null) m.arkuszWideo = false }
     m.film?.let { Odtwarzacz(it) { m.film = null } }
 }
 
