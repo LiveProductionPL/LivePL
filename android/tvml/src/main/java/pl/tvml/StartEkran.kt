@@ -23,6 +23,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -464,9 +465,9 @@ fun KaruzelaPozioma(
     wewnatrz: Dp = 0.dp,
     odstep: Dp = 8.dp,
     dolnyOdstep: Dp = 0.dp,
+    przewiniecie: ScrollState = rememberScrollState(),
     tresc: @Composable RowScope.() -> Unit,
 ) {
-    val przewiniecie = rememberScrollState()
     val zakres = przewiniecie.maxValue
     val ekran = przewiniecie.viewportSize
     val ile = if (zakres > 1 && ekran > 0) liczba ?: max(2, ceil((ekran + zakres).toFloat() / ekran).toInt()) else 0

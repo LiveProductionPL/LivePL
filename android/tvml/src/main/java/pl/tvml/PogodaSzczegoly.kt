@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -71,6 +75,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /*
@@ -121,7 +126,9 @@ object NapisyPogody {
     /** Liczba z przecinkiem (pl, uk) albo kropką (en); null = „–”. */
     fun liczba(v: Double?, miejsca: Int = 1): String {
         v ?: return "–"
-        val s = String.format(java.util.Locale.US, "%.${miejsca}f", v)
+        val z = String.format(java.util.Locale.US, "%.${miejsca}f", v)
+        // po zaokrągleniu do zera bez minusa: „0°”, nie „−0°” (np. −0,3 przy 0 miejscach)
+        val s = if (z.startsWith("-") && z.none { it in '1'..'9' }) z.drop(1) else z
         return (if (Jezyk.biezacy == "en") s else s.replace('.', ',')).replace("-", "−")
     }
 
@@ -800,13 +807,26 @@ fun ZakladkiPogody(m: Magazyn, szczegoly: SzczegolyPogody, szeroki: Boolean, mod
         "pomiary" to tw("app.wx.tabStations", "Pomiary na żywo", "Live measurements", "Вимірювання наживо"),
         "zrodla" to tw("app.wx.tabSources", "Źródła danych", "Data sources", "Джерела даних"),
     )
+    // zapamiętana zakładka widoczna od razu: na wąskim ekranie pasek przesuwa się raz do wybranej (bez przewijania strony)
+    val pasek = rememberScrollState()
+    val polozenia = remember { mutableStateMapOf<String, Int>() }
+    var przesuniety by remember { mutableStateOf(false) }
+    LaunchedEffect(pasek.maxValue, polozenia[wybrana]) {
+        val x = polozenia[wybrana] ?: return@LaunchedEffect
+        if (!przesuniety && pasek.maxValue > 0) {
+            przesuniety = true
+            pasek.scrollTo(x.coerceIn(0, pasek.maxValue))
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        KaruzelaPozioma(odstepElementow = 8.dp) {
+        KaruzelaPozioma(odstepElementow = 8.dp, przewiniecie = pasek) {
             zakladki.forEach { (id, nazwa) ->
                 key(id) {
-                    Pigulka(nazwa, wybrana == id, wysokosc = 38.dp, rozmiar = 14, poziomo = 14.dp) {
-                        wybrana = id
-                        m.zakladkaPogody = id
+                    Box(Modifier.onGloballyPositioned { polozenia[id] = it.positionInParent().x.roundToInt() }) {
+                        Pigulka(nazwa, wybrana == id, wysokosc = 38.dp, rozmiar = 14, poziomo = 14.dp) {
+                            wybrana = id
+                            m.zakladkaPogody = id
+                        }
                     }
                 }
             }

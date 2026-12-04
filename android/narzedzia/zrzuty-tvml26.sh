@@ -127,6 +127,8 @@ start 13-pogoda-pomiary-noc yes --es ekran pogoda $Z --es pogodaPrzewin zakladki
 if [ "$URZADZENIE" = "tablet" ]; then
   start 14-artykul no --es ekran artykul
   start 15-wideo no --es ekran wideo
+  przewin
+  zrzut 15-wideo-siatka
   start 16-podstrona no --es link "'https://tvml.pl/strona/o-nas'"
   adb shell settings put system user_rotation 1
   sleep 3
