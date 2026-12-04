@@ -23,10 +23,10 @@ final class IPadTesty: XCTestCase {
         add(a)
     }
 
-    private func uruchom(_ ekran: String) -> XCUIApplication {
+    private func uruchom(_ ekran: String, _ dodatkowe: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         // -ekran: bez pytania o powiadomienia z pierwszego uruchomienia (TVMLApp.swift)
-        app.launchArguments = ["-ekran", ekran, "-tvml-jezyk", "pl", "-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"]
+        app.launchArguments = ["-ekran", ekran, "-tvml-jezyk", "pl", "-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"] + dodatkowe
         app.launch()
         sleep(14)
         // „Ikona TVML została zmieniona” (zimowa ikona z panelu): okno systemu zasłania aplikację i blokuje przewijanie
@@ -96,6 +96,15 @@ final class IPadTesty: XCTestCase {
                     sleep(3)
                     zrzut("\(nazwa)-08-artykul-w-dol")
                 }
+                app.terminate()
+            }
+
+            // TVML 2.6: zakładki pogody (weatherTabs w panelu jeszcze wyłączone, więc -pogoda-zakladki YES)
+            for (cel, numer, zakladka) in [("", "13", "48h"), ("mapa", "14", "48h"), ("zakladki", "15", "48h"), ("zakladki", "16", "prognozy"), ("zakladki", "17", "pomiary")] {
+                var arg = ["-pogoda-zakladki", "YES", "-zakladka-pogody", zakladka]
+                if !cel.isEmpty { arg += ["-pogoda-przewin", cel] }
+                app = uruchom("pogoda", arg)
+                zrzut("\(nazwa)-\(numer)-pogoda26-\(cel.isEmpty ? "gora" : cel)-\(zakladka)")
                 app.terminate()
             }
         }

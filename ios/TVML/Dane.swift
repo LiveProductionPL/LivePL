@@ -712,6 +712,10 @@ final class Magazyn: ObservableObject {
     @Published var wlaczoneJawnie: Set<String> = []
     /// TVML 2.5: linki społecznościowe (config.social po włączeniu socialFromConfig, inaczej wbudowane cztery).
     @Published var linkiSpoleczne: [LinkSpoleczny] = LinkSpoleczny.wbudowane
+    /// TVML 2.6: zakładki pogody (/api/v1/weather/details, PogodaSzczegoly.swift); nil = ekran pogody jak w 2.5
+    @Published var szczegolyPogody: SzczegolyPogody?
+    /// obrysy Leszna i gmin do mapy (pobrane raz na geometryVersion)
+    @Published var geometriaGmin: GeometriaGmin?
     /// Ikony zakładek z iconUrl (PNG z panelu), barwione jak ikony systemowe.
     @Published var ikonyZakladek: [URL: UIImage] = [:]
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {
@@ -875,6 +879,8 @@ final class Magazyn: ObservableObject {
             filmyKursor = j.s("nextCursor").isEmpty ? nil : j.s("nextCursor")
         }
         if let j = (try? await e) as? Slownik, j["current"] != nil { pogoda = Pogoda(j) }
+        // TVML 2.6: szczegóły do zakładek pogody osobno, żeby nie opóźniały reszty
+        Task { await wczytajSzczegolyPogody() }
         // listy bloków Start z kategorią albo flagą i fotorelacje, odświeżane razem z resztą
         for b in bloki where b.typ == "posts" { await wpisy(b) }
         if let g = bloki.first(where: { $0.typ == "gallery" }) { await fotorelacje(limit: g.limit) }

@@ -32,34 +32,84 @@ struct PogodaWidok: View {
     private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
 
     var body: some View {
+        ScrollViewReader { przewin in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 let p = m.pogoda
-                karta(p)
-                if szeroki {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            dzien(p)
-                            pomiary(p)
-                            godziny(p)
-                        }
-                        .frame(maxWidth: .infinity)
-                        dni(p)
-                            .frame(maxWidth: .infinity)
-                    }
+                if let sz = m.szczegolyPogody, m.zakladkiPogody {
+                    uklad26(sz, p)
                 } else {
-                    dzien(p)
-                    pomiary(p)
-                    godziny(p)
-                    dni(p)
+                    uklad25(p)
                 }
             }
             .padding(UkladIPada.margines(szeroki))
+        }
+        // zrzuty: -pogoda-przewin mapa|zakladki (część ekranu niżej niż jeden zrzut)
+        .task {
+            guard let cel = UserDefaults.standard.string(forKey: "pogoda-przewin") else { return }
+            for _ in 0..<24 where m.szczegolyPogody == nil || m.geometriaGmin == nil {
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+            przewin.scrollTo(cel, anchor: .top)
+        }
         }
         .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Barwy.tlo)
+    }
+
+    /// TVML 2.6: jak pogoda.tvml.pl — ostrzeżenia IMGW, słońce i księżyc, mapa gmin i zakładki (PogodaSzczegoly.swift).
+    @ViewBuilder private func uklad26(_ sz: SzczegolyPogody, _ p: Pogoda?) -> some View {
+        if szeroki {
+            HStack(alignment: .top, spacing: 16) {
+                karta(p).frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 12) {
+                    dzien(p)
+                    pomiary(p)
+                    SlonceIKsiezyc(slonce: sz.slonce, ksiezyc: sz.ksiezyc)
+                }
+                .frame(width: UkladIPada.boczna(szerokosc))
+            }
+        } else {
+            karta(p)
+            dzien(p)
+            pomiary(p)
+        }
+        if !sz.ostrzezenia.isEmpty { OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia) }
+        if !szeroki { SlonceIKsiezyc(slonce: sz.slonce, ksiezyc: sz.ksiezyc) }
+        if let mapa = sz.mapa, !mapa.obszary.isEmpty {
+            MapaGmin(mapa: mapa, wygenerowano: sz.wygenerowano, szeroki: szeroki)
+                .id("mapa")
+        } else if !sz.dostepneMapa {
+            Text(NapisyPogody.brakDanych).czcionka(14).foregroundStyle(Barwy.slaby)
+        }
+        ZakladkiPogody(szczegoly: sz, szeroki: szeroki) { dni(p) }
+            .id("zakladki")
+    }
+
+    /// Ekran jak w 2.5 (wyłącznik weatherTabs wyłączony albo brak /api/v1/weather/details).
+    @ViewBuilder private func uklad25(_ p: Pogoda?) -> some View {
+        karta(p)
+        if szeroki {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    dzien(p)
+                    pomiary(p)
+                    godziny(p)
+                }
+                .frame(maxWidth: .infinity)
+                dni(p)
+                    .frame(maxWidth: .infinity)
+            }
+        } else {
+            dzien(p)
+            pomiary(p)
+            godziny(p)
+            dni(p)
+        }
+        
     }
 
     /// Scena z temperaturą i plakietką „Pogoda w Lesznie”.
