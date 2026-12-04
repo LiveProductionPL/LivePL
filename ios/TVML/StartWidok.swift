@@ -511,6 +511,9 @@ struct KaruzelaPozioma<Tresc: View>: View {
         let ile = liczba ?? stan.ekrany
         VStack(spacing: odstep) {
             ScrollView(.horizontal, showsIndicators: false) { tresc }
+                // wysokość jak treść: w kolumnach Startu na iPadzie pasek rozciągał się w pionie (karty fotorelacji
+                // po kilkaset punktów wysokości)
+                .fixedSize(horizontal: false, vertical: true)
                 .scrollClipDisabled(!przycinaj && kolumna == 0)
                 .onScrollGeometryChange(for: Przewiniecie.self) { g in
                     let szerokosc = g.contentSize.width + g.contentInsets.leading + g.contentInsets.trailing
