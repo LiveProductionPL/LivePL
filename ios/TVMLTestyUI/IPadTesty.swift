@@ -32,16 +32,18 @@ final class IPadTesty: XCTestCase {
         return app
     }
 
-    /// Położenie (y) pierwszego widocznego napisu: gdy po puszczeniu palca ekran sam przewija się z powrotem, zmienia się.
-    private func polozenie(_ app: XCUIApplication) -> String {
-        let t = app.staticTexts.element(boundBy: 3)
-        return t.exists ? "\(t.label.prefix(30)) y=\(Int(t.frame.minY))" : "brak"
-    }
+    /// Bez zapytań o napisy: TVML ciągle animuje (pasek NAJNOWSZE, scena pogody), więc XCUITest nie doczekał się
+    /// spokoju aplikacji i zapytanie kończyło się błędem po 60 s. Przewinięcie widać na zrzutach przed i po.
+    private func polozenie(_ app: XCUIApplication) -> String { "" }
 
+    /// Przeciągnięcie palcem w punkcie ekranu. Współrzędne z Springboard: zdarzenie trafia do TVML na ekranie,
+    /// a XCUITest nie czeka 60 s na „spokój” TVML (ciągłe animacje).
     private func przeciagnij(_ app: XCUIApplication, x: CGFloat, z: CGFloat, do koniec: CGFloat) {
-        let a = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: z))
-        let b = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: koniec))
+        let ekran = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let a = ekran.coordinate(withNormalizedOffset: CGVector(dx: x, dy: z))
+        let b = ekran.coordinate(withNormalizedOffset: CGVector(dx: x, dy: koniec))
         a.press(forDuration: 0.05, thenDragTo: b)
+        usleep(700_000)
     }
 
     func testIPad() {
@@ -68,6 +70,16 @@ final class IPadTesty: XCTestCase {
             przeciagnij(app, x: 0.06, z: 0.8, do: 0.3)
             print("IPAD \(nazwa) z boku: przed \(przedBokiem) | po \(polozenie(app))")
             zrzut("\(nazwa)-06-start-z-boku")
+            // Karol 4.12: „na samym dole jak zjadę to już na górę wrócić się nie da” — do samego dołu i z powrotem w górę
+            for _ in 0..<14 { przeciagnij(app, x: 0.5, z: 0.85, do: 0.15) }
+            sleep(2)
+            let naDole = polozenie(app)
+            zrzut("\(nazwa)-06a-start-na-dole")
+            for _ in 0..<3 { przeciagnij(app, x: 0.5, z: 0.25, do: 0.85) }
+            let poPowrocie = polozenie(app)
+            sleep(3)
+            print("IPAD \(nazwa) z dołu w górę: na dole \(naDole) | po 3 ruchach w górę \(poPowrocie) | po 3 s \(polozenie(app))")
+            zrzut("\(nazwa)-06b-start-z-dolu-w-gore")
             app.terminate()
 
             for (ekran, numer) in [("artykul", "07"), ("pogoda", "09"), ("wideo", "10"), ("wiecej", "11")] {

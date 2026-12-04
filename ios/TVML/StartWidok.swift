@@ -10,7 +10,10 @@ struct StartWidok: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // VStack, nie LazyVStack: bloki mają bardzo różne wysokości (karuzela, pogoda, wideo, listy), a leniwa lista
+            // rysowała je przy przewijaniu w górę od nowa z inną wysokością i przyklejała ekran do dołu (Karol 4.12.2026,
+            // iPad: „na samym dole jak zjadę to już na górę wrócić się nie da”). Bloków jest kilkanaście, więc wszystkie zostają.
+            VStack(alignment: .leading, spacing: 16) {
                 KaruzelaPozioma {
                     HStack(spacing: 8) {
                         ForEach(m.kategorie, id: \.nazwa) { k in
