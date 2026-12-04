@@ -238,14 +238,14 @@ struct EkranWiecejWidok: View {
         case .powiadomienia: PowiadomieniaWidok().kolumna()
         case .ogloszenia: OgloszeniaWidok().kolumna()
         case .fotorelacje: FotorelacjeWidok().kolumna()
-        case .strona(let slug): PodstronaWidok(slug: slug).kolumna()
-        case .wydarzenie(let w): WydarzenieWidok(poczatkowe: w).kolumna()
+        case .strona(let slug): PodstronaWidok(slug: slug).kolumnaCzytania()
+        case .wydarzenie(let w): WydarzenieWidok(poczatkowe: w).kolumnaCzytania()
         case .www(let u): StronaWAplikacji(adres: u).kolumna()
         case .kategoria(let slug, let tytul): ListaKategorii(slug: slug, tytul: tytul, zPowrotem: true).kolumna().toolbar(.hidden, for: .navigationBar)
         case .wydarzenia: ListaWydarzen().kolumna()
         case .powiat: ListaPowiatu().kolumna()
         case .najczytniejsze: ListaNajczytniejszych().kolumna()
-        case .sonda(let id): EkranSondy(id: id).kolumna()
+        case .sonda(let id): EkranSondy(id: id).kolumnaCzytania()
         }
     }
 }

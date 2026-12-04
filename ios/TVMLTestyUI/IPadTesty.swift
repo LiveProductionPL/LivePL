@@ -29,6 +29,12 @@ final class IPadTesty: XCTestCase {
         app.launchArguments = ["-ekran", ekran, "-tvml-jezyk", "pl", "-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"]
         app.launch()
         sleep(14)
+        // „Ikona TVML została zmieniona” (zimowa ikona z panelu): okno systemu zasłania aplikację i blokuje przewijanie
+        let ok = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["OK"]
+        if ok.waitForExistence(timeout: 4) {
+            ok.tap()
+            sleep(1)
+        }
         return app
     }
 
@@ -82,7 +88,7 @@ final class IPadTesty: XCTestCase {
             zrzut("\(nazwa)-06b-start-z-dolu-w-gore")
             app.terminate()
 
-            for (ekran, numer) in [("artykul", "07"), ("pogoda", "09"), ("wideo", "10"), ("wiecej", "11")] {
+            for (ekran, numer) in [("artykul", "07"), ("pogoda", "09"), ("wideo", "10"), ("wiecej", "11"), ("zakladka2", "12")] {
                 app = uruchom(ekran)
                 zrzut("\(nazwa)-\(numer)-\(ekran)")
                 if ekran == "artykul" {

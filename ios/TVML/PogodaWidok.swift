@@ -26,108 +26,148 @@ struct PogodaWidok: View {
         }
     }
 
+    @Environment(\.horizontalSizeClass) private var klasa
+    /// iPad: większa scena, pod nią dwie kolumny (dziś i godziny po lewej, 14 dni po prawej)
+    @State private var szerokosc: CGFloat = 0
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 let p = m.pogoda
-                ZStack(alignment: .topLeading) {
-                    scena(p)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–").czcionka(52, .heavy)
-                        Text(p?.opis ?? "").czcionka(16, .semibold)
-                        Text(Napisy.t("app.feelsLike", "Odczuwalna") + " " + (p.map { Pogoda.stopnie($0.odczuwalna) + "C" } ?? "–")).czcionka(13)
-                    }
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 8)
-                    .padding(18)
-                    // przy bardzo dużym tekście plakietka zasłaniałaby temperaturę (i tak jesteśmy na ekranie Pogoda)
-                    if !rozmiarTekstu.isAccessibilitySize {
-                        Text(Napisy.t("app.weatherLeszno", "Pogoda w Lesznie").uppercased(with: Jezyk.locale()))
-                            .czcionka(11, .bold).foregroundStyle(.white)
-                            .padding(.horizontal, 9).padding(.vertical, 5)
-                            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(14)
-                    }
-                }
-                .frame(height: 300)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .accessibilityElement(children: .combine)
-
-                HStack(spacing: 10) {
-                    Gwiazda().fill(Color(hex: "#e8c26a")).frame(width: 14, height: 14)
-                        .frame(width: 30, height: 30).overlay(Circle().stroke(Color(hex: "#e8c26a"), lineWidth: 1.5))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text((Jezyk.polski ? m.dzisiaj?.etykieta : nil) ?? Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Jezyk.locale())))
-                            .czcionka(13, .bold)
-                        if let imieniny = m.dzisiaj?.imieniny, !imieniny.isEmpty {
-                            Text(Napisy.t("app.nameDays", "Imieniny") + ": " + imieniny.joined(separator: ", ")).czcionka(12).foregroundStyle(Color(hex: "#c9d3e3"))
+                karta(p)
+                if szeroki {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            dzien(p)
+                            pomiary(p)
+                            godziny(p)
                         }
-                        Text(Napisy.t("app.sunriseSunset", "Wschód {sunrise} · zachód {sunset}")
-                                .replacingOccurrences(of: "{sunrise}", with: p?.wschod ?? "–")
-                                .replacingOccurrences(of: "{sunset}", with: p?.zachod ?? "–")).czcionka(12).foregroundStyle(Color(hex: "#c9d3e3"))
+                        .frame(maxWidth: .infinity)
+                        dni(p)
+                            .frame(maxWidth: .infinity)
                     }
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(m.motyw.naglowek.first ?? Barwy.granat, in: RoundedRectangle(cornerRadius: 14))
-
-                HStack(spacing: 8) {
-                    Pomiar(nazwa: Napisy.t("app.wind", "Wiatr"), wartosc: p?.wiatr.map { String(format: "%.1f km/h %@", $0, p?.kierunek ?? "").replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
-                    Pomiar(nazwa: Napisy.t("app.humidity", "Wilgotność"), wartosc: p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–")
-                    Pomiar(nazwa: Napisy.t("app.pressure", "Ciśnienie"), wartosc: p?.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
-                }
-
-                if let godziny = p?.godziny, !godziny.isEmpty {
-                    // kropki w karcie, pod godzinami (Karol 25.11: przy każdej karuzeli wskaźnik przewijania)
-                    KaruzelaPozioma(przycinaj: true, odstep: -4, dolnyOdstep: 10) {
-                        HStack(spacing: 14) {
-                            ForEach(godziny.prefix(24)) { g in
-                                VStack(spacing: 4) {
-                                    Text(g.czas).czcionka(12, .semibold)
-                                    // noc według godziny, jak isNightAt na stronie (wschód i zachód z API)
-                                    IkonaRysowana(stan: g.ikona, noc: NocWedlugGodziny.noc(g.czas, wschod: p?.wschod ?? "", zachod: p?.zachod ?? ""))
-                                        .frame(width: 28, height: 28).accessibilityHidden(true)
-                                    Text(Pogoda.stopnie(g.temp)).czcionka(13, .bold)
-                                    if g.opad > 0 { Text("\(g.opad)%").czcionka(11, .semibold).foregroundStyle(Barwy.link) }
-                                }
-                                .foregroundStyle(Barwy.tekst)
-                            }
-                        }
-                        .padding(14)
-                    }
-                    .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
-                }
-
-                if let dni = p?.dni, !dni.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(dni.enumerated()), id: \.element.id) { i, d in
-                            HStack {
-                                Text(d.nazwa).czcionka(15, .bold).frame(width: 36, alignment: .leading)
-                                IkonaRysowana(stan: d.ikona, noc: false).frame(width: 30, height: 30).accessibilityHidden(true)
-                                Text(d.opis).czcionka(13).foregroundStyle(Barwy.slaby).lineLimit(1)
-                                Spacer()
-                                if d.opad > 0 { Text("\(d.opad)%").czcionka(12, .semibold).foregroundStyle(Barwy.link) }
-                                Text(Pogoda.stopnie(d.min)).czcionka(13).foregroundStyle(Barwy.slaby)
-                                Text(Pogoda.stopnie(d.max)).czcionka(15, .heavy)
-                            }
-                            .foregroundStyle(Barwy.tekst)
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) { if i < dni.count - 1 { Barwy.ramka.frame(height: 1) } }
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
+                } else {
+                    dzien(p)
+                    pomiary(p)
+                    godziny(p)
+                    dni(p)
                 }
             }
-            .padding(16)
+            .padding(UkladIPada.margines(szeroki))
         }
+        .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Barwy.tlo)
+    }
+
+    /// Scena z temperaturą i plakietką „Pogoda w Lesznie”.
+    @ViewBuilder private func karta(_ p: Pogoda?) -> some View {
+        ZStack(alignment: .topLeading) {
+            scena(p)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–").czcionka(52, .heavy)
+                Text(p?.opis ?? "").czcionka(16, .semibold)
+                Text(Napisy.t("app.feelsLike", "Odczuwalna") + " " + (p.map { Pogoda.stopnie($0.odczuwalna) + "C" } ?? "–")).czcionka(13)
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.45), radius: 8)
+            .padding(18)
+            // przy bardzo dużym tekście plakietka zasłaniałaby temperaturę (i tak jesteśmy na ekranie Pogoda)
+            if !rozmiarTekstu.isAccessibilitySize {
+                Text(Napisy.t("app.weatherLeszno", "Pogoda w Lesznie").uppercased(with: Jezyk.locale()))
+                    .czcionka(11, .bold).foregroundStyle(.white)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(14)
+            }
+        }
+        .frame(height: szeroki ? 460 : 300)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Data, imieniny, wschód i zachód słońca.
+    @ViewBuilder private func dzien(_ p: Pogoda?) -> some View {
+        HStack(spacing: 10) {
+            Gwiazda().fill(Color(hex: "#e8c26a")).frame(width: 14, height: 14)
+                .frame(width: 30, height: 30).overlay(Circle().stroke(Color(hex: "#e8c26a"), lineWidth: 1.5))
+            VStack(alignment: .leading, spacing: 1) {
+                Text((Jezyk.polski ? m.dzisiaj?.etykieta : nil) ?? Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Jezyk.locale())))
+                    .czcionka(13, .bold)
+                if let imieniny = m.dzisiaj?.imieniny, !imieniny.isEmpty {
+                    Text(Napisy.t("app.nameDays", "Imieniny") + ": " + imieniny.joined(separator: ", ")).czcionka(12).foregroundStyle(Color(hex: "#c9d3e3"))
+                }
+                Text(Napisy.t("app.sunriseSunset", "Wschód {sunrise} · zachód {sunset}")
+                        .replacingOccurrences(of: "{sunrise}", with: p?.wschod ?? "–")
+                        .replacingOccurrences(of: "{sunset}", with: p?.zachod ?? "–")).czcionka(12).foregroundStyle(Color(hex: "#c9d3e3"))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(m.motyw.naglowek.first ?? Barwy.granat, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Wiatr, wilgotność i ciśnienie.
+    @ViewBuilder private func pomiary(_ p: Pogoda?) -> some View {
+        HStack(spacing: 8) {
+            Pomiar(nazwa: Napisy.t("app.wind", "Wiatr"), wartosc: p?.wiatr.map { String(format: "%.1f km/h %@", $0, p?.kierunek ?? "").replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
+            Pomiar(nazwa: Napisy.t("app.humidity", "Wilgotność"), wartosc: p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–")
+            Pomiar(nazwa: Napisy.t("app.pressure", "Ciśnienie"), wartosc: p?.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
+        }
+    }
+
+    /// Pogoda godzina po godzinie (24 h) w przewijanej karcie.
+    @ViewBuilder private func godziny(_ p: Pogoda?) -> some View {
+        if let godziny = p?.godziny, !godziny.isEmpty {
+            // kropki w karcie, pod godzinami (Karol 25.11: przy każdej karuzeli wskaźnik przewijania)
+            KaruzelaPozioma(przycinaj: true, odstep: -4, dolnyOdstep: 10) {
+                HStack(spacing: 14) {
+                    ForEach(godziny.prefix(24)) { g in
+                        VStack(spacing: 4) {
+                            Text(g.czas).czcionka(12, .semibold)
+                            // noc według godziny, jak isNightAt na stronie (wschód i zachód z API)
+                            IkonaRysowana(stan: g.ikona, noc: NocWedlugGodziny.noc(g.czas, wschod: p?.wschod ?? "", zachod: p?.zachod ?? ""))
+                                .frame(width: 28, height: 28).accessibilityHidden(true)
+                            Text(Pogoda.stopnie(g.temp)).czcionka(13, .bold)
+                            if g.opad > 0 { Text("\(g.opad)%").czcionka(11, .semibold).foregroundStyle(Barwy.link) }
+                        }
+                        .foregroundStyle(Barwy.tekst)
+                    }
+                }
+                .padding(14)
+            }
+            .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
+        }
+    }
+
+    /// Prognoza na kolejne dni.
+    @ViewBuilder private func dni(_ p: Pogoda?) -> some View {
+        if let dni = p?.dni, !dni.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(dni.enumerated()), id: \.element.id) { i, d in
+                    HStack {
+                        Text(d.nazwa).czcionka(15, .bold).frame(width: 36, alignment: .leading)
+                        IkonaRysowana(stan: d.ikona, noc: false).frame(width: 30, height: 30).accessibilityHidden(true)
+                        Text(d.opis).czcionka(13).foregroundStyle(Barwy.slaby).lineLimit(1)
+                        Spacer()
+                        if d.opad > 0 { Text("\(d.opad)%").czcionka(12, .semibold).foregroundStyle(Barwy.link) }
+                        Text(Pogoda.stopnie(d.min)).czcionka(13).foregroundStyle(Barwy.slaby)
+                        Text(Pogoda.stopnie(d.max)).czcionka(15, .heavy)
+                    }
+                    .foregroundStyle(Barwy.tekst)
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { if i < dni.count - 1 { Barwy.ramka.frame(height: 1) } }
+                }
+            }
+            .padding(.horizontal, 14)
+            .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
+        }
     }
 }
 

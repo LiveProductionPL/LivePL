@@ -4,9 +4,18 @@ import SwiftUI
 /// Kolejność bloków przyjdzie z panelu (layout.widgetsMobile) razem z nowym API.
 struct StartWidok: View {
     @EnvironmentObject private var m: Magazyn
+    @Environment(\.horizontalSizeClass) private var klasa
     @State private var kategoria: String?
     @State private var strona: StronaWWW?
     @State private var film: Film?
+    /// szerokość ekranu Start (iPad: dwie kolumny bloków)
+    @State private var szerokosc: CGFloat = 0
+
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
+    private var margines: CGFloat { UkladIPada.margines(szeroki) }
+    /// szerokość treści bez marginesów
+    private var tresc: CGFloat { max(szerokosc - 2 * margines, 0) }
+    private var boczna: CGFloat { UkladIPada.boczna(szerokosc) }
 
     var body: some View {
         ScrollView {
@@ -52,10 +61,27 @@ struct StartWidok: View {
                 if let slug = kategoria {
                     let lista = m.wKategorii[slug] ?? []
                     if let pierwszy = lista.first {
-                        NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: 260) }.buttonStyle(.plain)
+                        NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: szeroki ? 400 : 260) }.buttonStyle(.plain)
                     }
-                    ForEach(lista.dropFirst()) { a in
-                        NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
+                    SiatkaWpisow(lista: Array(lista.dropFirst()), szerokosc: szeroki ? tresc : 0)
+                } else if szeroki {
+                    // iPad: jak tvml.pl na komputerze, szersza kolumna z karuzelą, wpisami i wideo, a obok węższa
+                    // z pogodą, Alertem, sondą, najczęściej czytanymi, linkami i ogłoszeniami (kolejność z panelu w każdej)
+                    HStack(alignment: .top, spacing: margines) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(m.bloki.filter { !UkladIPada.blokiBoczne.contains($0.typ) }) { blok in
+                                BlokWidok(blok: blok, strona: $strona, film: $film)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .environment(\.szerokoscKolumny, max(tresc - boczna - margines, 0))
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(m.bloki.filter { UkladIPada.blokiBoczne.contains($0.typ) }) { blok in
+                                BlokWidok(blok: blok, strona: $strona, film: $film)
+                            }
+                        }
+                        .frame(width: boczna, alignment: .topLeading)
+                        .environment(\.szerokoscKolumny, boczna)
                     }
                 } else {
                     ForEach(m.bloki) { blok in
@@ -63,8 +89,9 @@ struct StartWidok: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(margines)
         }
+        .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Barwy.tlo)
@@ -84,12 +111,17 @@ struct BlokWidok: View {
     @Binding var strona: StronaWWW?
     @Binding var film: Film?
     @State private var ogloszenie: Ogloszenie?
+    /// iPad: szerokość kolumny Startu, w której leży blok (0 na iPhonie)
+    @Environment(\.szerokoscKolumny) private var kolumna
+
+    /// szeroka kolumna na iPadzie: większa karuzela, kafle i siatka wpisów
+    private var duzy: Bool { kolumna >= 600 }
 
     var body: some View {
         switch blok.typ {
         case "hero":
             if !m.najnowsze.isEmpty {
-                Karuzela(artykuly: Array(m.najnowsze.prefix(blok.limit > 0 ? blok.limit : 5)))
+                Karuzela(artykuly: Array(m.najnowsze.prefix(blok.limit > 0 ? blok.limit : 5)), wysokosc: duzy ? 420 : 300)
             }
         case "weather":
             KafelPogody()
@@ -105,14 +137,14 @@ struct BlokWidok: View {
         case "video":
             if blok.limit == 1, let f = m.filmy.first {
                 tytul
-                Button { film = f } label: { KafelFilmu(film: f, szerokosc: min(UIScreen.main.bounds.width, 760) - 32) }.buttonStyle(.plain)
+                Button { film = f } label: { KafelFilmu(film: f, szerokosc: kolumna > 0 ? kolumna : min(UIScreen.main.bounds.width, 760) - 32) }.buttonStyle(.plain)
             } else if !m.filmy.isEmpty {
                 tytul
                 let filmy = Array(m.filmy.prefix(blok.limit > 0 ? blok.limit : 6))
                 KaruzelaPozioma(liczba: filmy.count) {
                     HStack(spacing: 12) {
                         ForEach(filmy) { f in
-                            Button { film = f } label: { KafelFilmu(film: f, szerokosc: 220) }.buttonStyle(.plain)
+                            Button { film = f } label: { KafelFilmu(film: f, szerokosc: duzy ? 300 : 220) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -121,9 +153,8 @@ struct BlokWidok: View {
             let lista = listaWpisow
             if !lista.isEmpty {
                 tytul
-                ForEach(lista) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                // iPad: wpisy w siatce po 2–3 w szerokiej kolumnie; iPhone jeden pod drugim
+                SiatkaWpisow(lista: lista, szerokosc: kolumna)
             }
         case "mostread":
             if !m.najczytniejsze.isEmpty {
@@ -153,7 +184,7 @@ struct BlokWidok: View {
                     KaruzelaPozioma(liczba: lista.count) {
                         HStack(spacing: 12) {
                             ForEach(lista) { a in
-                                NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: 200).frame(width: 260) }.buttonStyle(.plain)
+                                NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: duzy ? 250 : 200).frame(width: duzy ? 360 : 260) }.buttonStyle(.plain)
                             }
                         }
                     }
@@ -233,7 +264,7 @@ struct BlokWidok: View {
             // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie; pusta lista = blok znika razem z tytułem
             if !m.linkiSpoleczne.isEmpty {
                 tytul
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(m.linkiSpoleczne.count, 4)), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(m.linkiSpoleczne.count, kolumna > 0 && kolumna < 500 ? 2 : 4)), spacing: 10) {
                     ForEach(m.linkiSpoleczne) { l in spolecznosc(l.nazwa, l.adres) }
                 }
             }
@@ -331,9 +362,11 @@ struct BanerStartu: View {
 struct ListaGminy: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var wroc
+    @Environment(\.horizontalSizeClass) private var klasa
     let gmina: Gmina
     @State private var lista: [Artykul] = []
     @State private var laduje = true
+    @State private var szerokosc: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -348,12 +381,11 @@ struct ListaGminy: View {
                 }
                 if laduje { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if lista.isEmpty { Text(Napisy.t("app.noNewsCommune", "Brak wiadomości z tej gminy.")).foregroundStyle(Barwy.slaby) }
-                ForEach(lista) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                SiatkaWpisow(lista: lista, szerokosc: UkladIPada.szeroki(klasa, szerokosc) ? szerokosc - 48 : 0)
             }
-            .padding(16)
+            .padding(UkladIPada.margines(UkladIPada.szeroki(klasa, szerokosc)))
         }
+        .mierzSzerokosc($szerokosc)
         .background(Barwy.tlo)
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -367,6 +399,8 @@ struct ListaGminy: View {
 struct ListaKategorii: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var wroc
+    @Environment(\.horizontalSizeClass) private var klasa
+    @State private var szerokosc: CGFloat = 0
     let slug: String
     let tytul: String
     /// true: lista otwarta z adresu (Trasa.swift), nie jako zakładka
@@ -384,15 +418,16 @@ struct ListaKategorii: View {
                 Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
                 let lista = m.wKategorii[slug] ?? []
                 if lista.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+                let szeroki = UkladIPada.szeroki(klasa, szerokosc)
                 if let pierwszy = lista.first {
-                    NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: 240) }.buttonStyle(.plain)
+                    NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: szeroki ? 400 : 240) }.buttonStyle(.plain)
                 }
-                ForEach(lista.dropFirst()) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                // iPad: pozostałe wpisy w siatce po 2–3 na całą szerokość
+                SiatkaWpisow(lista: Array(lista.dropFirst()), szerokosc: szeroki ? szerokosc - 48 : 0)
             }
-            .padding(16)
+            .padding(UkladIPada.margines(UkladIPada.szeroki(klasa, szerokosc)))
         }
+        .mierzSzerokosc($szerokosc)
         .refreshable { await Task { await m.kategoria(slug) }.value }
         .task { if m.wKategorii[slug] == nil { await m.kategoria(slug) } }
         .background(Barwy.tlo)
@@ -412,6 +447,8 @@ struct Naglowek: View {
 
 struct Karuzela: View {
     let artykuly: [Artykul]
+    /// iPad w szerokiej kolumnie: 420 pt
+    var wysokosc: CGFloat = 300
     @State private var wybrany = 0
     @EnvironmentObject private var m: Magazyn
 
@@ -419,13 +456,13 @@ struct Karuzela: View {
         VStack(spacing: 8) {
             TabView(selection: $wybrany) {
                 ForEach(Array(artykuly.enumerated()), id: \.element.id) { i, a in
-                    NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: 300) }
+                    NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: wysokosc) }
                         .buttonStyle(.plain)
                         .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 300)
+            .frame(height: wysokosc)
             KropkiKaruzeli(liczba: artykuly.count, aktywna: wybrany)
         }
     }
@@ -615,6 +652,8 @@ struct WierszArtykulu: View {
             }
             Spacer(minLength: 0)
         }
+        // w siatce na iPadzie (SiatkaWpisow) karty w jednym rzędzie mają równą wysokość; w liście bez zmian
+        .frame(maxHeight: .infinity)
         .padding(10)
         .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))

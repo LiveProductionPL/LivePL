@@ -9,6 +9,10 @@ struct ArtykulWidok: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var wroc
     @Environment(\.scenePhase) private var faza
+    @Environment(\.horizontalSizeClass) private var klasa
+    /// iPad: tekst w wygodnej szerokości, duże zdjęcie, obok najnowsze wiadomości (UkladIPada.swift)
+    @State private var szerokosc: CGFloat = 0
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
     let poczatkowy: Artykul
     @State private var pelny: Artykul?
     @StateObject private var lektor = Lektor()
@@ -54,6 +58,7 @@ struct ArtykulWidok: View {
             }
 
             ScrollView {
+                HStack(alignment: .top, spacing: 32) {
                 VStack(alignment: .leading, spacing: 14) {
                     EtykietaKategorii(artykul: a)
                     Text(a.tytul)
@@ -111,7 +116,7 @@ struct ArtykulWidok: View {
                     .foregroundStyle(Barwy.tekst)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Color.clear.frame(height: 220).frame(maxWidth: .infinity)
+                        Color.clear.frame(height: szeroki ? 420 : 220).frame(maxWidth: .infinity)
                             .overlay { Obraz(url: a.miniatura(1200)) }
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         if !a.zrodloZdjecia.isEmpty {
@@ -171,8 +176,17 @@ struct ArtykulWidok: View {
                             .overlay(alignment: .top) { Barwy.ramka.frame(height: 1) }
                     }
                 }
-                .padding(18)
+                .frame(maxWidth: szeroki ? 760 : .infinity, alignment: .leading)
+                // iPad na całym ekranie: obok tekstu najnowsze wiadomości, jak boczna kolumna tvml.pl
+                if szeroki && szerokosc >= 900 {
+                    PanelNajnowszych(biezacy: a.id)
+                        .frame(width: UkladIPada.boczna(szerokosc))
+                }
+                }
+                .padding(szeroki ? 24 : 18)
+                .frame(maxWidth: .infinity)
             }
+            .mierzSzerokosc($szerokosc)
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 let zakres = g.contentSize.height - g.containerSize.height
                 return zakres > 0 ? min(1, max(0, g.contentOffset.y / zakres)) : 0

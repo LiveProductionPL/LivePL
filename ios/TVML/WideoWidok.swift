@@ -3,7 +3,11 @@ import SwiftUI
 /// Wideo z kanału YouTube TVML (dziś @TVMLlive; kanał i wyróżniony film przejdą do panelu).
 struct WideoWidok: View {
     @EnvironmentObject private var m: Magazyn
+    @Environment(\.horizontalSizeClass) private var klasa
     @State private var odtwarzany: Film?
+    /// iPad: wyróżniony film większy, reszta w siatce po 2–3 (UkladIPada.swift)
+    @State private var szerokosc: CGFloat = 0
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
 
     var body: some View {
         ScrollView {
@@ -20,13 +24,13 @@ struct WideoWidok: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ZStack(alignment: .topLeading) {
                                 AsyncImage(url: pierwszy.obraz) { $0.resizable().scaledToFill() } placeholder: { Color(hex: "#1c2840") }
-                                    .frame(height: 200).frame(maxWidth: .infinity).clipped()
+                                    .frame(height: szeroki ? 440 : 200).frame(maxWidth: .infinity).clipped()
                                 Text(Napisy.t("app.featured", "Wyróżnione").uppercased(with: Jezyk.locale())).czcionka(11, .heavy).kerning(1).foregroundStyle(.white)
                                     .padding(.horizontal, 8).padding(.vertical, 4).background(Color(hex: "#c8102e"), in: RoundedRectangle(cornerRadius: 6)).padding(12)
                                 Image(systemName: "play.circle.fill").font(.system(size: 60)).foregroundStyle(Color(hex: "#1d1400"), Barwy.zloto)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
-                            .frame(height: 200)
+                            .frame(height: szeroki ? 440 : 200)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             Text(pierwszy.tytul).czcionka(18, .bold).foregroundStyle(.white).multilineTextAlignment(.leading)
                             Text(Film.data(pierwszy.data)).czcionka(12).foregroundStyle(Color(hex: "#a8b3c8"))
@@ -34,6 +38,9 @@ struct WideoWidok: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if szeroki {
+                    siatka
+                } else {
                 ForEach(m.filmy.dropFirst()) { f in
                     Button { odtwarzany = f } label: {
                         HStack(spacing: 12) {
@@ -46,6 +53,7 @@ struct WideoWidok: View {
                         }
                     }
                     .buttonStyle(.plain)
+                }
                 }
                 // koniec listy: kolejne 15 filmów z archiwum dopiero po stuknięciu (jak na Androidzie)
                 if m.filmyKursor != nil && !m.filmy.isEmpty {
@@ -65,13 +73,45 @@ struct WideoWidok: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                 }
             }
-            .padding(16)
+            .padding(UkladIPada.margines(szeroki))
         }
+        .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Color(hex: "#070d1a"))
         .fullScreenCover(item: $odtwarzany) { f in
             if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
+        }
+    }
+
+    /// iPad: filmy (bez wyróżnionego) w siatce po 2–3, z tytułem i datą pod miniaturą.
+    @ViewBuilder private var siatka: some View {
+        let reszta = Array(m.filmy.dropFirst())
+        let dostepne = szerokosc - 2 * UkladIPada.margines(true)
+        let n = max(UkladIPada.kolumny(dostepne), 2)
+        let w = (dostepne - CGFloat(n - 1) * 16) / CGFloat(n)
+        Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 20) {
+            ForEach(0..<((reszta.count + n - 1) / n), id: \.self) { r in
+                GridRow {
+                    ForEach(0..<n, id: \.self) { c in
+                        let i = r * n + c
+                        if i < reszta.count {
+                            let f = reszta[i]
+                            Button { odtwarzany = f } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    KafelFilmu(film: f, szerokosc: w, zPodpisem: false)
+                                    Text(f.tytul).czcionka(15, .bold).foregroundStyle(.white).multilineTextAlignment(.leading).lineLimit(2)
+                                        .frame(width: w, alignment: .leading)
+                                    Text(Film.data(f.data)).czcionka(12).foregroundStyle(Color(hex: "#a8b3c8"))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        }
+                    }
+                }
+            }
         }
     }
 }

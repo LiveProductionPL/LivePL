@@ -223,7 +223,7 @@ struct Glowny: View {
         case .pogoda: PogodaWidok()
         case .wiecej: WiecejWidok()
         case .kategoria(let slug): ListaKategorii(slug: slug, tytul: z.tytul)
-        case .strona(let slug): PodstronaWidok(slug: slug, zPowrotem: false)
+        case .strona(let slug): PodstronaWidok(slug: slug, zPowrotem: false).kolumnaCzytania()
         case .www(let u): StronaWAplikacji(adres: Trasa.wWidokuApp(u), zPowrotem: false)
         }
     }
@@ -560,10 +560,11 @@ func ikonaPogody(_ ikona: String) -> String {
 }
 
 extension View {
-    /// Na iPadzie treść w kolumnie do 760 pt, jak gazeta, zamiast rozciągniętego widoku z telefonu.
-    /// Na iPhonie (węższym) nic się nie zmienia.
+    /// Ekran na całą szerokość. Do 2.5 na iPadzie kolumna do 760 pt, co wyglądało jak powiększony telefon
+    /// (Karol 4.12.2026: „ekran na iPad musi być szerokość 100%”); teraz ekrany same układają się w kolumny
+    /// (UkladIPada.swift). Tekst do czytania: kolumnaCzytania().
     func kolumna() -> some View {
-        frame(maxWidth: 760).frame(maxWidth: .infinity).background(Barwy.tlo)
+        frame(maxWidth: .infinity).background(Barwy.tlo)
     }
 }
 
