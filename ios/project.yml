@@ -252,6 +252,22 @@ targets:
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "IkonaZima IkonaSwieta"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
 
+  # Testy interfejsu TVML na symulatorze iPada (narzedzia/ipad-test.sh, zadanie „iPad” w ios.yml po [ipad]):
+  # zrzuty w pionie i w poziomie oraz przewijanie Startu w dół i w górę. Nie trafia do archiwum ani do App Store.
+  TVMLTestyUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TVMLTestyUI
+    dependencies:
+      - target: TVML
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML.testyui
+        TEST_TARGET_NAME: TVML
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+
 schemes:
   LivePL:
     build:
@@ -281,7 +297,12 @@ schemes:
     build:
       targets:
         TVML: all
+        TVMLTestyUI: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - TVMLTestyUI
     archive:
       config: Release

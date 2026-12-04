@@ -79,6 +79,36 @@ jobs:
             build.log
           retention-days: 14
 
+  # TVML na iPadzie: testy interfejsu (zrzuty w pionie i w poziomie, przewijanie Startu); tylko z [ipad] w opisie zmiany
+  ipad:
+    name: TVML na iPadzie (zrzuty i przewijanie)
+    if: contains(github.event.head_commit.message, '[ipad]')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Najnowszy Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Projekt Xcode z project.yml
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Testy na iPadzie
+        run: bash ios/narzedzia/ipad-test.sh zrzuty-ipad
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-${{ github.run_number }}
+          path: zrzuty-ipad/
+          retention-days: 14
+
   # Zrzuty do App Store osobno i równolegle (iPhone i iPad): pierwszy rozruch nowego symulatora na Macach GitHuba
   # trwa kilkanaście minut, więc razem z resztą nie mieściły się w limicie. TestFlight na nie nie czeka.
   sklep:
