@@ -101,9 +101,10 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszWideo) Arkusz(tl("app.video", "Wideo"), { m.arkuszWideo = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { WideoEkran(m) } }
     if (m.arkuszSzukaj) SzukajArkusz(m)
     // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją (zwykłe widoki Androida,
-    // nie Compose: Odtwarzacz); arkusz Wideo jest osobnym oknem i zasłaniałby odtwarzacz, więc się zamyka.
+    // nie Compose: Odtwarzacz); arkusze Wideo i Pogoda (nagranie prognozy z YouTube, 2.6) są osobnymi oknami
+    // i zasłaniałyby odtwarzacz, więc się zamykają.
     // Od 42 do 44 film otwierał się w aplikacji YouTube (czarny obraz w WebView osadzonym w Compose, Karol 3.12).
-    LaunchedEffect(m.film) { if (m.film != null) m.arkuszWideo = false }
+    LaunchedEffect(m.film) { if (m.film != null) { m.arkuszWideo = false; m.arkuszPogody = false } }
     m.film?.let { Odtwarzacz(it) { m.film = null } }
 }
 
@@ -132,7 +133,7 @@ private fun TrescZakladki(m: Magazyn, z: ZakladkaApp) {
         ZakladkaApp.Cel.Pogoda -> PogodaEkran(m)
         ZakladkaApp.Cel.Wiecej -> WiecejEkran(m)
         is ZakladkaApp.Cel.Kategoria -> ListaKategorii(m, c.slug, z.tytul)
-        is ZakladkaApp.Cel.Strona -> ZakladkaStrony(m, c)
+        is ZakladkaApp.Cel.Strona -> KolumnaCzytania { ZakladkaStrony(m, c) }
     }
 }
 
@@ -140,22 +141,23 @@ private fun TrescZakladki(m: Magazyn, z: ZakladkaApp) {
 private fun EkranZakladki(m: Magazyn, e: Ekran) {
     when (e) {
         is Ekran.Tekst -> ArtykulEkran(m, e.artykul)
-        is Ekran.ZGminy -> ListaArtykulow(e.gmina.nazwa, e.gmina.herb, tl("app.noNewsCommune", "Brak wiadomości z tej gminy.")) { m.gmina(e.gmina) }
+        is Ekran.ZGminy -> ListaArtykulow(e.gmina.nazwa, e.gmina.herb, tl("app.noNewsCommune", "Brak wiadomości z tej gminy."), siatka = true) { m.gmina(e.gmina) }
         Ekran.Gminy -> ListaGmin(m)
         Ekran.Zapisane -> ListaArtykulow(tl("app.saved", "Zapisane"), pusta = tl("app.savedEmpty", "Nie masz zapisanych artykułów. Zapiszesz je ikoną zakładki w artykule.")) {
             m.zapisaneArtykuly()
         }
         is Ekran.Lista -> ListaArtykulow(e.tytul) { m.lista(e.trasa, e.parametry) }
-        is Ekran.Strona -> PodstronaEkran(m, e.slug)
+        // tekst do czytania: na tablecie kolumna do 820 dp pośrodku (TVML 2.6, jak kolumnaCzytania na iPadzie)
+        is Ekran.Strona -> KolumnaCzytania { PodstronaEkran(m, e.slug) }
         Ekran.Ogloszenia -> OgloszeniaEkran(m)
         Ekran.Powiadomienia -> PowiadomieniaEkran(m)
-        is Ekran.JednoWydarzenie -> WydarzenieEkran(m, e.wydarzenie)
+        is Ekran.JednoWydarzenie -> KolumnaCzytania { WydarzenieEkran(m, e.wydarzenie) }
         Ekran.Alert -> AlertEkran(m)
         is Ekran.Kategoria -> Column(Modifier.fillMaxSize().background(LocalBarwy.current.tlo)) {
             Box(Modifier.padding(horizontal = 16.dp)) { Wroc() }
             Box(Modifier.weight(1f)) { ListaKategorii(m, e.slug, e.tytul) }
         }
-        is Ekran.Sonda -> SondaEkran(m, e.id)
+        is Ekran.Sonda -> KolumnaCzytania { SondaEkran(m, e.id) }
         Ekran.Wydarzenia -> WydarzeniaEkran(m)
         is Ekran.Www -> StronaWwwEkran(m, e.adres)
     }

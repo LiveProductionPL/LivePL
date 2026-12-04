@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.drawBehind
@@ -73,7 +75,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Start: kategorie i bloki w kolejności z panelu (karuzela, pogoda, wpisy, wideo, gminy, fotorelacje…). */
+/**
+ * Start: kategorie i bloki w kolejności z panelu (karuzela, pogoda, wpisy, wideo, gminy, fotorelacje…).
+ * Na tablecie (TVML 2.6) dwie kolumny jak tvml.pl na komputerze: szersza z karuzelą, wpisami i wideo, obok węższa
+ * z pogodą, Alertem, sondą, najczęściej czytanymi, linkami i ogłoszeniami (kolejność z panelu w każdej). Tak samo na iPadzie.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartEkran(m: Magazyn) {
@@ -81,14 +87,23 @@ fun StartEkran(m: Magazyn) {
     val ciemny = LocalCiemny.current
     val zakres = rememberCoroutineScope()
     var kategoria by rememberSaveable { mutableStateOf<String?>(null) }
-    val stan = rememberLazyListState()
+    val przewijanie = rememberScrollState()
     PullToRefreshBox(
         isRefreshing = m.laduje,
         onRefresh = { zakres.launch { m.odswiezTeraz(wymus = true); kategoria?.let { m.kategoria(it) } } },
         modifier = Modifier.fillMaxSize().background(b.tlo),
     ) {
-        LazyColumn(state = stan, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item(key = "kategorie") {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val szeroki = UkladTabletu.szeroki(maxWidth)
+            val margines = UkladTabletu.margines(szeroki)
+            // szerokość treści bez marginesów i prawej kolumny na tablecie
+            val tresc = (maxWidth - margines * 2).coerceAtLeast(0.dp)
+            val boczna = UkladTabletu.boczna(maxWidth)
+            // Column, nie LazyColumn (TVML 2.6, jak VStack na iPhonie): bloki mają bardzo różne wysokości (karuzela, pogoda,
+            // strona w bloku, listy), a leniwa lista rysuje je przy przewijaniu w górę od nowa, czasem z inną wysokością,
+            // i ekran przeskakuje (Karol 4.12.2026 na iPadzie: „na samym dole jak zjadę to już na górę wrócić się nie da”).
+            // Bloków jest kilkanaście, więc wszystkie zostają narysowane.
+            Column(Modifier.fillMaxSize().verticalScroll(przewijanie).padding(margines), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // kropka na każdy ekran przewijania (Karol 25.11: przy każdej karuzeli wskaźnik)
                 KaruzelaPozioma(odstepElementow = 8.dp) {
                     m.kategorie.forEach { k -> key(k.nazwa) {
@@ -108,36 +123,60 @@ fun StartEkran(m: Magazyn) {
                         }
                     } }
                 }
-            }
-            m.blad?.let { item(key = "blad") { Text(it, color = b.slaby, fontSize = 14.sp) } }
-            // bez internetu: ostatnie wiadomości i pogoda z pamięci telefonu, z godziną (dawniej też z dniem), jak na iOS
-            m.daneZPamieci?.let { kiedy -> item(key = "bez-sieci") { NapisBezSieci(kiedy) } }
-            // przy pierwszym wczytaniu w miejscu karuzeli jej szkielet (blok hero), kółko tylko bez karuzeli w układzie Startu
-            if (m.najnowsze.isEmpty() && m.laduje && kategoria == null && m.bloki.none { it.typ == "hero" }) item(key = "laduje") { Postep() }
-            val slug = kategoria
-            if (slug != null) {
-                val lista = m.wKategorii[slug].orEmpty()
-                if (lista.isEmpty()) item(key = "kat-laduje") { Postep() }
-                lista.firstOrNull()?.let { a -> item(key = "kat-$slug-${a.id}") { KartaArtykulu(a, 260.dp) } }
-                items(lista.drop(1), key = { "kat-$slug-${it.id}" }) { WierszArtykulu(it) }
-            } else {
-                m.bloki.forEach { blok -> blok(m, blok) }
+                m.blad?.let { Text(it, color = b.slaby, fontSize = 14.sp) }
+                // bez internetu: ostatnie wiadomości i pogoda z pamięci telefonu, z godziną (dawniej też z dniem), jak na iOS
+                m.daneZPamieci?.let { kiedy -> NapisBezSieci(kiedy) }
+                // przy pierwszym wczytaniu w miejscu karuzeli jej szkielet (blok hero), kółko tylko bez karuzeli w układzie Startu
+                if (m.najnowsze.isEmpty() && m.laduje && kategoria == null && m.bloki.none { it.typ == "hero" }) Postep()
+                val slug = kategoria
+                if (slug != null) {
+                    val lista = m.wKategorii[slug].orEmpty()
+                    if (lista.isEmpty()) Postep()
+                    lista.firstOrNull()?.let { a -> key("kat-$slug-${a.id}") { KartaArtykulu(a, if (szeroki) 400.dp else 260.dp) } }
+                    // tablet: pozostałe wpisy w siatce po 2–3 na całą szerokość
+                    SiatkaWpisow(lista.drop(1), if (szeroki) tresc else 0.dp)
+                } else if (szeroki) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(margines), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            CompositionLocalProvider(LocalSzerokoscKolumny provides (tresc - boczna - margines).coerceAtLeast(0.dp)) {
+                                m.bloki.filter { it.typ !in UkladTabletu.blokiBoczne }.forEach { blok -> key(blok.id) { BlokStartuWidok(m, blok) } }
+                            }
+                        }
+                        Column(Modifier.width(boczna), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            CompositionLocalProvider(LocalSzerokoscKolumny provides boczna) {
+                                m.bloki.filter { it.typ in UkladTabletu.blokiBoczne }.forEach { blok -> key(blok.id) { BlokStartuWidok(m, blok) } }
+                            }
+                        }
+                    }
+                } else {
+                    m.bloki.forEach { blok -> key(blok.id) { BlokStartuWidok(m, blok) } }
+                }
             }
         }
     }
 }
 
-/** Jeden blok ekranu Start, tak jak ustawia go redakcja w panelu (Page builder). */
-private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok: BlokStartu) {
-    val tytul: () -> Unit = {
-        if (!blok.ukryjTytul && blok.tytul.isNotEmpty()) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul) }
-    }
+/** Tytuł bloku Startu z panelu (chyba że redakcja go ukryła). */
+@Composable
+private fun TytulBloku(blok: BlokStartu) {
+    if (!blok.ukryjTytul && blok.tytul.isNotEmpty()) Naglowek(blok.tytul)
+}
+
+/**
+ * Jeden blok ekranu Start, tak jak ustawia go redakcja w panelu (Page builder). Tytuł i treść to osobne elementy
+ * kolumny Startu (odstęp jak między blokami). Na tablecie w szerokiej kolumnie ([LocalSzerokoscKolumny] ≥ 600 dp)
+ * większa karuzela, kafle i siatka wpisów.
+ */
+@Composable
+private fun BlokStartuWidok(m: Magazyn, blok: BlokStartu) {
+    val kolumna = LocalSzerokoscKolumny.current
+    val duzy = kolumna >= 600.dp
     when (blok.typ) {
-        "hero" -> if (m.najnowsze.isNotEmpty()) item(key = blok.id) {
-            Karuzela(m.najnowsze.take(if (blok.limit > 0) blok.limit else 5))
-        } else if (m.laduje) item(key = blok.id + "-szkielet") { SzkieletKaruzeli() }
-        "weather" -> item(key = blok.id) { KafelPogody(m) }
-        "alert" -> item(key = blok.id) {
+        "hero" -> if (m.najnowsze.isNotEmpty()) {
+            Karuzela(m.najnowsze.take(if (blok.limit > 0) blok.limit else 5), if (duzy) 420.dp else 300.dp)
+        } else if (m.laduje) SzkieletKaruzeli(if (duzy) 420.dp else 300.dp)
+        "weather" -> KafelPogody(m)
+        "alert" -> {
             val kontekst = LocalContext.current
             Row(
                 Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(kolor(0xc8102e))
@@ -153,13 +192,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok
         "video" -> {
             val filmy = m.filmy
             if (filmy.isNotEmpty()) {
-                tytul()
-                if (blok.limit == 1) item(key = blok.id) {
+                TytulBloku(blok)
+                if (blok.limit == 1) {
                     KafelFilmu(filmy.first(), Modifier.fillMaxWidth())
-                } else item(key = blok.id) {
+                } else {
                     val pokazane = filmy.take(if (blok.limit > 0) blok.limit else 6)
                     KaruzelaPozioma(liczba = pokazane.size) {
-                        pokazane.forEach { f -> key(f.id) { KafelFilmu(f, Modifier.width(220.dp)) } }
+                        pokazane.forEach { f -> key(f.id) { KafelFilmu(f, Modifier.width(if (duzy) 300.dp else 220.dp)) } }
                     }
                 }
             }
@@ -172,67 +211,67 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blok(m: Magazyn, blok
                 m.najnowsze.drop(karuzela).take(limit)
             }
             if (lista.isNotEmpty()) {
-                tytul()
-                items(lista, key = { "${blok.id}-${it.id}" }) { WierszArtykulu(it) }
+                TytulBloku(blok)
+                // tablet: wpisy w siatce po 2–3 w szerokiej kolumnie; telefon jeden pod drugim
+                SiatkaWpisow(lista, kolumna)
             }
         }
         "mostread" -> {
             val lista = m.najczytniejsze.take(if (blok.limit > 0) blok.limit else 5)
             if (lista.isNotEmpty()) {
-                tytul()
-                item(key = blok.id) { Najczytniejsze(lista) }
+                TytulBloku(blok)
+                Najczytniejsze(lista)
             }
         }
         "gallery" -> {
+            LaunchedEffect(blok.id) { if (m.wKategorii["_fotorelacje"] == null) m.fotorelacje(blok.limit) }
             val lista = m.wKategorii["_fotorelacje"].orEmpty()
-            if (lista.isNotEmpty()) tytul()
-            item(key = blok.id) {
-                LaunchedEffect(Unit) { if (m.wKategorii["_fotorelacje"] == null) m.fotorelacje(blok.limit) }
-                if (lista.isNotEmpty()) KaruzelaPozioma(liczba = lista.size) {
-                    lista.forEach { a -> key(a.id) { KartaArtykulu(a, 200.dp, Modifier.width(260.dp)) } }
+            if (lista.isNotEmpty()) {
+                TytulBloku(blok)
+                KaruzelaPozioma(liczba = lista.size) {
+                    lista.forEach { a -> key(a.id) { KartaArtykulu(a, if (duzy) 250.dp else 200.dp, Modifier.width(if (duzy) 360.dp else 260.dp)) } }
                 }
             }
         }
         "counties" -> if (m.gminy.isNotEmpty()) {
-            tytul()
-            item(key = blok.id) {
-                KaruzelaPozioma(odstepElementow = 10.dp) {
-                    m.gminy.forEach { g -> key(g.id) { PigulkaGminy(g) } }
-                }
+            TytulBloku(blok)
+            KaruzelaPozioma(odstepElementow = 10.dp) {
+                m.gminy.forEach { g -> key(g.id) { PigulkaGminy(g) } }
             }
         }
         // baner z panelu: karta bez nagłówka sekcji, cała klikalna (jak na iOS, bd428b3)
-        "banner" -> blok.baner?.let { b -> item(key = blok.id) { BanerStartu(m, b) } }
+        "banner" -> blok.baner?.let { b -> BanerStartu(m, b) }
         // TVML 2.4 (API 1.11.0): podstrona tvml.pl w bloku i kafelki z linkami, tytuł w bloku (znika razem z nim)
-        "web" -> blok.web?.let { w -> item(key = blok.id) { BlokStrony(m, blok, w) } }
-        "cards" -> blok.kafelki?.let { k -> item(key = blok.id) { BlokKafelkow(m, blok, k) } }
+        "web" -> blok.web?.let { w -> BlokStrony(m, blok, w) }
+        "cards" -> blok.kafelki?.let { k -> BlokKafelkow(m, blok, k) }
         // ogłoszenia drobne (jak iOS): najnowsze, stuknięcie otwiera szczegóły, „Wszystkie ogłoszenia” ekran w aplikacji
         "classifieds" -> if (m.ogloszenia.isNotEmpty()) {
-            if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.classifieds", "Ogłoszenia drobne") }) }
-            item(key = blok.id) { BlokOgloszen(m, m.ogloszenia.take(if (blok.limit > 0) blok.limit else 4)) }
+            if (!blok.ukryjTytul) Naglowek(blok.tytul.ifEmpty { tl("app.classifieds", "Ogłoszenia drobne") })
+            BlokOgloszen(m, m.ogloszenia.take(if (blok.limit > 0) blok.limit else 4))
         }
-        // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie; pusta lista = blok znika razem z tytułem
+        // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie (w wąskiej kolumnie tabletu po 2); pusta lista = blok
+        // znika razem z tytułem
         "social" -> if (m.linkiSpoleczne.isNotEmpty()) {
-            tytul()
-            item(key = blok.id) { Spolecznosc(m.linkiSpoleczne) }
+            TytulBloku(blok)
+            Spolecznosc(m.linkiSpoleczne, if (kolumna > 0.dp && kolumna < 500.dp) 2 else 4)
         }
         // sonda tylko wtedy, gdy trwa, a w pozostałym czasie w tym miejscu kalendarz wydarzeń (/api/v1/spotlight)
         "poll" -> when (val s = m.spotlight[blok.id]) {
             // sondy wyłączone w panelu (config.features.polls albo modules.polls): bez sondy, kalendarz zostaje
             is Spotlight.ZSonda -> if (m.funkcja(Funkcje.SONDY)) {
-                if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.poll", "Sonda") }) }
-                item(key = "${blok.id}-sonda-${s.sonda.id}") { WidokSondy(m, s.sonda, blok) }
+                if (!blok.ukryjTytul) Naglowek(blok.tytul.ifEmpty { tl("app.poll", "Sonda") })
+                key(s.sonda.id) { WidokSondy(m, s.sonda, blok) }
             }
             is Spotlight.ZKalendarzem -> {
-                if (!blok.ukryjTytul) item(key = "${blok.id}-tytul-kalendarz") { Naglowek(tl("app.events", "Kalendarz wydarzeń")) }
-                item(key = "${blok.id}-kalendarz") { KalendarzWydarzen(m, s.kalendarz) }
+                if (!blok.ukryjTytul) Naglowek(tl("app.events", "Kalendarz wydarzeń"))
+                KalendarzWydarzen(m, s.kalendarz)
             }
             null -> {}
         }
         // przy bloku poll kalendarz jest w miejscu nieaktywnej sondy, więc osobnego bloku nie powtarzamy
         "events" -> if (m.wydarzenia.isNotEmpty() && m.bloki.none { it.typ == "poll" }) {
-            if (!blok.ukryjTytul) item(key = "${blok.id}-tytul") { Naglowek(blok.tytul.ifEmpty { tl("app.events", "Kalendarz wydarzeń") }) }
-            item(key = blok.id) { ListaWydarzen(m, m.wydarzenia.take(if (blok.limit > 0) blok.limit else 5)) }
+            if (!blok.ukryjTytul) Naglowek(blok.tytul.ifEmpty { tl("app.events", "Kalendarz wydarzeń") })
+            ListaWydarzen(m, m.wydarzenia.take(if (blok.limit > 0) blok.limit else 5))
         }
     }
 }
@@ -320,13 +359,14 @@ fun PigulkaGminy(g: Gmina) {
 /**
  * Linki społecznościowe (TVML 2.5: z config.social, inaczej wbudowane cztery): po 4 w rzędzie, mniej linków = mniej
  * kolumn, w niepełnym rzędzie przyciski tej samej szerokości co wyżej. Napis w 1 wierszu, przy długiej nazwie mniejszy
- * (do 80%, jak minimumScaleFactor na iOS). Na Starcie (blok „social”) i w „Więcej” (Obserwuj nas).
+ * (do 80%, jak minimumScaleFactor na iOS). Na Starcie (blok „social”) i w „Więcej” (Obserwuj nas). W wąskiej kolumnie
+ * Startu na tablecie po 2 w rzędzie ([maks]).
  */
 @Composable
-fun Spolecznosc(linki: List<LinkSpoleczny>) {
+fun Spolecznosc(linki: List<LinkSpoleczny>, maks: Int = 4) {
     val b = LocalBarwy.current
     val kontekst = LocalContext.current
-    val kolumny = linki.size.coerceIn(1, 4)
+    val kolumny = linki.size.coerceIn(1, maks)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         linki.chunked(kolumny).forEach { rzad ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -356,7 +396,7 @@ fun Spolecznosc(linki: List<LinkSpoleczny>) {
  * Przy „Usuń animacje” bez pulsowania.
  */
 @Composable
-fun SzkieletKaruzeli() {
+fun SzkieletKaruzeli(wysokosc: Dp = 300.dp) {
     val b = LocalBarwy.current
     val ruch = android.animation.ValueAnimator.areAnimatorsEnabled()
     val krycie = if (ruch) {
@@ -371,7 +411,7 @@ fun SzkieletKaruzeli() {
         Modifier.semantics { contentDescription = opis }.graphicsLayer { alpha = krycie },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp)).background(b.ramka))
+        Box(Modifier.fillMaxWidth().height(wysokosc).clip(RoundedCornerShape(18.dp)).background(b.ramka))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             repeat(5) { i ->
                 Box(Modifier.padding(horizontal = 3.dp).size(if (i == 0) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(b.ramka))
@@ -381,11 +421,11 @@ fun SzkieletKaruzeli() {
 }
 
 @Composable
-fun Karuzela(artykuly: List<Artykul>) {
+fun Karuzela(artykuly: List<Artykul>, wysokosc: Dp = 300.dp) {
     val strony = rememberPagerState { artykuly.size }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalPager(strony, pageSpacing = 12.dp, modifier = Modifier.fillMaxWidth().height(300.dp)) { i ->
-            KartaArtykulu(artykuly[i], 300.dp)
+        HorizontalPager(strony, pageSpacing = 12.dp, modifier = Modifier.fillMaxWidth().height(wysokosc)) { i ->
+            KartaArtykulu(artykuly[i], wysokosc)
         }
         KropkiKaruzeli(artykuly.size, strony.currentPage)
     }
@@ -603,22 +643,36 @@ fun ListaKategorii(m: Magazyn, slug: String, tytul: String) {
     var laduje by remember { mutableStateOf(false) }
     LaunchedEffect(slug) { if (m.wKategorii[slug] == null) m.kategoria(slug) }
     PullToRefreshBox(isRefreshing = laduje, onRefresh = { zakres.launch { laduje = true; m.kategoria(slug); laduje = false } }, modifier = Modifier.fillMaxSize().background(b.tlo)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "tytul") { Naglowek(tytul, wielkosc = 26) }
-            if (lista.isEmpty()) item(key = "laduje") { Postep() }
-            lista.firstOrNull()?.let { a -> item(key = a.id) { KartaArtykulu(a, 240.dp) } }
-            items(lista.drop(1), key = { it.id }) { WierszArtykulu(it) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val szeroki = UkladTabletu.szeroki(maxWidth)
+            val margines = UkladTabletu.margines(szeroki)
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(margines), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item(key = "tytul") { Naglowek(tytul, wielkosc = 26) }
+                if (lista.isEmpty()) item(key = "laduje") { Postep() }
+                lista.firstOrNull()?.let { a -> item(key = a.id) { KartaArtykulu(a, if (szeroki) 400.dp else 240.dp) } }
+                // tablet: pozostałe wpisy w siatce po 2–3 na całą szerokość
+                siatkaWpisow(lista.drop(1), if (szeroki) maxWidth - margines * 2 else 0.dp) { it.id }
+            }
         }
     }
 }
 
-/** Wiadomości z jednej gminy powiatu albo dowolna lista z API (fotorelacje, najczęściej czytane, zapisane). */
+/**
+ * Wiadomości z jednej gminy powiatu albo dowolna lista z API (fotorelacje, najczęściej czytane, zapisane).
+ * [siatka]: na tablecie wpisy w siatce po 2–3 (gmina, TVML 2.6).
+ */
 @Composable
-fun ListaArtykulow(tytul: String, herb: String? = null, pusta: String = tl("app.noResults", "Brak wiadomości."), wczytaj: suspend () -> List<Artykul>) {
+fun ListaArtykulow(
+    tytul: String, herb: String? = null, pusta: String = tl("app.noResults", "Brak wiadomości."), siatka: Boolean = false,
+    wczytaj: suspend () -> List<Artykul>,
+) {
     val b = LocalBarwy.current
     var lista by remember { mutableStateOf<List<Artykul>?>(null) }
     LaunchedEffect(tytul) { lista = wczytaj() }
-    LazyColumn(Modifier.fillMaxSize().background(b.tlo), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(b.tlo)) {
+    val szeroki = UkladTabletu.szeroki(maxWidth)
+    val margines = UkladTabletu.margines(szeroki)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(margines), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "wroc") { Wroc() }
         item(key = "tytul") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -630,8 +684,10 @@ fun ListaArtykulow(tytul: String, herb: String? = null, pusta: String = tl("app.
         when {
             l == null -> item(key = "laduje") { Postep() }
             l.isEmpty() -> item(key = "pusta") { Text(pusta, color = b.slaby, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp)) }
-            else -> items(l, key = { it.id }) { WierszArtykulu(it) }
+            // gmina na tablecie: wpisy w siatce po 2–3 (jak ListaGminy na iPadzie)
+            else -> siatkaWpisow(l, if (siatka && szeroki) maxWidth - margines * 2 else 0.dp) { it.id }
         }
+    }
     }
 }
 

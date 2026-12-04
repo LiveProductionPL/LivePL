@@ -60,6 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import kotlin.math.max
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -97,7 +100,11 @@ private val szaryWideo = kolor(0xa8b3c8)
 fun WideoEkran(m: Magazyn) {
     val zakres = rememberCoroutineScope()
     PullToRefreshBox(isRefreshing = m.laduje, onRefresh = { zakres.launch { m.odswiezTeraz(wymus = true) } }, modifier = Modifier.fillMaxSize().background(tloWideo)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // tablet (TVML 2.6): wyróżniony film większy, reszta w siatce po 2–3 z tytułem i datą pod miniaturą, jak na iPadzie
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val szeroki = UkladTabletu.szeroki(maxWidth)
+        val margines = UkladTabletu.margines(szeroki)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(margines), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "naglowek") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tl("app.video", "Wideo"), Modifier.weight(1f), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow)
@@ -109,7 +116,7 @@ fun WideoEkran(m: Magazyn) {
             m.filmy.firstOrNull()?.let { f ->
                 item(key = f.id) {
                     Column(Modifier.clickable(role = Role.Button) { m.film = f.id }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(kolor(0x1c2840))) {
+                        Box(Modifier.fillMaxWidth().height(if (szeroki) 440.dp else 200.dp).clip(RoundedCornerShape(16.dp)).background(kolor(0x1c2840))) {
                             AsyncImage(f.obraz, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
                             Text(
@@ -125,7 +132,27 @@ fun WideoEkran(m: Magazyn) {
                     }
                 }
             }
-            items(m.filmy.drop(1), key = { it.id }) { f ->
+            if (szeroki) {
+                val reszta = m.filmy.drop(1)
+                val n = max(UkladTabletu.kolumny(maxWidth - margines * 2), 2)
+                reszta.chunked(n).forEach { rzad ->
+                    item(key = "rzad-" + rzad.first().id) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                            rzad.forEach { f ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { m.film = f.id },
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    KafelFilmu(f, Modifier.fillMaxWidth(), zPodpisem = false, wlasnyKlik = false)
+                                    Text(f.tytul, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(f.kiedy, color = szaryWideo, fontSize = 12.sp)
+                                }
+                            }
+                            repeat(n - rzad.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else items(m.filmy.drop(1), key = { it.id }) { f ->
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { m.film = f.id }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     KafelFilmu(f, Modifier.width(150.dp), zPodpisem = false, wlasnyKlik = false)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -151,6 +178,7 @@ fun WideoEkran(m: Magazyn) {
                     }
                 }
             }
+        }
         }
     }
 }

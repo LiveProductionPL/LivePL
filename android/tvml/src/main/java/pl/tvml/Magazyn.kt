@@ -324,6 +324,19 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         else -> true
     }
 
+    /** TVML 2.6: zakładki pogody (/api/v1/weather/details, PogodaSzczegoly.kt); null = ekran pogody jak w 2.5. */
+    var szczegolyPogody by mutableStateOf<SzczegolyPogody?>(null)
+    /** Obrysy Leszna i gmin do mapy (pobrane raz na geometryVersion). */
+    var geometriaGmin by mutableStateOf<GeometriaGmin?>(null)
+    /** Do zrzutów w wersji debug (--ez pogodaZakladki true): zakładki pogody bez wyłącznika z panelu. */
+    var zakladkiPogodyTestowe by mutableStateOf(false)
+    /** Do zrzutów (--es pogodaPrzewin mapa|zakladki): ekran pogody przewinięty do mapy albo zakładek. */
+    var pogodaPrzewin: String? = null
+    /** Ostatnio wybrana zakładka pogody (48h, 14, prognozy, pomiary, zrodla), pamiętana jak na iPhonie. */
+    var zakladkaPogody: String
+        get() = ustawienia.getString("zakladka-pogody", "48h") ?: "48h"
+        set(v) = ustawienia.edit { putString("zakladka-pogody", v) }
+
     var arkuszPogody by mutableStateOf(false)
     var arkuszWideo by mutableStateOf(false)
     var arkuszSzukaj by mutableStateOf(false)
@@ -545,6 +558,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             filmyKursor = it.s("nextCursor").ifEmpty { null }
         }
         e.await()?.let { if (it.ma("current")) pogoda = Pogoda(it) }
+        // TVML 2.6: szczegóły do zakładek pogody osobno, żeby nie opóźniały reszty (i bez wpływu na „Bez internetu”)
+        zakres.launch { wczytajSzczegolyPogody() }
         // listy bloków Startu z kategorii z panelu
         bloki.mapNotNull { it.kategoria }.distinct().forEach { slug -> zakres.launch { kategoria(slug) } }
         // blok ogłoszeń drobnych (jak iOS): tyle, ile ustawi panel, domyślnie 4

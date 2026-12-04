@@ -46,6 +46,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -136,7 +140,16 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
 
-        Column(Modifier.fillMaxSize().verticalScroll(przewijanie).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // tablet (TVML 2.6): tekst do 760 dp, duże zdjęcie, a od 900 dp obok najnowsze wiadomości, jak boczna kolumna tvml.pl
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val szeroki = UkladTabletu.szeroki(maxWidth)
+        val szerokosc = maxWidth
+        Column(Modifier.fillMaxSize().verticalScroll(przewijanie)) {
+        Row(
+            Modifier.fillMaxWidth().padding(if (szeroki) 24.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top,
+        ) {
+        Column(Modifier.weight(1f, fill = false).widthIn(max = if (szeroki) 760.dp else Dp.Unspecified), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (a.kategoria.isNotEmpty()) EtykietaKategorii(a)
             Text(pl(a.tytul), color = b.tekst, fontSize = (wielkosc + 10).sp, lineHeight = (wielkosc + 14).sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -192,7 +205,7 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                 PrzyciskObrysowany(Ikony.komentarze, tl("app.comments", "Komentarze") + ": ${a.komentarze}") { komentarze = true }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Obraz(a.miniatura(1200), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)))
+                Obraz(a.miniatura(1200), Modifier.fillMaxWidth().height(if (szeroki) 420.dp else 220.dp).clip(RoundedCornerShape(14.dp)))
                 if (a.zrodloZdjecia.isNotEmpty()) Text(a.zrodloZdjecia, color = b.slaby, fontSize = 12.sp)
             }
             // tłumaczenie w przygotowaniu: jedno zdanie w wybranym języku nad polskim tekstem, bez paska i ikony
@@ -249,6 +262,10 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
+        if (szeroki && szerokosc >= 900.dp) PanelNajnowszych(m, a.id, Modifier.width(UkladTabletu.boczna(szerokosc)))
+        }
+        }
         }
     }
 

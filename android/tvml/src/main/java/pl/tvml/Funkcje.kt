@@ -35,6 +35,8 @@ class Funkcje(private val stan: Map<String, Boolean>, private val jawne: Set<Str
         const val ZAKLADKA_STRONA = "tabPage"
         /** Ikony pogody z serwera (config.weatherIcons); wyłączone = wbudowane. */
         const val IKONY_POGODY = "weatherIconsRemote"
+        /** TVML 2.6: zakładki pogody (/api/v1/weather/details), tylko po jawnym włączeniu; wyłączone = ekran pogody jak w 2.5. */
+        const val ZAKLADKI_POGODY = "weatherTabs"
 
         val wszystkie = Funkcje(emptyMap())
 

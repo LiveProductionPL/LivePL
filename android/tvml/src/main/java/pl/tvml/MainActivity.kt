@@ -162,6 +162,14 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && i.getBooleanExtra("przyklad24", false)) m.przyklad24 = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("spolecznoscNaGorze", false)) m.spolecznoscNaGorze = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("blokiTestowe", false)) m.blokiTestowe = true
+        // TVML 2.6 do zrzutów (jak -pogoda-zakladki, -pogoda-przewin i -zakladka-pogody na iPhonie): zakładki pogody bez
+        // wyłącznika z panelu, ekran przewinięty do mapy albo zakładek, wybrana zakładka (48h|14|prognozy|pomiary|zrodla)
+        if (BuildConfig.DEBUG && i.getBooleanExtra("pogodaZakladki", false)) {
+            m.zakladkiPogodyTestowe = true
+            lifecycleScope.launch { m.wczytajSzczegolyPogody() }
+        }
+        if (BuildConfig.DEBUG) i.getStringExtra("pogodaPrzewin")?.let { m.pogodaPrzewin = it }
+        if (BuildConfig.DEBUG) i.getStringExtra("zakladkaPogody")?.let { m.zakladkaPogody = it }
         // do sprawdzania trasy linków w wersji debug: --es link https://tvml.pl/wydarzenia?id=25
         if (BuildConfig.DEBUG) i.getStringExtra("link")?.let { otworzLink(it) }
         if (BuildConfig.DEBUG) i.getStringExtra("wylacz")?.let { ScenyStrony.wylaczone = it.split(',').map { s -> s.trim() }.toSet() }
