@@ -327,6 +327,8 @@ struct GeometriaGmin {
     let wysokosc: CGFloat
     /// terc → kształt; „3013” to obrys całego powiatu (bez wypełnienia)
     let ksztalty: [String: Path]
+    /// terc → środek ciężkości kształtu (miejsce na nazwę i wartość; środek prostokąta wypadał przy Lesznie)
+    let srodki: [String: CGPoint]
 
     init?(_ j: Slownik) {
         let w = CGFloat(j.d("w") ?? 600), h = CGFloat(j.d("h") ?? 350)
@@ -334,11 +336,32 @@ struct GeometriaGmin {
         szerokosc = w
         wysokosc = h
         var k: [String: Path] = [:]
+        var sr: [String: CGPoint] = [:]
         for o in j.lista("obszary") {
             k[o.s("terc")] = GeometriaGmin.sciezka(o.s("d"))
+            if let c = GeometriaGmin.srodek(o.s("d")) { sr[o.s("terc")] = c }
         }
         guard !k.isEmpty else { return nil }
         ksztalty = k
+        srodki = sr
+    }
+
+    /// Środek ciężkości wielokąta z punktów ścieżki (wzór Gaussa na pole).
+    static func srodek(_ d: String) -> CGPoint? {
+        let liczby = d.split(whereSeparator: { $0.isLetter || $0 == "," || $0 == " " }).compactMap { Double($0) }
+        guard liczby.count >= 6 else { return nil }
+        var pkt: [(Double, Double)] = []
+        var i = 0
+        while i + 1 < liczby.count { pkt.append((liczby[i], liczby[i + 1])); i += 2 }
+        var a = 0.0, cx = 0.0, cy = 0.0
+        for n in 0..<pkt.count {
+            let (x0, y0) = pkt[n], (x1, y1) = pkt[(n + 1) % pkt.count]
+            let c = x0 * y1 - x1 * y0
+            a += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c
+        }
+        guard abs(a) > 0.0001 else { return nil }
+        a /= 2
+        return CGPoint(x: cx / (6 * a), y: cy / (6 * a))
     }
 
     static func sciezka(_ d: String) -> Path {
@@ -702,10 +725,24 @@ struct RysunekMapy: View {
                 if let w = wybrany, let p = geometria.ksztalty[w]?.applying(t) {
                     ctx.stroke(p, with: .color(Color(hex: "#0b1830")), lineWidth: 2.5)
                 }
+                // napis Leszna (najmniejszy obszar w środku) i odsuwanie od niego zbyt bliskich napisów gmin
+                let leszno = geometria.srodki["3063011"].map { $0.applying(t) }
+                let odstep: CGFloat = 64
                 for o in obszary {
                     guard let p = geometria.ksztalty[o.terc]?.applying(t) else { continue }
                     let r = p.boundingRect
-                    let srodek = CGPoint(x: r.midX, y: r.midY)
+                    var srodek = geometria.srodki[o.terc].map { $0.applying(t) } ?? CGPoint(x: r.midX, y: r.midY)
+                    if o.terc != "3063011", let l = leszno {
+                        let dx = srodek.x - l.x, dy = srodek.y - l.y
+                        let dl = max(sqrt(dx * dx + dy * dy), 1)
+                        var krok: CGFloat = 0
+                        while dl + krok < odstep && krok < odstep {
+                            let nowy = CGPoint(x: l.x + dx / dl * (dl + krok + 4), y: l.y + dy / dl * (dl + krok + 4))
+                            guard p.contains(nowy) else { break }
+                            srodek = nowy
+                            krok += 4
+                        }
+                    }
                     let male = r.width < 70
                     ctx.draw(Text(o.nazwa).font(.system(size: male ? 10 : 11, weight: .semibold)).foregroundStyle(Color(hex: "#0b1830")),
                              at: CGPoint(x: srodek.x, y: srodek.y - 8))
