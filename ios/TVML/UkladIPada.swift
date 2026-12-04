@@ -66,7 +66,7 @@ struct SiatkaWpisow: View {
                         ForEach(0..<n, id: \.self) { c in
                             let i = r * n + c
                             if i < lista.count {
-                                NavigationLink(value: lista[i]) { WierszArtykulu(artykul: lista[i]) }.buttonStyle(.plain)
+                                NavigationLink(value: lista[i]) { WierszArtykulu(artykul: lista[i], minWysokosc: 96) }.buttonStyle(.plain)
                             } else {
                                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                             }

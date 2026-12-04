@@ -498,6 +498,8 @@ struct KaruzelaPozioma<Tresc: View>: View {
     var dolnyOdstep: CGFloat = 0
     @ViewBuilder var tresc: Tresc
     @State private var stan = Przewiniecie()
+    /// iPad: karuzela w kolumnie Startu nie może wchodzić pod sąsiednią kolumnę, więc tam jest przycinana
+    @Environment(\.szerokoscKolumny) private var kolumna
 
     struct Przewiniecie: Equatable {
         var postep: CGFloat = 0
@@ -509,7 +511,7 @@ struct KaruzelaPozioma<Tresc: View>: View {
         let ile = liczba ?? stan.ekrany
         VStack(spacing: odstep) {
             ScrollView(.horizontal, showsIndicators: false) { tresc }
-                .scrollClipDisabled(!przycinaj)
+                .scrollClipDisabled(!przycinaj && kolumna == 0)
                 .onScrollGeometryChange(for: Przewiniecie.self) { g in
                     let szerokosc = g.contentSize.width + g.contentInsets.leading + g.contentInsets.trailing
                     let zakres = szerokosc - g.containerSize.width
@@ -637,6 +639,8 @@ enum Kontrast {
 struct WierszArtykulu: View {
     @EnvironmentObject private var m: Magazyn
     let artykul: Artykul
+    /// w siatce na iPadzie (SiatkaWpisow): ta sama najmniejsza wysokość kart w rzędzie
+    var minWysokosc: CGFloat? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -652,8 +656,7 @@ struct WierszArtykulu: View {
             }
             Spacer(minLength: 0)
         }
-        // w siatce na iPadzie (SiatkaWpisow) karty w jednym rzędzie mają równą wysokość; w liście bez zmian
-        .frame(maxHeight: .infinity)
+        .frame(minHeight: minWysokosc)
         .padding(10)
         .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
