@@ -100,6 +100,8 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszPogody) Arkusz(tl("app.weather", "Pogoda"), { m.arkuszPogody = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { PogodaEkran(m) } }
     if (m.arkuszWideo) Arkusz(tl("app.video", "Wideo"), { m.arkuszWideo = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { WideoEkran(m) } }
     if (m.arkuszSzukaj) SzukajArkusz(m)
+    // TVML 2.7: „Nowości w TVML” raz po aktualizacji (Nowosci.kt)
+    if (m.pokazNowosci) KartaNowosci(m)
     // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją (zwykłe widoki Androida,
     // nie Compose: Odtwarzacz); arkusze Wideo i Pogoda (nagranie prognozy z YouTube, 2.6) są osobnymi oknami
     // i zasłaniałyby odtwarzacz, więc się zamykają.

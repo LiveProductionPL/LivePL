@@ -219,8 +219,80 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var stopka by mutableStateOf("Telewizja TVML · Leszno")
     /** Komunikat redakcji z panelu (config.message, od API 1.2), jak na iPhonie. */
     var komunikat by mutableStateOf<Komunikat?>(null)
-    /** Nowsza wersja w Google Play: łagodna prośba o aktualizację pod paskiem (do zamknięcia). */
-    var nowaWersja by mutableStateOf<Komunikat?>(null)
+    /**
+     * TVML 2.7: nowsza wersja w Google Play do paska „Dostępna nowa wersja” na górze Startu (Nowosci.kt, jak na iPhonie);
+     * wcześniej baner pod paskiem „NAJNOWSZE”. null = brak paska.
+     */
+    var nowaWersja by mutableStateOf<NowaWersjaSklepu?>(null)
+        private set
+    /** config.latestVersion.android: wersja do paska (bez pola: Google Play, Play In-App Updates). */
+    private var najnowszaWersjaSerwer: String? = null
+    /** Kod nowszej wersji w Google Play (Play In-App Updates) albo null. */
+    private var kodWSklepie: Int? = null
+    /** Do zrzutów w wersji debug (--es nowaWersjaTest 2.8): pasek z tą wersją. */
+    var nowaWersjaTest: String? = null
+        set(v) {
+            field = v
+            ustalNowaWersje()
+        }
+
+    /** Kolejność jak na iPhonie: test, config.latestVersion.android (gdy wyższa), Google Play; zamknięta wersja nie wraca. */
+    private fun ustalNowaWersje() {
+        val test = nowaWersjaTest
+        val serwer = najnowszaWersjaSerwer
+        val kod = kodWSklepie
+        val w = when {
+            !test.isNullOrEmpty() -> NowaWersjaSklepu(test, test)
+            !serwer.isNullOrEmpty() && !Wersja.conajmniej(serwer) -> NowaWersjaSklepu(serwer, serwer)
+            kod != null -> NowaWersjaSklepu(null, "kod-$kod")
+            else -> null
+        }
+        nowaWersja = w?.takeIf { it.klucz != ustawienia.getString("nowa-wersja-zamknieta", null) }
+    }
+
+    /** Krzyżyk na pasku: ta wersja już nie wraca, pasek pokaże się dopiero przy następnej. */
+    fun zamknijNowaWersje() {
+        val k = nowaWersja?.klucz ?: return
+        ustawienia.edit { putString("nowa-wersja-zamknieta", k) }
+        nowaWersja = null
+    }
+
+    /** TVML 2.7: karta „Nowości w TVML” (Nowosci.kt) i jej opcjonalna treść z serwera (config.whatsNew). */
+    var pokazNowosci by mutableStateOf(false)
+    var nowosciZSerwera: JSONObject? = null
+        private set
+    /** Do zrzutów w wersji debug (--ez nowosci true): karta bez sprawdzania wersji. */
+    var nowosciTestowe = false
+    /** Zrzuty z --es ekran: bez karty (jak -ekran na iPhonie). */
+    var bezNowosci = false
+    private var nowosciSprawdzone = false
+    /**
+     * Czy aplikacja była używana przed tym uruchomieniem (zapisane napisy z serwera, wybrany język albo zapisane artykuły):
+     * karta nowości tylko po aktualizacji. Liczone przy starcie, zanim pierwsze ustawienia z serwera zapiszą napisy.
+     */
+    private val uzywanaWczesniej = ustawienia.contains("i18n") || ustawienia.contains("jezyk") || ustawienia.contains("zapisane")
+    /** Tablet (najmniejszy bok ≥ 600 dp): pozycja „Na tablecie aplikacja zajmuje cały ekran” (TVML 2.6). */
+    val tablet: Boolean get() = aplikacja.resources.configuration.smallestScreenWidthDp >= 600
+
+    /**
+     * Po pierwszym wczytaniu ustawień: karta raz na wersję i tylko po aktualizacji (nie przy pierwszej instalacji).
+     * Bez pozycji (funkcje jeszcze wyłączone w panelu) karta czeka, aż redakcja je włączy.
+     */
+    private fun sprawdzNowosci() {
+        val wersja = Wersja.biezaca
+        if (!nowosciTestowe) {
+            // zrzuty i testy (--es ekran …) bez karty; pierwsza instalacja: tylko zapamiętanie wersji
+            if (bezNowosci) return
+            if (!uzywanaWczesniej) {
+                ustawienia.edit { putString("nowosci-widziane", wersja) }
+                return
+            }
+            if (ustawienia.getString("nowosci-widziane", null) == wersja) return
+        }
+        if (nowosciTejWersji(tablet).second.isEmpty()) return
+        ustawienia.edit { putString("nowosci-widziane", wersja) }
+        pokazNowosci = true
+    }
     /** Panel podniósł minimalną wersję (config.minAppVersion.android): ekran z przyciskiem do Google Play. */
     var wymaganaAktualizacja by mutableStateOf(false)
     private var sprawdzonoSklep = 0L
@@ -489,6 +561,11 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         try {
             if (odswiezV1(z)) {
                 blad = null
+                // TVML 2.7: „Nowości w TVML” raz po aktualizacji, po pierwszym wczytaniu ustawień (Nowosci.kt)
+                if (!nowosciSprawdzone) {
+                    nowosciSprawdzone = true
+                    sprawdzNowosci()
+                }
                 // dane z pamięci telefonu: napis „Bez internetu” na Starcie i bez przerwy 2 minut przed kolejną próbą
                 daneZPamieci = z.od
                 if (daneZPamieci == null) ostatnio = System.currentTimeMillis()
@@ -503,7 +580,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         // nowsza wersja w Google Play: najwyżej co 6 godzin (Play Core, bez danych o czytelniku)
         if (komunikatTestowy == null && System.currentTimeMillis() - sprawdzonoSklep > 6 * 3_600_000L) {
             sprawdzonoSklep = System.currentTimeMillis()
-            nowaWersja = AktualizacjaAplikacji.nowszaWSklepie(aplikacja)?.let { AktualizacjaAplikacji.komunikat(it) }
+            kodWSklepie = AktualizacjaAplikacji.nowszaWSklepie(aplikacja)
+            ustalNowaWersje()
         }
     }
 
@@ -530,7 +608,10 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         set(v) {
             field = v
             when (v) {
-                "aktualizacja" -> nowaWersja = AktualizacjaAplikacji.komunikat(99)
+                "aktualizacja" -> {
+                    kodWSklepie = 99
+                    ustalNowaWersje()
+                }
                 "redakcja" -> komunikat = Komunikat("test", "Utrudnienia w ruchu", "Od poniedziałku remont ul. Słowiańskiej, objazd przez al. Jana Pawła II.", "warning", "https://tvml.pl/", tl("app.readMore", "Więcej"))
                 "pilny" -> komunikat = Komunikat("test-pilny", "Komunikat pilny", "Przerwa w dostawie wody na Zatorzu do godz. 18.", "urgent", null, "")
                 "wymagana" -> wymaganaAktualizacja = true
@@ -632,6 +713,10 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             komunikat = Komunikat.z(konf.optJSONObject("message"))
             wymaganaAktualizacja = AktualizacjaAplikacji.wymagana(konf.o("minAppVersion").s("android"))
         }
+        // TVML 2.7: opcjonalnie z serwera: treść karty nowości i najnowsza wersja w Google Play
+        nowosciZSerwera = konf.optJSONObject("whatsNew")
+        najnowszaWersjaSerwer = konf.o("latestVersion").s("android").ifEmpty { null }
+        ustalNowaWersje()
         Powiadomienia.zKonfiguracji(aplikacja, konf.o("push"))
         konfiguracjaPush++
         // formularz „Zgłoś zdarzenie” w aplikacji (config.alerts.native); bez klucza dalej tvml.pl/#alert

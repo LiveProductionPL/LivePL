@@ -65,6 +65,8 @@ object Ikony {
     val choinka = ikona("!M12 2l5 7h-2.6l4.1 6h-3l3.5 5H5l3.5-5h-3l4.1-6H7z", "!M11 20h2v3h-2z")
     val plomien = ikona("!M12 2c1 3.6 5.2 5.6 5.2 11.2a5.2 5.2 0 0 1-10.4 0c0-2.5 1.2-4.2 2.6-5.4.2 1.8 1 2.8 2.1 3.3C11 8.6 11.3 5.1 12 2z")
     val zamknij = ikona("M6 6l12 12M18 6L6 18")
+    /** Strzałka w dół w kwadracie (jak arrow.down.app): pasek „Dostępna nowa wersja” (TVML 2.7). */
+    val aktualizacja = ikona("M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z", "M12 7v9", "M8 12.5l4 4 4-4")
     val udostepnij = ikona(kolo(18f, 5f, 2.6f), kolo(6f, 12f, 2.6f), kolo(18f, 19f, 2.6f), "M8.3 13.3l7.4 4.4M15.7 6.3l-7.4 4.4")
     val glosnik = ikona("M11 5L6 9H3v6h3l5 4z", "M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13")
     val stop = ikona("!M7 7h10v10H7z")

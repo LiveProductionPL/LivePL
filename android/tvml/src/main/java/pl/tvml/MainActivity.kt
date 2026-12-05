@@ -215,6 +215,11 @@ class MainActivity : ComponentActivity() {
                 m.formularzAlertu = null
             }
         }
+        // TVML 2.7 do zrzutów (jak -nowosci i -nowa-wersja-test na iPhonie): karta „Nowości w TVML” bez sprawdzania wersji
+        // i pasek „Dostępna nowa wersja” z podaną wersją; zrzuty z --es ekran bez karty
+        if (BuildConfig.DEBUG && i.getBooleanExtra("nowosci", false)) m.nowosciTestowe = true
+        if (BuildConfig.DEBUG) i.getStringExtra("nowaWersjaTest")?.let { m.nowaWersjaTest = it }
+        if (i.getStringExtra("ekran") != null) m.bezNowosci = true
         // do zrzutów: pasek podglądu bez pytania serwera (jak -ekran podglad na iPhonie)
         if (i.getStringExtra("ekran") == "podglad") m.podgladTestowy()
         val ekran = i.getStringExtra("ekran") ?: return

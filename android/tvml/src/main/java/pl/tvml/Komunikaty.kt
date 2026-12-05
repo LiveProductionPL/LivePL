@@ -73,7 +73,7 @@ data class Komunikat(val id: String, val tytul: String, val tekst: String, val p
     }
 }
 
-/** Aktualizacje TVML z Google Play: łagodna prośba (nowsza wersja w sklepie) i wymagana (config.minAppVersion.android). */
+/** Aktualizacje TVML z Google Play: łagodna prośba (nowsza wersja w sklepie, pasek na Starcie) i wymagana (config.minAppVersion.android). */
 object AktualizacjaAplikacji {
     /** Strona TVML w Google Play (także z wersji testowej pl.tvml.debug). */
     private const val PAKIET = "pl.tvml"
@@ -99,13 +99,6 @@ object AktualizacjaAplikacji {
         }
     }
 
-    fun komunikat(kod: Int) = Komunikat(
-        "aktualizacja-$kod",
-        tl("app.newVersion", "Nowa wersja TVML {v}").replace(" {v}", "").replace("{v}", "").trim(),
-        tl("app.updateAvailable", "Dostępna jest nowa wersja aplikacji."),
-        "info", "sklep", tl("app.update", "Aktualizuj"),
-    )
-
     /** Strona TVML w aplikacji Sklep Google Play, a bez niej w przeglądarce. */
     fun otworzSklep(kontekst: Context) {
         val sklep = Intent(Intent.ACTION_VIEW, "market://details?id=$PAKIET".toUri()).setPackage("com.android.vending")
@@ -117,11 +110,13 @@ object AktualizacjaAplikacji {
     }
 }
 
-/** Komunikat redakcji i prośba o aktualizację pod paskiem (krzyżyk zapamiętuje zamknięcie, poza pilnym). */
+/**
+ * Komunikat redakcji pod paskiem (krzyżyk zapamiętuje zamknięcie, poza pilnym). Prośba o aktualizację jest od TVML 2.7
+ * paskiem na górze Startu (PasekNowejWersji w Nowosci.kt), jak na iPhonie.
+ */
 @Composable
 fun KomunikatyAplikacji(m: Magazyn) {
     m.komunikat?.let { k -> if (k.pilny || k.id !in m.zamknieteKomunikaty) BanerKomunikatu(k, m) }
-    m.nowaWersja?.let { k -> if (!m.wymaganaAktualizacja && k.id !in m.zamknieteKomunikaty) BanerKomunikatu(k, m) }
 }
 
 @Composable

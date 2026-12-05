@@ -105,6 +105,8 @@ fun StartEkran(m: Magazyn) {
             // i ekran przeskakuje (Karol 4.12.2026 na iPadzie: „na samym dole jak zjadę to już na górę wrócić się nie da”).
             // Bloków jest kilkanaście, więc wszystkie zostają narysowane.
             Column(Modifier.fillMaxSize().verticalScroll(przewijanie).padding(margines), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // TVML 2.7: „Dostępna nowa wersja” (tylko gdy w Google Play jest nowsza; zamknięcie do kolejnej wersji)
+                PasekNowejWersji(m)
                 // kropka na każdy ekran przewijania (Karol 25.11: przy każdej karuzeli wskaźnik)
                 KaruzelaPozioma(odstepElementow = 8.dp) {
                     m.kategorie.forEach { k -> key(k.nazwa) {
