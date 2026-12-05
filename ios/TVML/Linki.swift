@@ -36,40 +36,10 @@ struct Podglad: Equatable {
 }
 
 extension Magazyn {
-    /// Link z zewnątrz (Universal Link albo tvml://).
+    /// Link z zewnątrz (Universal Link tvml.pl/… albo tvml://…): ta sama trasa co adresy z serwera (Trasa.swift).
+    /// Kod QR podglądu (tvml.pl/app/podglad?t=, tvml://preview?t=) też idzie tą drogą.
     func otworzLink(_ url: URL) {
-        let host = (url.host ?? "").lowercased()
-        let nasz = (url.scheme == "https" || url.scheme == "http") && (host == "tvml.pl" || host == "www.tvml.pl")
-        let czesci = url.pathComponents.filter { $0 != "/" }
-        let t = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
-
-        if (url.scheme == "tvml" && host == "preview") || (nasz && czesci.first == "app" && czesci.dropFirst().first == "podglad") {
-            if let t, Podglad.poprawny(t) { Task { await rozpocznijPodglad(t) } }
-            return
-        }
-        // /artykul/678328 albo /artykul/678328-tytul: numer z początku (tak jak Android)
-        if nasz, czesci.first == "artykul", let s = czesci.dropFirst().first, let id = Int(s.prefix(while: { $0.isASCII && $0.isNumber })) {
-            Task { if let a = await artykul(id) { otworz(a) } }
-        }
-    }
-
-    /// Adres z panelu, wspólny dla belki motywu (theme.topbar.url) i banera Startu (blok banner): podstrona
-    /// tvml.pl/strona/{slug} i artykuł w aplikacji, jak w „Więcej”, inne adresy w przeglądarce
-    /// (Karol 28.11: „górna belka w telefonie nie działa, nic nie otwiera, jak klikam”).
-    func otworzAdres(_ url: URL) {
-        let pogoda = Linki.tvml(url) && url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) == "pogoda"
-        if let slug = Linki.podstrona(url) {
-            otworz(EkranWiecej.strona(slug))
-        } else if pogoda {
-            // tvml.pl/pogoda: zakładka Pogoda w aplikacji, jak na Androidzie
-            pokaz(.pogoda)
-        } else if let id = Linki.artykul(url) {
-            Task { @MainActor in
-                if let a = await artykul(id) { otworz(a) } else { _ = await UIApplication.shared.open(url) }
-            }
-        } else if url.scheme == "https" || url.scheme == "http" {
-            UIApplication.shared.open(url)
-        }
+        otworzAdresPoStarcie(url)
     }
 
     func rozpocznijPodglad(_ token: String) async {

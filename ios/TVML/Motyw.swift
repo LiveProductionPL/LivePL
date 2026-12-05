@@ -286,7 +286,8 @@ struct Motyw: Equatable {
         case "indep", "11listopada": rodzaj = .listopad
         // Andrzejki: wcześniej nieznane, więc cały wygląd zostawał zwykły (Karol, 24.11: „Tak, dodaj”)
         case "andrzejki": rodzaj = .andrzejki
-        case "winter": rodzaj = .zima
+        // „styczen” (2–31.01, od 29.11.2026): ten sam zimowy wygląd co „winter”, inaczej styczeń byłby zwykły
+        case "winter", "styczen": rodzaj = .zima
         case "xmas":
             switch wariant {
             case "mikolajki": rodzaj = .mikolajki

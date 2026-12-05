@@ -19,6 +19,16 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Treści z API serwisu (`https://tvml.pl/api/v1/`, zapas `tvml-app.php?route=`): zakładki, bloki ekranu Start,
     pasek „NA ŻYWO”, wydanie okolicznościowe z kolorami i ikoną. Wszystkim zarządza redakcja w panelu tvml.pl ([Dane.swift](TVML/Dane.swift), [Motyw.swift](TVML/Motyw.swift)).
   - Pogoda ze sceną Ratusza zależną od stanu, pory dnia i wydania ([PogodaWidok.swift](TVML/PogodaWidok.swift)).
+  - Od 2.4 (API 1.11.0) redakcja zmienia więcej bez nowej wersji: jeden sposób otwierania linków z push, belki, banera,
+    komunikatu, kafelków i zakładek ([Trasa.swift](TVML/Trasa.swift)), bloki „Strona” i „Kafelki” ([BlokStrony.swift](TVML/BlokStrony.swift)),
+    zakładki ze stroną, wyłączniki funkcji `config.features` i ikony pogody z serwera ([IkonyPogodySerwer.swift](TVML/IkonyPogodySerwer.swift)).
+  - Od 2.5 (API 1.12.0): linki społecznościowe z panelu (`config.social`) i treść artykułów oraz podstron w blokach
+    z zapasem html ([BlokiTresci.swift](TVML/BlokiTresci.swift)); oba tylko po jawnym włączeniu w `config.features`.
+  - Od 2.6 (API 1.13.0): iPad na całą szerokość ([UkladIPada.swift](TVML/UkladIPada.swift)) i zakładki pogody jak na
+    pogoda.tvml.pl: IMGW, słońce i księżyc, mapa gmin, 48 h, prognozy Kasi, stacje, źródła ([PogodaSzczegoly.swift](TVML/PogodaSzczegoly.swift));
+    zakładki po włączeniu `features.weatherTabs`. Test iPada: [narzedzia/ipad-test.sh](narzedzia/ipad-test.sh), `[ipad]` w opisie zmiany.
+  - Od 2.7 (API 1.14.0): pasek ostrzeżeń IMGW nad pogodą na Starcie (`features.homeWarnings`, PogodaSzczegoly.swift → PasekOstrzezen),
+    stuknięcie otwiera pogodę przewiniętą do ostrzeżeń.
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,

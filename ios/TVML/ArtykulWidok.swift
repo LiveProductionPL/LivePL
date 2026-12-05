@@ -9,6 +9,10 @@ struct ArtykulWidok: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var wroc
     @Environment(\.scenePhase) private var faza
+    @Environment(\.horizontalSizeClass) private var klasa
+    /// iPad: tekst w wygodnej szerokości, duże zdjęcie, obok najnowsze wiadomości (UkladIPada.swift)
+    @State private var szerokosc: CGFloat = 0
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
     let poczatkowy: Artykul
     @State private var pelny: Artykul?
     @StateObject private var lektor = Lektor()
@@ -54,6 +58,7 @@ struct ArtykulWidok: View {
             }
 
             ScrollView {
+                HStack(alignment: .top, spacing: 32) {
                 VStack(alignment: .leading, spacing: 14) {
                     EtykietaKategorii(artykul: a)
                     Text(a.tytul)
@@ -80,6 +85,8 @@ struct ArtykulWidok: View {
                     }
                     HStack(spacing: 8) {
                         // lektor czyta w języku pokazanego tekstu: oryginał po polsku, tłumaczenie po ukraińsku albo angielsku
+                        // lektor wyłączony w panelu (config.features.tts, TVML 2.4): bez przycisku
+                        if m.wlaczona("tts") {
                         Button { lektor.przelacz(tekstDoCzytania, jezyk: a.przetlumaczony ? Jezyk.biezacy : "pl", tytul: a.tytul) } label: {
                             Label(lektor.mowi ? Napisy.t("app.stopListening", "Zatrzymaj") : Napisy.t("app.listen", "Odsłuchaj"),
                                   systemImage: lektor.mowi ? "stop.fill" : "speaker.wave.2")
@@ -90,6 +97,7 @@ struct ArtykulWidok: View {
                                 .foregroundStyle(lektor.mowi ? Barwy.link : Barwy.tekst)
                                 .background(lektor.mowi ? Barwy.link.opacity(0.1) : Color.clear, in: Capsule())
                                 .overlay(Capsule().stroke(lektor.mowi ? Barwy.link : Barwy.ramka))
+                        }
                         }
                         Spacer()
                         Button { m.przelaczZapis(a) } label: {
@@ -108,7 +116,7 @@ struct ArtykulWidok: View {
                     .foregroundStyle(Barwy.tekst)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Color.clear.frame(height: 220).frame(maxWidth: .infinity)
+                        Color.clear.frame(height: szeroki ? 420 : 220).frame(maxWidth: .infinity)
                             .overlay { Obraz(url: a.miniatura(1200)) }
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         if !a.zrodloZdjecia.isEmpty {
@@ -125,7 +133,11 @@ struct ArtykulWidok: View {
                              : Napisy.t("app.translationPending", "Tłumaczenie w przygotowaniu. Poniżej oryginalna wersja po polsku."))
                             .czcionka(13).foregroundStyle(Barwy.slaby)
                     }
-                    if let tresc = zrodlo?.tresc {
+                    if let z = zrodlo, m.wlaczonaJawnie("articleBlocks"), !z.bloki.isEmpty {
+                        // TVML 2.5: treść w blokach (pogrubienia, linki, tabele, galerie, cytaty); nieznany blok z html
+                        BlokiTresciWidok(bloki: z.bloki, wielkosc: wielkosc, pogrubPierwszy: true)
+                            .environment(\.locale, poPolsku ? Locale(identifier: "pl_PL") : Jezyk.locale())
+                    } else if let tresc = zrodlo?.tresc {
                         ForEach(Array(Html.bloki(tresc).enumerated()), id: \.offset) { i, blok in
                             switch blok {
                             case .akapit(let t):
@@ -164,8 +176,17 @@ struct ArtykulWidok: View {
                             .overlay(alignment: .top) { Barwy.ramka.frame(height: 1) }
                     }
                 }
-                .padding(18)
+                .frame(maxWidth: szeroki ? 760 : .infinity, alignment: .leading)
+                // iPad na całym ekranie: obok tekstu najnowsze wiadomości, jak boczna kolumna tvml.pl
+                if szeroki && szerokosc >= 900 {
+                    PanelNajnowszych(biezacy: a.id)
+                        .frame(width: UkladIPada.boczna(szerokosc))
+                }
+                }
+                .padding(szeroki ? 24 : 18)
+                .frame(maxWidth: .infinity)
             }
+            .mierzSzerokosc($szerokosc)
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 let zakres = g.contentSize.height - g.containerSize.height
                 return zakres > 0 ? min(1, max(0, g.contentOffset.y / zakres)) : 0

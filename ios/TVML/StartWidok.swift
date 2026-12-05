@@ -4,13 +4,25 @@ import SwiftUI
 /// Kolejność bloków przyjdzie z panelu (layout.widgetsMobile) razem z nowym API.
 struct StartWidok: View {
     @EnvironmentObject private var m: Magazyn
+    @Environment(\.horizontalSizeClass) private var klasa
     @State private var kategoria: String?
     @State private var strona: StronaWWW?
     @State private var film: Film?
+    /// szerokość ekranu Start (iPad: dwie kolumny bloków)
+    @State private var szerokosc: CGFloat = 0
+
+    private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
+    private var margines: CGFloat { UkladIPada.margines(szeroki) }
+    /// szerokość treści bez marginesów
+    private var tresc: CGFloat { max(szerokosc - 2 * margines, 0) }
+    private var boczna: CGFloat { UkladIPada.boczna(szerokosc) }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // VStack, nie LazyVStack: bloki mają bardzo różne wysokości (karuzela, pogoda, wideo, listy), a leniwa lista
+            // rysowała je przy przewijaniu w górę od nowa z inną wysokością i przyklejała ekran do dołu (Karol 4.12.2026,
+            // iPad: „na samym dole jak zjadę to już na górę wrócić się nie da”). Bloków jest kilkanaście, więc wszystkie zostają.
+            VStack(alignment: .leading, spacing: 16) {
                 KaruzelaPozioma {
                     HStack(spacing: 8) {
                         ForEach(m.kategorie, id: \.nazwa) { k in
@@ -49,10 +61,27 @@ struct StartWidok: View {
                 if let slug = kategoria {
                     let lista = m.wKategorii[slug] ?? []
                     if let pierwszy = lista.first {
-                        NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: 260) }.buttonStyle(.plain)
+                        NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: szeroki ? 400 : 260) }.buttonStyle(.plain)
                     }
-                    ForEach(lista.dropFirst()) { a in
-                        NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
+                    SiatkaWpisow(lista: Array(lista.dropFirst()), szerokosc: szeroki ? tresc : 0)
+                } else if szeroki {
+                    // iPad: jak tvml.pl na komputerze, szersza kolumna z karuzelą, wpisami i wideo, a obok węższa
+                    // z pogodą, Alertem, sondą, najczęściej czytanymi, linkami i ogłoszeniami (kolejność z panelu w każdej)
+                    HStack(alignment: .top, spacing: margines) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(m.bloki.filter { !UkladIPada.blokiBoczne.contains($0.typ) }) { blok in
+                                BlokWidok(blok: blok, strona: $strona, film: $film)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .environment(\.szerokoscKolumny, max(tresc - boczna - margines, 0))
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(m.bloki.filter { UkladIPada.blokiBoczne.contains($0.typ) }) { blok in
+                                BlokWidok(blok: blok, strona: $strona, film: $film)
+                            }
+                        }
+                        .frame(width: boczna, alignment: .topLeading)
+                        .environment(\.szerokoscKolumny, boczna)
                     }
                 } else {
                     ForEach(m.bloki) { blok in
@@ -60,8 +89,9 @@ struct StartWidok: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(margines)
         }
+        .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Barwy.tlo)
@@ -81,14 +111,21 @@ struct BlokWidok: View {
     @Binding var strona: StronaWWW?
     @Binding var film: Film?
     @State private var ogloszenie: Ogloszenie?
+    /// iPad: szerokość kolumny Startu, w której leży blok (0 na iPhonie)
+    @Environment(\.szerokoscKolumny) private var kolumna
+
+    /// szeroka kolumna na iPadzie: większa karuzela, kafle i siatka wpisów
+    private var duzy: Bool { kolumna >= 600 }
 
     var body: some View {
         switch blok.typ {
         case "hero":
             if !m.najnowsze.isEmpty {
-                Karuzela(artykuly: Array(m.najnowsze.prefix(blok.limit > 0 ? blok.limit : 5)))
+                Karuzela(artykuly: Array(m.najnowsze.prefix(blok.limit > 0 ? blok.limit : 5)), wysokosc: duzy ? 420 : 300)
             }
         case "weather":
+            // TVML 2.7: ostrzeżenie IMGW nad pogodą (tylko gdy jest aktywne i włączone homeWarnings)
+            PasekOstrzezen()
             KafelPogody()
         case "alert":
             // formularz Alertu TVML: w aplikacji (AlertWidok), a bez config.alerts.native tvml.pl/#alert (PR #124 w Panel-TVML)
@@ -102,14 +139,14 @@ struct BlokWidok: View {
         case "video":
             if blok.limit == 1, let f = m.filmy.first {
                 tytul
-                Button { film = f } label: { KafelFilmu(film: f, szerokosc: min(UIScreen.main.bounds.width, 760) - 32) }.buttonStyle(.plain)
+                Button { film = f } label: { KafelFilmu(film: f, szerokosc: kolumna > 0 ? kolumna : min(UIScreen.main.bounds.width, 760) - 32) }.buttonStyle(.plain)
             } else if !m.filmy.isEmpty {
                 tytul
                 let filmy = Array(m.filmy.prefix(blok.limit > 0 ? blok.limit : 6))
                 KaruzelaPozioma(liczba: filmy.count) {
                     HStack(spacing: 12) {
                         ForEach(filmy) { f in
-                            Button { film = f } label: { KafelFilmu(film: f, szerokosc: 220) }.buttonStyle(.plain)
+                            Button { film = f } label: { KafelFilmu(film: f, szerokosc: duzy ? 300 : 220) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -118,9 +155,8 @@ struct BlokWidok: View {
             let lista = listaWpisow
             if !lista.isEmpty {
                 tytul
-                ForEach(lista) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                // iPad: wpisy w siatce po 2–3 w szerokiej kolumnie; iPhone jeden pod drugim
+                SiatkaWpisow(lista: lista, szerokosc: kolumna)
             }
         case "mostread":
             if !m.najczytniejsze.isEmpty {
@@ -150,7 +186,7 @@ struct BlokWidok: View {
                     KaruzelaPozioma(liczba: lista.count) {
                         HStack(spacing: 12) {
                             ForEach(lista) { a in
-                                NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: 200).frame(width: 260) }.buttonStyle(.plain)
+                                NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: duzy ? 250 : 200).frame(width: duzy ? 360 : 260) }.buttonStyle(.plain)
                             }
                         }
                     }
@@ -169,14 +205,26 @@ struct BlokWidok: View {
                     }
                 }
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: {
-                    Text(Napisy.t("app.allEvents", "Wszystkie wydarzenia na tvml.pl")).czcionka(14, .semibold)
+                // TVML 2.4: lista w aplikacji zamiast portalu w oknie Safari (bez cookies i statystyk, Panel-TVML#276)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: {
+                    Text(Napisy.t("app.allEventsList", "Wszystkie wydarzenia")).czcionka(14, .semibold)
                 }
             }
         case "poll":
             BlokSpotlight(blok: blok, strona: $strona)
         case "banner":
             if let b = blok.baner { BanerStartu(baner: b, zapasowyTytul: blok.tytul) }
+        case "web":
+            // TVML 2.4: podstrona tvml.pl w bloku (BlokStrony.swift)
+            if let s = blok.strona {
+                tytul
+                BlokStrony(strona: s)
+            }
+        case "cards":
+            if let k = blok.kafelki {
+                tytul
+                KafelkiStartu(kafelki: k)
+            }
         case "classifieds":
             if !m.ogloszenia.isEmpty {
                 Naglowek(tytul: blok.tytul.isEmpty ? Napisy.t("app.classifieds", "Ogłoszenia drobne") : blok.tytul)
@@ -188,8 +236,9 @@ struct BlokWidok: View {
                 }
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
                 .sheet(item: $ogloszenie) { OgloszenieWidok(ogloszenie: $0) }
-                Button { strona = StronaWWW(sciezka: "lista/ogloszenia") } label: {
-                    Text(Napisy.t("app.classifiedsAll", "Wszystkie ogłoszenia na tvml.pl")).czcionka(14, .semibold)
+                // TVML 2.4: ogłoszenia w aplikacji zamiast portalu w oknie Safari
+                Button { m.otworz(EkranWiecej.ogloszenia) } label: {
+                    Text(Napisy.t("app.classifiedsAllList", "Wszystkie ogłoszenia")).czcionka(14, .semibold)
                 }
             }
         case "counties":
@@ -214,12 +263,12 @@ struct BlokWidok: View {
                 }
             }
         case "social":
-            tytul
-            HStack(spacing: 10) {
-                spolecznosc("Facebook", "https://www.facebook.com/TVMLpl")
-                spolecznosc("YouTube", "https://www.youtube.com/@TVMLlive")
-                spolecznosc("Instagram", "https://www.instagram.com/tvmlpl/")
-                spolecznosc("TikTok", "https://www.tiktok.com/@tvml.pl")
+            // TVML 2.5: linki z panelu (config.social), po 4 w rzędzie; pusta lista = blok znika razem z tytułem
+            if !m.linkiSpoleczne.isEmpty {
+                tytul
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: min(m.linkiSpoleczne.count, kolumna > 0 && kolumna < 500 ? 2 : 4)), spacing: 10) {
+                    ForEach(m.linkiSpoleczne) { l in spolecznosc(l.nazwa, l.adres) }
+                }
             }
         default:
             EmptyView()
@@ -249,9 +298,10 @@ struct BlokWidok: View {
         }
     }
 
-    private func spolecznosc(_ nazwa: String, _ adres: String) -> some View {
-        Link(destination: URL(string: adres)!) {
-            Text(nazwa).czcionka(13, .semibold).foregroundStyle(Barwy.tekst)
+    private func spolecznosc(_ nazwa: String, _ adres: URL) -> some View {
+        Link(destination: adres) {
+            Text(nazwa).czcionka(13, .semibold).foregroundStyle(Barwy.tekst).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity).frame(minHeight: 40)
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Barwy.ramka))
@@ -314,9 +364,11 @@ struct BanerStartu: View {
 struct ListaGminy: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var wroc
+    @Environment(\.horizontalSizeClass) private var klasa
     let gmina: Gmina
     @State private var lista: [Artykul] = []
     @State private var laduje = true
+    @State private var szerokosc: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -331,12 +383,11 @@ struct ListaGminy: View {
                 }
                 if laduje { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if lista.isEmpty { Text(Napisy.t("app.noNewsCommune", "Brak wiadomości z tej gminy.")).foregroundStyle(Barwy.slaby) }
-                ForEach(lista) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                SiatkaWpisow(lista: lista, szerokosc: UkladIPada.szeroki(klasa, szerokosc) ? szerokosc - 48 : 0)
             }
-            .padding(16)
+            .padding(UkladIPada.margines(UkladIPada.szeroki(klasa, szerokosc)))
         }
+        .mierzSzerokosc($szerokosc)
         .background(Barwy.tlo)
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -349,24 +400,36 @@ struct ListaGminy: View {
 /// Lista jednej kategorii (zakładka Sport, a później także subportale z panelu).
 struct ListaKategorii: View {
     @EnvironmentObject private var m: Magazyn
+    @Environment(\.dismiss) private var wroc
+    @Environment(\.horizontalSizeClass) private var klasa
+    @State private var szerokosc: CGFloat = 0
     let slug: String
     let tytul: String
+    /// true: lista otwarta z adresu (Trasa.swift), nie jako zakładka
+    var zPowrotem = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if zPowrotem {
+                    Button { wroc() } label: {
+                        HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
+                            .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
+                    }
+                }
                 Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
                 let lista = m.wKategorii[slug] ?? []
                 if lista.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+                let szeroki = UkladIPada.szeroki(klasa, szerokosc)
                 if let pierwszy = lista.first {
-                    NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: 240) }.buttonStyle(.plain)
+                    NavigationLink(value: pierwszy) { KartaArtykulu(artykul: pierwszy, wysokosc: szeroki ? 400 : 240) }.buttonStyle(.plain)
                 }
-                ForEach(lista.dropFirst()) { a in
-                    NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
-                }
+                // iPad: pozostałe wpisy w siatce po 2–3 na całą szerokość
+                SiatkaWpisow(lista: Array(lista.dropFirst()), szerokosc: szeroki ? szerokosc - 48 : 0)
             }
-            .padding(16)
+            .padding(UkladIPada.margines(UkladIPada.szeroki(klasa, szerokosc)))
         }
+        .mierzSzerokosc($szerokosc)
         .refreshable { await Task { await m.kategoria(slug) }.value }
         .task { if m.wKategorii[slug] == nil { await m.kategoria(slug) } }
         .background(Barwy.tlo)
@@ -386,6 +449,8 @@ struct Naglowek: View {
 
 struct Karuzela: View {
     let artykuly: [Artykul]
+    /// iPad w szerokiej kolumnie: 420 pt
+    var wysokosc: CGFloat = 300
     @State private var wybrany = 0
     @EnvironmentObject private var m: Magazyn
 
@@ -393,13 +458,13 @@ struct Karuzela: View {
         VStack(spacing: 8) {
             TabView(selection: $wybrany) {
                 ForEach(Array(artykuly.enumerated()), id: \.element.id) { i, a in
-                    NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: 300) }
+                    NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: wysokosc) }
                         .buttonStyle(.plain)
                         .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 300)
+            .frame(height: wysokosc)
             KropkiKaruzeli(liczba: artykuly.count, aktywna: wybrany)
         }
     }
@@ -435,6 +500,8 @@ struct KaruzelaPozioma<Tresc: View>: View {
     var dolnyOdstep: CGFloat = 0
     @ViewBuilder var tresc: Tresc
     @State private var stan = Przewiniecie()
+    /// iPad: karuzela w kolumnie Startu nie może wchodzić pod sąsiednią kolumnę, więc tam jest przycinana
+    @Environment(\.szerokoscKolumny) private var kolumna
 
     struct Przewiniecie: Equatable {
         var postep: CGFloat = 0
@@ -446,7 +513,10 @@ struct KaruzelaPozioma<Tresc: View>: View {
         let ile = liczba ?? stan.ekrany
         VStack(spacing: odstep) {
             ScrollView(.horizontal, showsIndicators: false) { tresc }
-                .scrollClipDisabled(!przycinaj)
+                // wysokość jak treść: w kolumnach Startu na iPadzie pasek rozciągał się w pionie (karty fotorelacji
+                // po kilkaset punktów wysokości)
+                .fixedSize(horizontal: false, vertical: true)
+                .scrollClipDisabled(!przycinaj && kolumna == 0)
                 .onScrollGeometryChange(for: Przewiniecie.self) { g in
                     let szerokosc = g.contentSize.width + g.contentInsets.leading + g.contentInsets.trailing
                     let zakres = szerokosc - g.containerSize.width
@@ -574,6 +644,8 @@ enum Kontrast {
 struct WierszArtykulu: View {
     @EnvironmentObject private var m: Magazyn
     let artykul: Artykul
+    /// w siatce na iPadzie (SiatkaWpisow): ta sama najmniejsza wysokość kart w rzędzie
+    var minWysokosc: CGFloat? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -589,6 +661,7 @@ struct WierszArtykulu: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(minHeight: minWysokosc)
         .padding(10)
         .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
@@ -710,7 +783,7 @@ struct KafelPogody: View {
         let linie = m.podgladDnia.map { PaletaBelki.linie(scena, swieto: nil, imieniny: nil, dzisiaj: $0) }
             ?? PaletaBelki.linie(scena, swieto: m.dzisiaj?.swieto, imieniny: imieniny)
         // scena prosto ze strony; w podglądzie dnia (Xcode) zostaje wbudowana, bo strona pokazuje dzisiejszy dzień
-        let zeStrony: URL? = m.podgladDnia == nil ? AdresSceny.url(tryb: "karta", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
+        let zeStrony: URL? = m.podgladDnia == nil && m.wlaczona("siteScene") ? AdresSceny.url(tryb: "karta", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
         Button { m.pokaz(.pogoda) } label: {
             KartaPogody(temperatura: m.pogoda.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–",
                         opis: m.pogoda?.opis ?? "",
@@ -872,7 +945,7 @@ struct KartaPogody: View {
             // jak na stronie: duża ikona, temperatura i opis
             HStack(alignment: .center, spacing: 12) {
                 if !ikonaTeraz.isEmpty {
-                    IkonaRysowana(stan: ikonaTeraz, noc: noc).frame(width: 56, height: 56).accessibilityHidden(true)
+                    IkonaRysowana(stan: ikonaTeraz, noc: noc, ruch: true).frame(width: 56, height: 56).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(temperatura).czcionka(38, .heavy)
@@ -1242,8 +1315,8 @@ struct KalendarzWidok: View {
             } else if listaDnia == nil {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             } else if dzienNaStronie {
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: {
-                    Text(Napisy.t("app.dayOnWebsite", "Szczegóły tego dnia są na tvml.pl")).czcionka(14, .semibold)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: {
+                    Text(Napisy.t("app.allEventsList", "Wszystkie wydarzenia")).czcionka(14, .semibold)
                 }
             } else {
                 Text(Napisy.t("app.noEventsDay", "Brak wydarzeń tego dnia.")).czcionka(14).foregroundStyle(Barwy.slaby)
@@ -1252,7 +1325,8 @@ struct KalendarzWidok: View {
             HStack {
                 Button { strona = StronaWWW(sciezka: "wydarzenia#dodaj") } label: { Text(Napisy.t("app.eventSubmit", "Zgłoś wydarzenie")).czcionka(14, .semibold) }
                 Spacer()
-                Button { strona = StronaWWW(sciezka: "wydarzenia") } label: { Text(Napisy.t("app.eventsAllShort", "Wszystkie")).czcionka(14, .semibold) }
+                // TVML 2.4: lista w aplikacji; „Zgłoś wydarzenie” zostaje w oknie Safari (przeglądarka systemu)
+                Button { m.otworz(EkranWiecej.wydarzenia) } label: { Text(Napisy.t("app.eventsAllShort", "Wszystkie")).czcionka(14, .semibold) }
             }
         }
         .padding(14)
@@ -1372,9 +1446,17 @@ struct WydarzenieWidok: View {
 struct IkonaRysowana: View {
     let stan: String
     let noc: Bool
+    /// animacja jak na stronie (tylko ikona z serwera, TVML 2.4)
+    var ruch = false
+    @ObservedObject private var zSerwera = IkonyPogodySerwer.shared
 
     var body: some View {
-        Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit()
+        // TVML 2.4: ikona z serwera (config.weatherIcons), a bez niej wbudowana z weather-icons.js
+        if let z = zSerwera.zestaw, let r = z.rysunek(stan, noc: noc) {
+            IkonaZSerwera(rysunek: r, animacje: z.animacje, ruch: ruch)
+        } else {
+            Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit()
+        }
     }
 }
 
