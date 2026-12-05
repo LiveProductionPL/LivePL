@@ -40,6 +40,8 @@ android {
         create("przegladarka") {
             dimension = "aplikacja"
             applicationId = "eu.livepl.przegladarka"
+            // 1.1: LivePL jako domyślna przeglądarka (5.12.2026); Poczta i Connect zostają przy 1.0
+            versionName = "1.1"
             buildConfigField("String", "APLIKACJA", "\"przegladarka\"")
         }
         create("poczta") {
