@@ -29,6 +29,7 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
     zakładki po włączeniu `features.weatherTabs`. Test iPada: [narzedzia/ipad-test.sh](narzedzia/ipad-test.sh), `[ipad]` w opisie zmiany.
   - Od 2.7 (API 1.14.0): pasek ostrzeżeń IMGW nad pogodą na Starcie (`features.homeWarnings`, PogodaSzczegoly.swift → PasekOstrzezen),
     stuknięcie otwiera pogodę przewiniętą do ostrzeżeń.
+    Do tego karta „Nowości w TVML” raz po aktualizacji i pasek „Dostępna nowa wersja” na Starcie ([Nowosci.swift](TVML/Nowosci.swift)).
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
