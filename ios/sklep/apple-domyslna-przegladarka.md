@@ -5,6 +5,8 @@ Apple pozwala wybrać aplikację jako domyślną przeglądarkę tylko z uprawnie
 formularz „Default browser entitlement request”, link jest w artykule Apple
 „Preparing your app to be the default web browser”.
 
+**Wniosek złożony 5.12.2026 ok. 11:00 (Karol, z telefonu). Request ID: RKTHJP69JB.** Apple odpowie mailem.
+
 ## Odpowiedzi do formularza (po angielsku)
 
 - **App name:** LivePL
