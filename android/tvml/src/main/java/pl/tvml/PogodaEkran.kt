@@ -79,11 +79,24 @@ fun PogodaEkran(m: Magazyn) {
             LaunchedEffect(Unit) {
                 val cel = m.pogodaPrzewin ?: return@LaunchedEffect
                 for (i in 0 until 24) {
-                    if (m.szczegolyPogody != null && m.geometriaGmin != null) break
+                    // obrysy mapy są pobierane tylko przy zakładkach pogody (2.7: same ostrzeżenia na Starcie bez mapy)
+                    if (m.szczegolyPogody != null && (!m.zakladkiPogody || m.geometriaGmin != null)) break
                     delay(500)
                 }
                 delay(1500)
                 polozenia[cel]?.let { przewijanie.scrollTo(it) }
+            }
+            // TVML 2.7: stuknięty pasek ostrzeżeń na Starcie: przewinięcie do ostrzeżeń (jak .task(id: przewinPogode) na iPhonie)
+            LaunchedEffect(m.przewinPogode) {
+                val cel = m.przewinPogode ?: return@LaunchedEffect
+                delay(400)
+                // ekran pogody mógł się dopiero otworzyć: chwila na ułożenie treści
+                for (i in 0 until 20) {
+                    if (polozenia[cel] != null) break
+                    delay(100)
+                }
+                polozenia[cel]?.let { przewijanie.animateScrollTo(it) }
+                m.przewinPogode = null
             }
             val sz = m.szczegolyPogody
             Column(
@@ -106,7 +119,9 @@ fun PogodaEkran(m: Magazyn) {
                         DzienPogody(m, p)
                         PomiaryPogody(p)
                     }
-                    if (sz.ostrzezenia.isNotEmpty()) OstrzezeniaIMGW(sz.ostrzezenia)
+                    if (sz.ostrzezenia.isNotEmpty()) {
+                        OstrzezeniaIMGW(sz.ostrzezenia, Modifier.onGloballyPositioned { polozenia["ostrzezenia"] = it.positionInParent().y.toInt() })
+                    }
                     if (!szeroki) SlonceIKsiezyc(sz.slonce, sz.ksiezyc)
                     val mapa = sz.mapa
                     if (mapa != null && mapa.obszary.isNotEmpty()) {
@@ -118,6 +133,10 @@ fun PogodaEkran(m: Magazyn) {
                 } else {
                     // ekran jak w 2.5 (wyłącznik weatherTabs wyłączony albo brak /api/v1/weather/details)
                     KartaSceny(m, p, szeroki)
+                    // TVML 2.7: pasek na Starcie prowadzi tutaj także bez zakładek pogody: ostrzeżenia pod sceną
+                    if (m.ostrzezeniaNaStarcie && sz != null && sz.ostrzezenia.isNotEmpty()) {
+                        OstrzezeniaIMGW(sz.ostrzezenia, Modifier.onGloballyPositioned { polozenia["ostrzezenia"] = it.positionInParent().y.toInt() })
+                    }
                     if (szeroki) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {

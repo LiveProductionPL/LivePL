@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -66,6 +69,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -377,11 +381,21 @@ class GeometriaGmin(val szerokosc: Float, val wysokosc: Float, val ksztalty: Map
 /** Zakładki pogody: wyłącznik weatherTabs (od 2.6) albo --ez pogodaZakladki true (zrzuty i testy w wersji debug). */
 val Magazyn.zakladkiPogody: Boolean get() = funkcjaJawna(Funkcje.ZAKLADKI_POGODY) || zakladkiPogodyTestowe
 
-/** Szczegóły pogody (/api/v1/weather/details); błąd albo wyłączony wyłącznik = ekran jak w 2.5. */
+/** TVML 2.7: pasek ostrzeżeń IMGW na Starcie: wyłącznik homeWarnings (od 2.7) albo --ez ostrzezeniaStart true (zrzuty). */
+val Magazyn.ostrzezeniaNaStarcie: Boolean get() = funkcjaJawna(Funkcje.OSTRZEZENIA_START) || ostrzezeniaStartTestowe
+
+/**
+ * Szczegóły pogody (/api/v1/weather/details) dla zakładek pogody (2.6) i paska ostrzeżeń na Starcie (2.7);
+ * błąd albo oba wyłączniki wyłączone = ekrany jak w 2.5.
+ */
 suspend fun Magazyn.wczytajSzczegolyPogody() {
-    if (!zakladkiPogody) { szczegolyPogody = null; return }
-    val s = Siec.v1Obiekt("weather/details")?.let { SzczegolyPogody.z(it) } ?: return
+    if (!zakladkiPogody && !ostrzezeniaNaStarcie) { szczegolyPogody = null; return }
+    var j = Siec.v1Obiekt("weather/details") ?: return
+    // zrzuty (--ez ostrzezenieTestowe true): dwa przykładowe ostrzeżenia na górze listy, żeby pokazać pasek i „+1”
+    if (ostrzezenieTestowe) j = zPrzykladowymiOstrzezeniami(j)
+    val s = SzczegolyPogody.z(j) ?: return
     szczegolyPogody = s
+    if (!zakladkiPogody) return
     val wersja = s.mapa?.wersjaGeometrii.orEmpty()
     val zapisana = GeometriaGmin.wPamieci[wersja]
     val adres = s.mapa?.geometria
@@ -392,6 +406,21 @@ suspend fun Magazyn.wczytajSzczegolyPogody() {
         GeometriaGmin.wPamieci[wersja] = g
         geometriaGmin = g
     }
+}
+
+/** Kopia odpowiedzi z dwoma przykładami jak na iPhonie (-ostrzezenie-testowe): Silny wiatr 2. st. do +6 h, Opady marznące 1. st. do +26 h. */
+private fun zPrzykladowymiOstrzezeniami(j: JSONObject): JSONObject {
+    val teraz = java.time.OffsetDateTime.now(Daty.strefa).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+    fun przyklad(zdarzenie: String, stopien: Int, kolor: String, szansa: Int, doGodzin: Long, tekst: String) = JSONObject()
+        .put("event", zdarzenie).put("level", stopien).put("color", kolor).put("probability", szansa)
+        .put("from", teraz.minusHours(1).toString()).put("to", teraz.plusHours(doGodzin).toString()).put("text", tekst)
+        .put("source", "IMGW-PIB").put("url", "https://meteo.imgw.pl/").put("lang", "pl").put("translated", false)
+    return JSONObject(j.toString()).put(
+        "warnings",
+        org.json.JSONArray()
+            .put(przyklad("Silny wiatr", 2, "#ff9a2e", 70, 6, "Wiatr o średniej prędkości do 40 km/h, w porywach do 80 km/h, z południowego zachodu."))
+            .put(przyklad("Opady marznące", 1, "#ffd84d", 80, 26, "Słabe opady marznącej mżawki powodujące gołoledź.")),
+    )
 }
 
 suspend fun Magazyn.archiwumPrognoz(m: ArchiwumPrognoz.Miesiac?): ArchiwumPrognoz? {
@@ -428,10 +457,10 @@ private fun Pigulka(tekst: String, wybrana: Boolean, wysokosc: Dp = 34.dp, rozmi
 
 /** Ostrzeżenia IMGW dla Leszna i powiatu: stopień, zjawisko, czas, treść (po polsku) i źródło. Bez ozdobników. */
 @Composable
-fun OstrzezeniaIMGW(ostrzezenia: List<SzczegolyPogody.Ostrzezenie>) {
+fun OstrzezeniaIMGW(ostrzezenia: List<SzczegolyPogody.Ostrzezenie>, modifier: Modifier = Modifier) {
     val b = LocalBarwy.current
     val kontekst = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ostrzezenia.forEach { o ->
             key(o.id) {
                 Column(
@@ -1166,6 +1195,81 @@ fun ZrodlaDanych(zrodla: List<SzczegolyPogody.Zrodlo>) {
             if (i < zrodla.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
         }
     }
+}
+
+// endregion
+
+// region TVML 2.7: pasek ostrzeżeń IMGW na Starcie
+
+/**
+ * Pasek nad pogodą na Starcie (API 1.14.0, docs/aplikacje-2-7-api.md; Karol 5.12.2026: „Wdrażaj”): najważniejsze aktywne
+ * ostrzeżenie IMGW w kolorze stopnia (tło, bez pasków bocznych), „+n” przy kolejnych; stuknięcie otwiera pogodę na ostrzeżeniach.
+ * Bez wyłącznika homeWarnings, bez danych albo po wygaśnięciu (`to` minęło) nic. 1:1 z PasekOstrzezen na iPhonie.
+ */
+@Composable
+fun PasekOstrzezen(m: Magazyn) {
+    val lista = m.szczegolyPogody?.ostrzezenia.orEmpty()
+    if (!m.ostrzezeniaNaStarcie || lista.isEmpty()) return
+    // co minutę: pasek znika, gdy ostrzeżenie wygaśnie (np. po powrocie z tła), bez czekania na odświeżenie
+    val teraz by produceState(ZonedDateTime.now(Daty.strefa)) {
+        while (true) {
+            delay(60_000)
+            value = ZonedDateTime.now(Daty.strefa)
+        }
+    }
+    val aktywne = lista.filter { it.doKiedy?.isAfter(teraz) ?: true }
+    val o = aktywne.firstOrNull() ?: return
+    val wiecej = aktywne.size - 1
+    // napisy ciemne na żółtym i pomarańczowym, białe na czerwonym (3. stopień)
+    val napis = if (o.stopien >= 3) Color.White else kolor(0x1a1300)
+    val tytul = if (wiecej > 0) tw("app.homeWarning.titleMany", "Ostrzeżenia IMGW", "IMGW warnings", "Попередження IMGW")
+    else tw("app.homeWarning.title", "Ostrzeżenie IMGW", "IMGW warning", "Попередження IMGW")
+    val stopien = tw("app.homeWarning.level", "Stopień {level}", "Level {level}", "Ступінь {level}", "level" to o.stopien.toString())
+    // zdarzenie jest tylko po polsku (translated false): w en / uk z dopiskiem „po polsku”
+    val zdarzenie = o.zdarzenie + if (!o.przetlumaczone && Jezyk.biezacy != "pl") " (" + NapisyPogody.poPolsku + ")" else ""
+    val doKiedy = doKiedyOstrzezenia(o, teraz)
+    val plus = if (wiecej > 0) tw("app.homeWarning.more", "+{n}", "+{n}", "+{n}", "n" to wiecej.toString()) else null
+    val opis = listOfNotNull(tytul, stopien, zdarzenie, doKiedy.ifEmpty { null }, plus).joinToString(", ")
+    val otworz = {
+        m.przewinPogode = "ostrzezenia"
+        m.pokaz(ZakladkaApp.Cel.Pogoda)
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(o.kolor)
+            .clickable(role = Role.Button, onClick = otworz)
+            // TalkBack: cały pasek jednym przyciskiem
+            .clearAndSetSemantics {
+                contentDescription = opis
+                role = Role.Button
+                onClick { otworz(); true }
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Ikony.ostrzezenie, null, tint = napis, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("$tytul · $stopien", color = napis, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp)
+            Text(if (doKiedy.isEmpty()) zdarzenie else "$zdarzenie · $doKiedy", color = napis, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        plus?.let {
+            Box(
+                Modifier.heightIn(min = 28.dp).border(1.5.dp, napis.copy(alpha = 0.55f), CircleShape).padding(horizontal = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(it, color = napis, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Icon(Ikony.dalej, null, tint = napis, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** „do 22:00”, a gdy koniec jest innego dnia „do 5.12, 22:00” (kontrakt 2.7, punkt 2); czas Leszna. */
+private fun doKiedyOstrzezenia(o: SzczegolyPogody.Ostrzezenie, teraz: ZonedDateTime): String {
+    val d = o.doKiedy?.withZoneSameInstant(Daty.strefa) ?: return ""
+    val czas = if (d.toLocalDate() == teraz.withZoneSameInstant(Daty.strefa).toLocalDate()) NapisyPogody.godzina(d)
+    else String.format(java.util.Locale.ROOT, "%d.%02d, ", d.dayOfMonth, d.monthValue) + NapisyPogody.godzina(d)
+    return tw("app.homeWarning.until", "do {time}", "until {time}", "до {time}", "time" to czas)
 }
 
 // endregion
