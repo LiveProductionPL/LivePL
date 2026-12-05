@@ -67,6 +67,7 @@ final class Przegladarka: ObservableObject {
     @Published var pokazUrzadzenie = false
     @Published var pokazInformacje = false
     @Published var pokazCzyszczenie = false
+    @Published var pokazDomyslna = false
     /// „Nowa karta” prosi Reżyserkę o kursor w polu adresu.
     @Published private(set) var prosbaOAdres = 0
     var obsluzonaProsbaOAdres = 0
@@ -150,6 +151,15 @@ final class Przegladarka: ObservableObject {
         nowa.laduj(url)
         karty.append(nowa)
         aktywnaID = nowa.id
+    }
+
+    /// Link http(s) z innej aplikacji (LivePL jako domyślna przeglądarka): od razu nowa karta pod tym adresem.
+    /// Najpierw uruchom(), żeby karty z poprzedniego uruchomienia wróciły także przy starcie z linku.
+    func otworzZInnejAplikacji(_ url: URL) {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        uruchom()
+        otworz(url)
+        zapiszSesje()
     }
 
     /// Okno otwarte przez stronę (target=_blank, window.open).
@@ -263,6 +273,8 @@ final class Przegladarka: ObservableObject {
         uruchomiona = true
         zastosujMotyw()
         przywrocSesje()
+        // do zrzutów ekranu z symulatora: okienko „Domyślna przeglądarka” (-oknoDomyslnej YES)
+        if UserDefaults.standard.bool(forKey: "oknoDomyslnej") { pokazDomyslna = true }
         // do zrzutów ekranu z symulatora: -otworz poczta albo -otworz https://…
         if let co = UserDefaults.standard.string(forKey: "otworz") {
             if let p = programy.first(where: { $0.id == co }) {

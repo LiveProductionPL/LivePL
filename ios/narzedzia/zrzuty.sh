@@ -55,6 +55,8 @@ zrzut 3-poczta-dzien light -otworz poczta
 zrzut 4-tvml-noc dark -otworz tvml
 zrzut 5-liveproduction-dzien light -otworz liveproduction
 zrzut 6-tlumacz-dzien light -otworz https://en.wikipedia.org/wiki/Poland
+# okienko „Domyślna przeglądarka” z menu (w sklepie dopiero z uprawnieniem Apple, tu wymuszone)
+zrzut 7-domyslna-dzien light -pokazDomyslna YES -oknoDomyslnej YES
 
 # Poczta LivePL (trzeci argument: ścieżka do Poczta.app)
 if [ -n "${3:-}" ] && [ -d "$3" ]; then
