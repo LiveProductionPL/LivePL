@@ -162,6 +162,13 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && i.getBooleanExtra("przyklad24", false)) m.przyklad24 = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("spolecznoscNaGorze", false)) m.spolecznoscNaGorze = true
         if (BuildConfig.DEBUG && i.getBooleanExtra("blokiTestowe", false)) m.blokiTestowe = true
+        // TVML 2.7 do zrzutów (jak -ostrzezenie-testowe i -ostrzezenia-start na iPhonie): dwa przykładowe ostrzeżenia zamiast
+        // listy z serwera i pasek ostrzeżeń na Starcie bez wyłącznika z panelu
+        if (BuildConfig.DEBUG && i.getBooleanExtra("ostrzezenieTestowe", false)) m.ostrzezenieTestowe = true
+        if (BuildConfig.DEBUG && i.getBooleanExtra("ostrzezeniaStart", false)) {
+            m.ostrzezeniaStartTestowe = true
+            lifecycleScope.launch { m.wczytajSzczegolyPogody() }
+        }
         // TVML 2.6 do zrzutów (jak -pogoda-zakladki, -pogoda-przewin i -zakladka-pogody na iPhonie): zakładki pogody bez
         // wyłącznika z panelu, ekran przewinięty do mapy albo zakładek, wybrana zakładka (48h|14|prognozy|pomiary|zrodla)
         if (BuildConfig.DEBUG && i.getBooleanExtra("pogodaZakladki", false)) {

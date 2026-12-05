@@ -176,7 +176,11 @@ private fun BlokStartuWidok(m: Magazyn, blok: BlokStartu) {
         "hero" -> if (m.najnowsze.isNotEmpty()) {
             Karuzela(m.najnowsze.take(if (blok.limit > 0) blok.limit else 5), if (duzy) 420.dp else 300.dp)
         } else if (m.laduje) SzkieletKaruzeli(if (duzy) 420.dp else 300.dp)
-        "weather" -> KafelPogody(m)
+        "weather" -> {
+            // TVML 2.7: ostrzeżenie IMGW nad pogodą (tylko gdy jest aktywne i włączone homeWarnings)
+            PasekOstrzezen(m)
+            KafelPogody(m)
+        }
         "alert" -> {
             val kontekst = LocalContext.current
             Row(

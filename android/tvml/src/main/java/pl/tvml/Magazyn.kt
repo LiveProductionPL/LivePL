@@ -332,6 +332,12 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var zakladkiPogodyTestowe by mutableStateOf(false)
     /** Do zrzutów (--es pogodaPrzewin mapa|zakladki): ekran pogody przewinięty do mapy albo zakładek. */
     var pogodaPrzewin: String? = null
+    /** Do zrzutów w wersji debug (--ez ostrzezeniaStart true): pasek ostrzeżeń na Starcie bez wyłącznika z panelu. */
+    var ostrzezeniaStartTestowe by mutableStateOf(false)
+    /** Do zrzutów w wersji debug (--ez ostrzezenieTestowe true): dwa przykładowe ostrzeżenia zamiast listy z serwera. */
+    var ostrzezenieTestowe = false
+    /** TVML 2.7: ekran pogody ma się przewinąć do tego miejsca (np. „ostrzezenia” po stuknięciu paska na Starcie). */
+    var przewinPogode by mutableStateOf<String?>(null)
     /** Ostatnio wybrana zakładka pogody (48h, 14, prognozy, pomiary, zrodla), pamiętana jak na iPhonie. */
     var zakladkaPogody: String
         get() = ustawienia.getString("zakladka-pogody", "48h") ?: "48h"
@@ -558,7 +564,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             filmyKursor = it.s("nextCursor").ifEmpty { null }
         }
         e.await()?.let { if (it.ma("current")) pogoda = Pogoda(it) }
-        // TVML 2.6: szczegóły do zakładek pogody osobno, żeby nie opóźniały reszty (i bez wpływu na „Bez internetu”)
+        // TVML 2.6/2.7: szczegóły do zakładek pogody i paska ostrzeżeń osobno, żeby nie opóźniały reszty (i bez wpływu na „Bez internetu”)
         zakres.launch { wczytajSzczegolyPogody() }
         // listy bloków Startu z kategorii z panelu
         bloki.mapNotNull { it.kategoria }.distinct().forEach { slug -> zakres.launch { kategoria(slug) } }
