@@ -124,6 +124,8 @@ struct BlokWidok: View {
                 Karuzela(artykuly: Array(m.najnowsze.prefix(blok.limit > 0 ? blok.limit : 5)), wysokosc: duzy ? 420 : 300)
             }
         case "weather":
+            // TVML 2.7: ostrzeżenie IMGW nad pogodą (tylko gdy jest aktywne i włączone homeWarnings)
+            PasekOstrzezen()
             KafelPogody()
         case "alert":
             // formularz Alertu TVML: w aplikacji (AlertWidok), a bez config.alerts.native tvml.pl/#alert (PR #124 w Panel-TVML)

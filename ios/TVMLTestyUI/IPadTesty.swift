@@ -99,6 +99,11 @@ final class IPadTesty: XCTestCase {
                 app.terminate()
             }
 
+            // TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (prawa kolumna na iPadzie)
+            app = uruchom("start-ipad", ["-ostrzezenia-start", "YES", "-ostrzezenie-testowe", "YES"])
+            zrzut("\(nazwa)-18-start-ostrzezenie")
+            app.terminate()
+
             // TVML 2.6: zakładki pogody (weatherTabs w panelu jeszcze wyłączone, więc -pogoda-zakladki YES)
             for (cel, numer, zakladka) in [("", "13", "48h"), ("mapa", "14", "48h"), ("zakladki", "15", "48h"), ("zakladki", "16", "prognozy"), ("zakladki", "17", "pomiary")] {
                 var arg = ["-pogoda-zakladki", "YES", "-zakladka-pogody", zakladka]

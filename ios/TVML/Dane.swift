@@ -716,6 +716,8 @@ final class Magazyn: ObservableObject {
     @Published var szczegolyPogody: SzczegolyPogody?
     /// obrysy Leszna i gmin do mapy (pobrane raz na geometryVersion)
     @Published var geometriaGmin: GeometriaGmin?
+    /// TVML 2.7: ekran pogody ma się przewinąć do tego miejsca (np. „ostrzezenia” po stuknięciu paska na Starcie)
+    @Published var przewinPogode: String?
     /// Ikony zakładek z iconUrl (PNG z panelu), barwione jak ikony systemowe.
     @Published var ikonyZakladek: [URL: UIImage] = [:]
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {

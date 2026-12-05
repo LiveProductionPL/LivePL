@@ -47,11 +47,18 @@ struct PogodaWidok: View {
         // zrzuty: -pogoda-przewin mapa|zakladki (część ekranu niżej niż jeden zrzut)
         .task {
             guard let cel = UserDefaults.standard.string(forKey: "pogoda-przewin") else { return }
-            for _ in 0..<24 where m.szczegolyPogody == nil || m.geometriaGmin == nil {
+            for _ in 0..<24 where m.szczegolyPogody == nil || (m.zakladkiPogody && m.geometriaGmin == nil) {
                 try? await Task.sleep(for: .seconds(0.5))
             }
             try? await Task.sleep(for: .seconds(1.5))
             przewin.scrollTo(cel, anchor: .top)
+        }
+        // TVML 2.7: stuknięty pasek ostrzeżeń na Starcie — przewinięcie do ostrzeżeń
+        .task(id: m.przewinPogode) {
+            guard let cel = m.przewinPogode else { return }
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation { przewin.scrollTo(cel, anchor: .top) }
+            m.przewinPogode = nil
         }
         }
         .mierzSzerokosc($szerokosc)
@@ -77,7 +84,7 @@ struct PogodaWidok: View {
             dzien(p)
             pomiary(p)
         }
-        if !sz.ostrzezenia.isEmpty { OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia) }
+        if !sz.ostrzezenia.isEmpty { OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia).id("ostrzezenia") }
         if !szeroki { SlonceIKsiezyc(slonce: sz.slonce, ksiezyc: sz.ksiezyc) }
         if let mapa = sz.mapa, !mapa.obszary.isEmpty {
             MapaGmin(mapa: mapa, wygenerowano: sz.wygenerowano, szeroki: szeroki)
@@ -92,6 +99,10 @@ struct PogodaWidok: View {
     /// Ekran jak w 2.5 (wyłącznik weatherTabs wyłączony albo brak /api/v1/weather/details).
     @ViewBuilder private func uklad25(_ p: Pogoda?) -> some View {
         karta(p)
+        // TVML 2.7: pasek na Starcie prowadzi tutaj także bez zakładek pogody — ostrzeżenia pod sceną
+        if m.ostrzezeniaNaStarcie, let sz = m.szczegolyPogody, !sz.ostrzezenia.isEmpty {
+            OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia).id("ostrzezenia")
+        }
         if szeroki {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 12) {

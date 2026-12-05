@@ -404,11 +404,33 @@ extension Magazyn {
         wlaczonaJawnie("weatherTabs") || UserDefaults.standard.bool(forKey: "pogoda-zakladki")
     }
 
-    /// Szczegóły pogody (/api/v1/weather/details); błąd albo wyłączony wyłącznik = ekran jak w 2.5.
+    /// TVML 2.7: pasek ostrzeżeń IMGW na Starcie (features.homeWarnings, od 2.7) albo -ostrzezenia-start YES (zrzuty).
+    var ostrzezeniaNaStarcie: Bool {
+        wlaczonaJawnie("homeWarnings") || UserDefaults.standard.bool(forKey: "ostrzezenia-start")
+    }
+
+    /// Szczegóły pogody (/api/v1/weather/details) dla zakładek pogody (2.6) i paska ostrzeżeń na Starcie (2.7);
+    /// błąd albo oba wyłączniki wyłączone = ekrany jak w 2.5.
     func wczytajSzczegolyPogody() async {
-        guard zakladkiPogody else { szczegolyPogody = nil; return }
-        if let j = (try? await Siec.v1("weather/details")) as? Slownik, let s = SzczegolyPogody(j) {
+        guard zakladkiPogody || ostrzezeniaNaStarcie else { szczegolyPogody = nil; return }
+        if var j = (try? await Siec.v1("weather/details")) as? Slownik {
+            // zrzuty (-ostrzezenie-testowe YES): dwa przykładowe ostrzeżenia na górze listy, żeby pokazać pasek i „+1”
+            if UserDefaults.standard.bool(forKey: "ostrzezenie-testowe") {
+                let f = ISO8601DateFormatter()
+                let teraz = Date()
+                let przyklad: [Slownik] = [
+                    ["event": "Silny wiatr", "level": 2, "color": "#ff9a2e", "probability": 70, "from": f.string(from: teraz.addingTimeInterval(-3600)),
+                     "to": f.string(from: teraz.addingTimeInterval(6 * 3600)), "text": "Wiatr o średniej prędkości do 40 km/h, w porywach do 80 km/h, z południowego zachodu.",
+                     "source": "IMGW-PIB", "url": "https://meteo.imgw.pl/", "lang": "pl", "translated": false],
+                    ["event": "Opady marznące", "level": 1, "color": "#ffd84d", "probability": 80, "from": f.string(from: teraz.addingTimeInterval(-3600)),
+                     "to": f.string(from: teraz.addingTimeInterval(26 * 3600)), "text": "Słabe opady marznącej mżawki powodujące gołoledź.",
+                     "source": "IMGW-PIB", "url": "https://meteo.imgw.pl/", "lang": "pl", "translated": false]
+                ]
+                j["warnings"] = przyklad
+            }
+            guard let s = SzczegolyPogody(j) else { return }
             szczegolyPogody = s
+            guard zakladkiPogody else { return }
             if let u = s.mapa?.geometria, GeometriaGmin.wPamieci[s.mapa?.wersjaGeometrii ?? ""] == nil,
                let g = (try? await Siec.json(u.absoluteString)) as? Slownik, let geo = GeometriaGmin(g) {
                 GeometriaGmin.wPamieci[s.mapa?.wersjaGeometrii ?? ""] = geo
@@ -1235,5 +1257,98 @@ struct ZrodlaDanych: View {
             if link { Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Barwy.slaby) }
         }
         .padding(.vertical, 11)
+    }
+}
+
+// MARK: - TVML 2.7: pasek ostrzeżeń IMGW na Starcie
+
+/// Pasek nad pogodą na Starcie (API 1.14.0, docs/aplikacje-2-7-api.md; Karol 5.12.2026: „Wdrażaj”): najważniejsze aktywne
+/// ostrzeżenie IMGW w kolorze stopnia (tło, bez pasków bocznych), „+n” przy kolejnych; stuknięcie otwiera pogodę na ostrzeżeniach.
+/// Bez wyłącznika homeWarnings, bez danych albo po wygaśnięciu (`to` minęło) — nic.
+struct PasekOstrzezen: View {
+    @EnvironmentObject private var m: Magazyn
+
+    var body: some View {
+        if m.ostrzezeniaNaStarcie, let lista = m.szczegolyPogody?.ostrzezenia, !lista.isEmpty {
+        // co minutę: pasek znika, gdy ostrzeżenie wygaśnie (np. po powrocie z tła), bez czekania na odświeżenie
+        TimelineView(.periodic(from: .now, by: 60)) { kontekst in
+            let aktywne = lista.filter { ($0.doKiedy ?? .distantFuture) > kontekst.date }
+            if let o = aktywne.first {
+                Button {
+                    m.przewinPogode = "ostrzezenia"
+                    m.pokaz(.pogoda)
+                } label: {
+                    tresc(o, wiecej: aktywne.count - 1, teraz: kontekst.date)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(opis(o, wiecej: aktywne.count - 1, teraz: kontekst.date))
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+        }
+    }
+
+    /// Kolor napisów na tle stopnia: ciemny na żółtym i pomarańczowym, biały na czerwonym (3. stopień).
+    private func napis(_ o: SzczegolyPogody.Ostrzezenie) -> Color {
+        o.stopien >= 3 ? .white : Color(hex: "#1a1300")
+    }
+
+    private func tresc(_ o: SzczegolyPogody.Ostrzezenie, wiecej: Int, teraz: Date) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tytul(wiecej) + " · " + Napisy.t("app.homeWarning.level", "Stopień {level}").replacingOccurrences(of: "{level}", with: String(o.stopien)))
+                    .czcionka(12, .heavy).kerning(0.4)
+                Text(zdarzenie(o) + " · " + doKiedy(o, teraz: teraz))
+                    .czcionka(15, .bold)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            if wiecej > 0 {
+                Text(Napisy.t("app.homeWarning.more", "+{n}").replacingOccurrences(of: "{n}", with: String(wiecej)))
+                    .czcionka(14, .heavy)
+                    .padding(.horizontal, 9).frame(minHeight: 28)
+                    .overlay(Capsule().stroke(napis(o).opacity(0.55), lineWidth: 1.5))
+            }
+            Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).accessibilityHidden(true)
+        }
+        .foregroundStyle(napis(o))
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(o.kolor, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func tytul(_ wiecej: Int) -> String {
+        wiecej > 0 ? Napisy.t("app.homeWarning.titleMany", "Ostrzeżenia IMGW") : Napisy.t("app.homeWarning.title", "Ostrzeżenie IMGW")
+    }
+
+    /// Zdarzenie jest tylko po polsku (translated false): w en / uk z dopiskiem „po polsku”.
+    private func zdarzenie(_ o: SzczegolyPogody.Ostrzezenie) -> String {
+        o.zdarzenie + (!o.przetlumaczone && !Jezyk.polski ? " (" + NapisyPogody.poPolsku + ")" : "")
+    }
+
+    /// „do 22:00”, a gdy koniec jest innego dnia — „do 5.12, 22:00” (kontrakt 2.7, punkt 2).
+    private func doKiedy(_ o: SzczegolyPogody.Ostrzezenie, teraz: Date) -> String {
+        guard let d = o.doKiedy else { return "" }
+        var kal = Calendar(identifier: .gregorian)
+        kal.timeZone = TimeZone(identifier: "Europe/Warsaw")!
+        let czas: String
+        if kal.isDate(d, inSameDayAs: teraz) {
+            czas = NapisyPogody.godzina(d)
+        } else {
+            let c = kal.dateComponents([.day, .month], from: d)
+            czas = "\(c.day ?? 0).\(String(format: "%02d", c.month ?? 0)), " + NapisyPogody.godzina(d)
+        }
+        return Napisy.t("app.homeWarning.until", "do {time}").replacingOccurrences(of: "{time}", with: czas)
+    }
+
+    private func opis(_ o: SzczegolyPogody.Ostrzezenie, wiecej: Int, teraz: Date) -> String {
+        var s = tytul(wiecej) + ", " + Napisy.t("app.homeWarning.level", "Stopień {level}").replacingOccurrences(of: "{level}", with: String(o.stopien))
+            + ", " + zdarzenie(o) + ", " + doKiedy(o, teraz: teraz)
+        if wiecej > 0 { s += ", " + Napisy.t("app.homeWarning.more", "+{n}").replacingOccurrences(of: "{n}", with: String(wiecej)) }
+        return s
     }
 }
