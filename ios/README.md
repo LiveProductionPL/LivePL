@@ -27,6 +27,8 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Od 2.6 (API 1.13.0): iPad na całą szerokość ([UkladIPada.swift](TVML/UkladIPada.swift)) i zakładki pogody jak na
     pogoda.tvml.pl: IMGW, słońce i księżyc, mapa gmin, 48 h, prognozy Kasi, stacje, źródła ([PogodaSzczegoly.swift](TVML/PogodaSzczegoly.swift));
     zakładki po włączeniu `features.weatherTabs`. Test iPada: [narzedzia/ipad-test.sh](narzedzia/ipad-test.sh), `[ipad]` w opisie zmiany.
+  - Od 2.7 (API 1.14.0): pasek ostrzeżeń IMGW nad pogodą na Starcie (`features.homeWarnings`, PogodaSzczegoly.swift → PasekOstrzezen),
+    stuknięcie otwiera pogodę przewiniętą do ostrzeżeń.
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
