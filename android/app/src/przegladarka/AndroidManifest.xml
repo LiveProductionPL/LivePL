@@ -19,6 +19,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- „aplikacja przeglądarki” dla Androida i innych aplikacji (Intent.CATEGORY_APP_BROWSER) -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+            </intent-filter>
             <!-- LivePL może otwierać linki z innych aplikacji (i być przeglądarką domyślną) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

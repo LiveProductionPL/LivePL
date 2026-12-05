@@ -30,8 +30,14 @@ class MainActivity : AktywnoscLivePL() {
         }
 
         p.uruchom()
+        p.wrocDoInnejAplikacji = { moveTaskToBack(true) }
         val zHistorii = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (savedInstanceState == null && !zHistorii) p.obsluz(intent)
+    }
+
+    override fun onDestroy() {
+        p.wrocDoInnejAplikacji = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
