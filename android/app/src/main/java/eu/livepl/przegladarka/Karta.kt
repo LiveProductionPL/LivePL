@@ -46,6 +46,8 @@ data class BladStrony(val opis: String, val adres: String?)
 class Karta(val programId: String?, private val p: Przegladarka) {
     val id: Long = ++licznik
     var otwierajaca: Karta? = null
+    /** Karta z linku innej aplikacji: Wstecz bez historii zamyka ją i wraca do tamtej aplikacji. */
+    var zInnejAplikacji = false
     /** Tłumaczenie tej strony na polski (ML Kit, w telefonie). */
     val tlumaczenie = Tlumaczenie(this, p)
 

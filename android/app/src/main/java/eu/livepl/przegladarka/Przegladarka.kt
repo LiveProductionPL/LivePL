@@ -66,6 +66,10 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     var pokazInformacje by mutableStateOf(false)
     var pokazCzyszczenie by mutableStateOf(false)
     var pokazUrzadzenie by mutableStateOf(false)
+    /** Wstecz na karcie z linku innej aplikacji chowa LivePL (MainActivity: moveTaskToBack). */
+    var wrocDoInnejAplikacji: (() -> Unit)? = null
+    /** „Ustaw jako domyślną przeglądarkę” z menu; okienko Androida otwiera OknaMenuPrzegladarki. */
+    var pytajODomyslna by mutableStateOf(false)
     /** Czy na telefonie jest Poczta LivePL (sprawdzane przy każdym powrocie na ekran). */
     var pocztaZainstalowana by mutableStateOf(false)
         private set
@@ -217,6 +221,11 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
             k.schowajBlad() -> Unit
             w != null && w.canGoBack() -> w.goBack()
             k.otwierajaca?.let { it in karty } == true -> zamknij(k)
+            // link z innej aplikacji (LivePL jako domyślna przeglądarka): Wstecz zamyka kartę i wraca do tamtej aplikacji
+            k.zInnejAplikacji && wrocDoInnejAplikacji != null -> {
+                zamknij(k)
+                wrocDoInnejAplikacji?.invoke()
+            }
             else -> pokazRezyserke()
         }
     }
@@ -537,7 +546,10 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
         }
         if (intencja.action == Intent.ACTION_VIEW) {
             val adres = intencja.dataString ?: return
-            if (adres.startsWith("https://", true) || adres.startsWith("http://", true)) otworz(adres)
+            if (adres.startsWith("https://", true) || adres.startsWith("http://", true)) {
+                otworz(adres)
+                aktywna?.zInnejAplikacji = true
+            }
         }
     }
 
