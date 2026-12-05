@@ -53,6 +53,9 @@ zrzut 1-start-dzien no
 zrzut 2-start-noc yes
 zrzut 3-poczta-dzien no --es otworz poczta
 zrzut 4-poczta-noc yes --es otworz poczta
+# domyślna przeglądarka: okienko Androida z pytaniem i link z innej aplikacji (nowa karta pod tym adresem)
+zrzut 20-domyslna-pytanie no --ez pytajODomyslna true
+zrzut 21-link-z-innej-aplikacji no -a android.intent.action.VIEW -d https://livepl.eu/
 
 # Poczta LivePL: osobna aplikacja, poczta na cały ekran
 if [ -n "$APK_POCZTY" ]; then

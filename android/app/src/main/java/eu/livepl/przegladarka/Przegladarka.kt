@@ -535,6 +535,11 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     /** Link z innej aplikacji albo (do zrzutów ekranu) --es otworz poczta / --es otworz https://… */
     fun obsluz(intencja: Intent?) {
         intencja ?: return
+        // do zrzutów ekranu: --ez pytajODomyslna true (okienko Androida „domyślna przeglądarka”)
+        if (intencja.getBooleanExtra("pytajODomyslna", false)) {
+            pytajODomyslna = true
+            return
+        }
         intencja.getStringExtra("otworz")?.let { co ->
             val program = programy.firstOrNull { it.id == co }
             if (program != null) {
