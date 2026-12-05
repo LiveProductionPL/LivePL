@@ -105,14 +105,15 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
     return tytul to p
 }
 
-/** Karta „Nowości w TVML 2.7”: krótka lista i przycisk do pogody. Arkusz od dołu (połowa ekranu, można rozciągnąć). */
+/** Karta „Nowości w TVML 2.7”: krótka lista i przycisk do pogody. Arkusz od dołu na wysokość treści, treść do 560 dp na środku. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KartaNowosci(m: Magazyn) {
     val b = LocalBarwy.current
     val ciemny = LocalCiemny.current
     val (tytul, pozycje) = m.nowosciTejWersji(m.tablet)
-    val stan = rememberModalBottomSheetState()
+    // od razu cała karta (jest krótka): na tablecie w poziomie połowa ekranu ucinała „Gotowe”
+    val stan = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val zakres = rememberCoroutineScope()
     val akcent = m.motyw.akcent.w(ciemny)
     // zamknięcie z animacją, potem ewentualnie pogoda
@@ -124,7 +125,7 @@ fun KartaNowosci(m: Magazyn) {
     }
     ModalBottomSheet(onDismissRequest = { m.pokazNowosci = false }, sheetState = stan, containerColor = b.karta, contentColor = b.tekst) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
