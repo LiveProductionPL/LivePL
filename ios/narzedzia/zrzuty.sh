@@ -120,6 +120,10 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en
   zrzut 43-tvml-pogoda-ostrzezenia light -ekran pogoda -ostrzezenia-start YES -ostrzezenie-testowe YES -pogoda-przewin ostrzezenia -tvml-jezyk pl
+  # TVML 2.7: karta „Nowości w TVML” po aktualizacji (wymuszona: -nowosci YES) i pasek „Dostępna nowa wersja” (-nowa-wersja-test)
+  zrzut 44-tvml-nowosci light -nowosci YES -pogoda-zakladki YES -ostrzezenia-start YES -tvml-jezyk pl
+  zrzut 45-tvml-nowosci-uk dark -nowosci YES -pogoda-zakladki YES -ostrzezenia-start YES -tvml-jezyk uk
+  zrzut 46-tvml-nowa-wersja light -nowa-wersja-test 2.8 -tvml-jezyk pl
   # TVML 2.4: ikony pogody z pliku serwera (config.weatherIcons, format 1) obok wbudowanych; plik testowy z Panel-TVML#270
   DANE_IKON=$(xcrun simctl get_app_container "$UDID" "$ID" data 2>/dev/null || true)
   if [ -n "$DANE_IKON" ]; then

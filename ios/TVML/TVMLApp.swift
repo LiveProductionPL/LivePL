@@ -74,6 +74,7 @@ struct Glowny: View {
                 .background(Barwy.karta)
             }
         }
+        .sheet(isPresented: $m.pokazNowosci) { KartaNowosci(ipad: UIDevice.current.userInterfaceIdiom == .pad) }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
         // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
@@ -89,6 +90,9 @@ struct Glowny: View {
             await m.odswiez(wymus: true)
             // push z adresem albo Universal Link sprzed pierwszego config (zakładki, gminy, subportale) otwiera się teraz
             m.konfigGotowa = true
+            // TVML 2.7: „Nowości w TVML” raz po aktualizacji i sprawdzenie nowszej wersji w App Store (Nowosci.swift)
+            m.sprawdzNowosci(ipad: UIDevice.current.userInterfaceIdiom == .pad)
+            Task { await NowaWersja.shared.sprawdz(zSerwera: m.najnowszaWersjaSerwer) }
             if let u = m.odlozonyAdres {
                 m.odlozonyAdres = nil
                 m.otworzAdres(u)

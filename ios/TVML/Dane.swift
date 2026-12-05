@@ -718,6 +718,14 @@ final class Magazyn: ObservableObject {
     @Published var geometriaGmin: GeometriaGmin?
     /// TVML 2.7: ekran pogody ma się przewinąć do tego miejsca (np. „ostrzezenia” po stuknięciu paska na Starcie)
     @Published var przewinPogode: String?
+    /// TVML 2.7: karta „Nowości w TVML” (Nowosci.swift) i jej opcjonalna treść z serwera (config.whatsNew)
+    @Published var pokazNowosci = false
+    var nowosciZSerwera: Slownik?
+    /// config.latestVersion.ios — wersja do paska „Dostępna nowa wersja” (bez pola: App Store)
+    var najnowszaWersjaSerwer: String?
+    /// Czy aplikacja była używana przed tym uruchomieniem (zapisane napisy albo zakładki): karta nowości tylko po aktualizacji.
+    /// Liczone przy starcie, zanim pierwsze ustawienia z serwera zapiszą napisy.
+    let uzywanaWczesniej = UserDefaults.standard.object(forKey: "tvml-i18n") != nil || UserDefaults.standard.object(forKey: "tvml-zapisane") != nil
     /// Ikony zakładek z iconUrl (PNG z panelu), barwione jak ikony systemowe.
     @Published var ikonyZakladek: [URL: UIImage] = [:]
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {
@@ -800,6 +808,9 @@ final class Magazyn: ObservableObject {
         wylaczone = Funkcje.wylaczone(konf.slownik("features"))
         // TVML 2.5: funkcje włączane jawnie (bez pola albo przy wyłączeniu zostaje to, co w 2.4)
         wlaczoneJawnie = Funkcje.wlaczone(konf.slownik("features"))
+        // TVML 2.7: opcjonalnie z serwera — treść karty nowości i najnowsza wersja w sklepie
+        nowosciZSerwera = konf["whatsNew"] as? Slownik
+        najnowszaWersjaSerwer = konf.slownik("latestVersion").s("ios").isEmpty ? nil : konf.slownik("latestVersion").s("ios")
         // TVML 2.5 (API 1.12.0): linki społecznościowe z panelu; pusta lista = żadnego, bez pola albo wyłącznika wbudowane
         if wlaczonaJawnie("socialFromConfig"), let lista = konf["social"] as? [Slownik] {
             linkiSpoleczne = Array(lista.compactMap(LinkSpoleczny.init).prefix(12))

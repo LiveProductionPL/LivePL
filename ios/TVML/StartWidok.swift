@@ -23,6 +23,8 @@ struct StartWidok: View {
             // rysowała je przy przewijaniu w górę od nowa z inną wysokością i przyklejała ekran do dołu (Karol 4.12.2026,
             // iPad: „na samym dole jak zjadę to już na górę wrócić się nie da”). Bloków jest kilkanaście, więc wszystkie zostają.
             VStack(alignment: .leading, spacing: 16) {
+                // TVML 2.7: „Dostępna nowa wersja” (tylko gdy w App Store jest nowsza; zamknięcie do kolejnej wersji)
+                PasekNowejWersji()
                 KaruzelaPozioma {
                     HStack(spacing: 8) {
                         ForEach(m.kategorie, id: \.nazwa) { k in

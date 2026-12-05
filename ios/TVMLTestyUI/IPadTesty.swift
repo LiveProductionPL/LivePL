@@ -104,6 +104,14 @@ final class IPadTesty: XCTestCase {
             zrzut("\(nazwa)-18-start-ostrzezenie")
             app.terminate()
 
+            // TVML 2.7: karta „Nowości w TVML” i pasek „Dostępna nowa wersja” na iPadzie
+            app = uruchom("start-ipad", ["-nowosci", "YES", "-pogoda-zakladki", "YES", "-ostrzezenia-start", "YES"])
+            zrzut("\(nazwa)-19-nowosci")
+            app.terminate()
+            app = uruchom("start-ipad", ["-nowa-wersja-test", "2.8"])
+            zrzut("\(nazwa)-20-nowa-wersja")
+            app.terminate()
+
             // TVML 2.6: zakładki pogody (weatherTabs w panelu jeszcze wyłączone, więc -pogoda-zakladki YES)
             for (cel, numer, zakladka) in [("", "13", "48h"), ("mapa", "14", "48h"), ("zakladki", "15", "48h"), ("zakladki", "16", "prognozy"), ("zakladki", "17", "pomiary")] {
                 var arg = ["-pogoda-zakladki", "YES", "-zakladka-pogody", zakladka]
