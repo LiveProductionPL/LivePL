@@ -93,6 +93,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: eu.livepl.przegladarka
         PRODUCT_NAME: LivePL
+        # 1.0 jest w App Store (zamknięta); 1.1: linki http/https pod domyślną przeglądarkę (5.12.2026). Poczta i Connect zostają przy 1.0.
+        MARKETING_VERSION: "1.1"
 
   # Poczta LivePL: sama poczta.livepl.eu na cały ekran, z własną ikoną i liczbą nieprzeczytanych na ikonie
   Poczta:
