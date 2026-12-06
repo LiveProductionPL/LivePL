@@ -67,7 +67,8 @@ fun WiecejEkran(m: Magazyn) {
     LaunchedEffect(m.strony) { m.sprawdzStrony() }
     Column(Modifier.fillMaxSize().background(b.tlo).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Naglowek(m.zakladki.firstOrNull { it.cel == ZakladkaApp.Cel.Wiecej }?.tytul?.ifEmpty { null } ?: tl("app.tab.more", "Więcej"), wielkosc = 24)
-        Row(
+        // Alert TVML wyłączony w panelu (config.features.alerts albo modules.alerts): bez przycisku
+        if (m.funkcja(Funkcje.ALERTY)) Row(
             Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(kolor(0xc8102e))
                 // formularz w aplikacji przy config.alerts.native, inaczej jak dotąd tvml.pl/#alert
                 .clickable(role = Role.Button) { m.zglosZdarzenie(kontekst) },
@@ -83,7 +84,7 @@ fun WiecejEkran(m: Magazyn) {
         // a artykułów sponsorowanych w aplikacji nie ma (Karol, 22.11.2026)
         val kafle = listOfNotNull(
             Kafel(tl("app.communes", "Gminy powiatu"), "G", 0xe7eefb, 0x0a3a8c) { m.otworz(Ekran.Gminy) },
-            if (m.maOgloszenia) Kafel(tl("app.classifieds", "Ogłoszenia"), "O", 0xfdf1dc, 0x8a5400) { m.otworz(Ekran.Ogloszenia) } else null,
+            if (m.maOgloszenia && m.modul("classifieds")) Kafel(tl("app.classifieds", "Ogłoszenia"), "O", 0xfdf1dc, 0x8a5400) { m.otworz(Ekran.Ogloszenia) } else null,
             if (m.maFotorelacje) Kafel(tl("app.photoReports", "Fotorelacje"), "F", 0xe6f4ee, 0x0d7351) {
                 m.otworz(Ekran.Lista(tl("app.photoReports", "Fotorelacje"), "articles", mapOf("photoReport" to "1", "limit" to "20")))
             } else null,
@@ -155,8 +156,11 @@ fun WiecejEkran(m: Magazyn) {
         // w wersji do sklepu go nie ma, zostaje w wersji debug do sprawdzania motywów
         if (BuildConfig.DEBUG) PodgladDnia(m)
 
-        Naglowek(tl("app.followUs", "Obserwuj nas"), wielkosc = 18)
-        Spolecznosc()
+        // TVML 2.5: linki z panelu (config.social); pusta lista = bez sekcji
+        if (m.linkiSpoleczne.isNotEmpty()) {
+            Naglowek(tl("app.followUs", "Obserwuj nas"), wielkosc = 18)
+            Spolecznosc(m.linkiSpoleczne)
+        }
 
         Text(
             "TVML ${BuildConfig.VERSION_NAME} · ${m.stopka}",

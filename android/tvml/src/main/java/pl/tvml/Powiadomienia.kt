@@ -216,14 +216,14 @@ object Powiadomienia {
         NotificationManagerCompat.from(ctx).notify(numer, n)
     }
 
-    /** Numer artykułu z danych powiadomienia: articleId albo link tvml.pl/artykul/123. */
-    fun artykul(i: Intent): Int? {
+    /**
+     * Adres ze stukniętego powiadomienia (TVML 2.4, API 1.11.0): data.url (od 2.4 także bez artykułu: podstrona, Pogoda,
+     * sonda…), a bez niego articleId jako tvml.pl/artykul/{id}. Otwiera go [Trasa]; null = zwykłe uruchomienie.
+     */
+    fun adres(i: Intent): String? {
         val e = i.extras ?: return null
-        e.getString("articleId")?.trim()?.toIntOrNull()?.let { return it }
-        val adres = e.getString("url") ?: return null
-        val u = runCatching { Uri.parse(adres) }.getOrNull() ?: return null
-        if (u.host?.removePrefix("www.") != "tvml.pl") return null
-        return u.lastPathSegment?.takeIf { u.pathSegments.firstOrNull() == "artykul" }?.takeWhile { it.isDigit() }?.toIntOrNull()
+        e.getString("url")?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+        return e.getString("articleId")?.trim()?.toIntOrNull()?.let { "${Siec.BAZA}artykul/$it" }
     }
 }
 

@@ -35,6 +35,8 @@ class Artykul(j: JSONObject) {
     val odslony: Int = j.i("views")
     val tagi: List<String>
     val tresc: String?
+    /** TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok contentHtml); puste u starszego serwera i na listach. */
+    val bloki: List<BlokTresci>
     val pilne: Boolean = j.o("flags").b("urgent")
     val link: String
     /** API 1.8.0: język tekstu (pl, uk, en) i czy to tłumaczenie redakcji. Bez tych pól (lang=pl) artykuł jest po polsku. */
@@ -71,6 +73,7 @@ class Artykul(j: JSONObject) {
         else j.s("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val tr = if (j.ma("contentHtml")) j.s("contentHtml") else j.s("content")
         tresc = tr.ifEmpty { null }
+        bloki = BlokTresci.zApi(j.optJSONArray("blocks"))
         link = j.s("shareUrl").ifEmpty { "${Siec.BAZA}artykul/$id" }
     }
 
@@ -157,14 +160,22 @@ class Pogoda(j: JSONObject) {
     }
 }
 
-/** Zakładka dolnego paska ustawiana w panelu (config.tabs). */
-data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val cel: Cel) {
+/**
+ * Zakładka dolnego paska ustawiana w panelu (config.tabs). [ikonaAdres]: ikona z adresu obrazka (iconUrl, API 1.11.0,
+ * jednokolorowa, barwiona jak pozostałe); do czasu wczytania i bez niej stała ikona [ikona].
+ */
+data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val cel: Cel, val ikonaAdres: String? = null) {
     sealed interface Cel {
         data object Start : Cel
         data object Pogoda : Cel
         data object Wideo : Cel
         data object Wiecej : Cel
         data class Kategoria(val slug: String) : Cel
+        /**
+         * Zakładka ze stroną tvml.pl (TVML 2.4): target „page” (podstrona [slug], appUrl = wersja dla aplikacji)
+         * albo „web” (dowolny adres tvml.pl, [slug] null).
+         */
+        data class Strona(val slug: String?, val adres: String, val adresApp: String?) : Cel
     }
 
     companion object {
@@ -178,20 +189,35 @@ data class ZakladkaApp(val id: String, val tytul: String, val ikona: String, val
             wiecej,
         )
 
+        /** Adres https z tvml.pl (strona w zakładce, w bloku, wersja dla aplikacji); inne adresy = null. */
+        fun adresTvml(a: String): String? = a.trim().takeIf {
+            val u = runCatching { android.net.Uri.parse(it) }.getOrNull()
+            u?.scheme == "https" && u.host.let { h -> h == "tvml.pl" || h == "www.tvml.pl" }
+        }
+
+        /** Zakładka z config; nieznany cel, zbyt stara wersja aplikacji (minVersion) albo strona bez adresu tvml.pl = null. */
         fun z(j: JSONObject): ZakladkaApp? {
+            if (!Wersja.conajmniej(Wersja.minimalna(j.opt("minVersion")))) return null
             val cel = j.s("target")
             val c: Cel = when (cel) {
                 "home" -> Cel.Start
                 "video" -> Cel.Wideo
                 "weather" -> Cel.Pogoda
                 "more" -> Cel.Wiecej
+                "page" -> {
+                    val slug = j.s("page").trim().ifEmpty { null }
+                    val adres = adresTvml(j.s("url")) ?: slug?.let { "${Siec.BAZA}strona/$it" } ?: return null
+                    Cel.Strona(slug, adres, adresTvml(j.s("appUrl")))
+                }
+                "web" -> Cel.Strona(null, adresTvml(j.s("url")) ?: return null, null)
                 else -> {
                     val i = cel.indexOf(':')
                     if (i < 0) return null
                     Cel.Kategoria(cel.substring(i + 1))
                 }
             }
-            return ZakladkaApp(j.s("id").ifEmpty { cel }, j.s("title"), j.s("icon"), c)
+            val ikonaAdres = j.s("iconUrl").trim().takeIf { it.startsWith("https://") }
+            return ZakladkaApp(j.s("id").ifEmpty { cel }, j.s("title"), j.s("icon"), c, ikonaAdres)
         }
     }
 }
@@ -205,7 +231,21 @@ data class BlokStartu(
     val ankieta: String? = null,
     /** Blok „banner” (API 1.10.0): obraz, tytuł, tekst i przycisk z adresem z panelu. */
     val baner: Baner? = null,
+    /** Blok „web” (API 1.11.0, TVML 2.4): podstrona tvml.pl osadzona na Starcie. */
+    val web: Web? = null,
+    /** Blok „cards” (API 1.11.0, TVML 2.4): kafelki z obrazkiem, tytułem, plakietką i linkiem. */
+    val kafelki: Kafelki? = null,
 ) {
+    /**
+     * Strona w bloku: [adres] do wczytania (appUrl z widok=app&osadzony=1: bez nagłówka strony, z wysyłaniem wysokości),
+     * [wysokosc] startowa w dp (80–2000), [auto] = wysokość ze strony (tvml-height), najwyżej [maks] dp.
+     */
+    data class Web(val adres: String, val wysokosc: Int, val auto: Boolean, val maks: Int)
+
+    /** [kolumny] 1–3, kafelki 1–12. [Kafelek.adresApp] = wersja strony dla aplikacji, gdy aplikacja nie zna adresu. */
+    data class Kafelki(val kolumny: Int, val elementy: List<Kafelek>)
+    data class Kafelek(val tytul: String, val obraz: String?, val adres: String, val adresApp: String?, val plakietka: String?)
+
     /**
      * Baner na Starcie ustawiany w panelu (Karol 28.11: „trzeba dac w nowej wersji opcje tez ze mozamy dodac jakis baner
      * gdzie podzie jakas podstorna”). Format od TVML Connect; serwer wysyła blok tylko w oknie from–until.
@@ -216,7 +256,7 @@ data class BlokStartu(
     )
 
     companion object {
-        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner")
+        val znane = setOf("hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "poll", "events", "banner", "web", "cards", "classifieds")
         val domyslne get() = listOf(
             BlokStartu("hero", "hero", "", true, 5, null),
             BlokStartu("weather", "weather", tl("app.weather", "Pogoda"), true, 0, null),
@@ -225,10 +265,12 @@ data class BlokStartu(
             BlokStartu("video", "video", tl("app.video", "Wideo"), false, 6, null),
         )
 
-        /** Typy nieznane aplikacji (ogłoszenia, newsletter…) pomija, jak na iPhonie. */
+        /** Typy nieznane aplikacji (newsletter…) pomija, jak na iPhonie; ogłoszenia („classifieds”) od TVML 2.4 jak iOS. */
         fun z(j: JSONObject, nr: Int): BlokStartu? {
             val typ = j.s("type")
             if (typ !in znane) return null
+            // blok dla nowszej wersji aplikacji (minVersion {"ios": "2.4", "android": "2.4"}) znika bez błędu
+            if (!Wersja.conajmniej(Wersja.minimalna(j.opt("minVersion")))) return null
             val p = j.o("props")
             // artykuły sponsorowane są w aplikacji wyłączone (Karol, 22.11.2026): bez list z ich kategorią albo flagą
             if (p.s("category") == Artykul.SPONSOROWANE || p.b("sponsored")) return null
@@ -242,12 +284,40 @@ data class BlokStartu(
                     adres, p.s("appUrl").trim().takeIf { it.startsWith("https://") },
                 )
             } else null
+            // strona tvml.pl w bloku: tylko https tvml.pl, appUrl (osadzony=1) przed url; bez adresu blok pomijany
+            val web = if (typ == "web") {
+                val adres = ZakladkaApp.adresTvml(p.s("appUrl")) ?: ZakladkaApp.adresTvml(p.s("url"))?.let(::osadzona) ?: return null
+                val wysokosc = (p.d("height")?.toInt() ?: 320).coerceIn(80, 2000)
+                Web(adres, wysokosc, !p.has("autoHeight") || p.b("autoHeight"), (p.d("maxHeight")?.toInt() ?: 1600).coerceIn(wysokosc, 4000))
+            } else null
+            val kafelki = if (typ == "cards") {
+                val elementy = p.lista("items").mapNotNull { k ->
+                    val tytul = Html.tekst(k.s("title")).take(60)
+                    val adres = k.s("url").trim().takeIf { it.startsWith("https://") }
+                    if (tytul.isEmpty() || adres == null) null
+                    else Kafelek(
+                        tytul, k.s("image").trim().takeIf { it.startsWith("https://") }, adres, ZakladkaApp.adresTvml(k.s("appUrl")),
+                        Html.tekst(k.s("badge")).take(20).ifEmpty { null },
+                    )
+                }.take(12)
+                if (elementy.isEmpty()) return null
+                Kafelki((p.d("columns")?.toInt() ?: 2).coerceIn(1, 3), elementy)
+            } else null
             return BlokStartu(
                 j.s("id").ifEmpty { "$typ-$nr" }, typ, Html.tekst(j.s("title")), p.b("hideTitle"), p.i("limit"),
-                p.s("category").ifEmpty { null }, p.s("pollId").ifEmpty { null }, baner,
+                p.s("category").ifEmpty { null }, p.s("pollId").ifEmpty { null }, baner, web, kafelki,
             )
         }
     }
+}
+
+/** Podstrona w bloku „web” bez appUrl: wersja dla aplikacji bez nagłówka strony (widok=app&osadzony=1). */
+private fun osadzona(adres: String): String {
+    val u = android.net.Uri.parse(adres)
+    val b = u.buildUpon()
+    if (u.getQueryParameter("widok") == null) b.appendQueryParameter("widok", "app")
+    if (u.getQueryParameter("osadzony") == null) b.appendQueryParameter("osadzony", "1")
+    return b.build().toString()
 }
 
 class Gmina(j: JSONObject) {
@@ -278,13 +348,18 @@ data class Dzisiaj(val etykieta: String, val imieniny: List<String>, val data: j
  * z pól ready i app (false: pusta, „Wkrótce”, w budowie albo tylko www). Bez tych pól (starszy serwer) [gotowa] jest
  * null i o pokazaniu decyduje sprawdzenie treści w aplikacji (Magazyn.sprawdzStrony).
  */
-data class StronaRedakcji(val slug: String, val tytul: String, val adresApp: String = "", val sekcja: String = "tvml", val gotowa: Boolean? = null) {
+data class StronaRedakcji(
+    val slug: String, val tytul: String, val adresApp: String = "", val sekcja: String = "tvml", val gotowa: Boolean? = null,
+    /** preferAppUrl (wygląd specjalny ze skryptami, np. Andrzejki): zawsze strona dla aplikacji, nie bloki (TVML 2.5). */
+    val preferujAdresApp: Boolean = false,
+) {
     companion object {
         const val DOKUMENTY = "dokumenty"
 
         fun z(j: JSONObject) = StronaRedakcji(
             j.s("slug"), Html.tekst(j.s("title")), j.s("appUrl"), j.s("section").ifEmpty { "tvml" },
             if (j.ma("ready") || j.ma("app")) (!j.ma("ready") || j.b("ready")) && (!j.ma("app") || j.b("app")) else null,
+            j.b("preferAppUrl"),
         )
 
         private fun domyslna(slug: String, tytul: String, sekcja: String = "tvml") = StronaRedakcji(slug, tytul, "${Siec.BAZA}strona/$slug?widok=app", sekcja)
@@ -297,6 +372,37 @@ data class StronaRedakcji(val slug: String, val tytul: String, val adresApp: Str
     }
 }
 
+/**
+ * Link społecznościowy z config.social (API 1.12.0, TVML 2.5): enabled false i adresy inne niż https pomijane,
+ * nazwa bez znaczników (najwyżej 40 znaków), pusta = nazwa serwisu, a dla „other” i nieznanych „Link”. Tak samo na iOS.
+ */
+data class LinkSpoleczny(val rodzaj: String, val nazwa: String, val adres: String) {
+    companion object {
+        private val nazwy = mapOf(
+            "facebook" to "Facebook", "youtube" to "YouTube", "instagram" to "Instagram", "tiktok" to "TikTok",
+            "x" to "X", "threads" to "Threads", "linkedin" to "LinkedIn",
+        )
+
+        fun z(j: JSONObject): LinkSpoleczny? {
+            if (j.ma("enabled") && !j.b("enabled")) return null
+            val adres = j.s("url").trim()
+            val u = android.net.Uri.parse(adres)
+            if (u.scheme?.lowercase() != "https" || u.host.isNullOrEmpty()) return null
+            val rodzaj = j.s("id").lowercase()
+            val n = Html.tekst(j.s("label"))
+            return LinkSpoleczny(rodzaj, if (n.isEmpty()) nazwy[rodzaj] ?: "Link" else n.take(40), adres)
+        }
+
+        /** Te same cztery adresy co w 2.3 i 2.4 (starszy serwer, socialFromConfig wyłączony albo brak sieci). */
+        val wbudowane = listOf(
+            LinkSpoleczny("facebook", "Facebook", "https://www.facebook.com/TVMLpl"),
+            LinkSpoleczny("youtube", "YouTube", "https://www.youtube.com/@TVMLlive"),
+            LinkSpoleczny("instagram", "Instagram", "https://www.instagram.com/tvmlpl/"),
+            LinkSpoleczny("tiktok", "TikTok", "https://www.tiktok.com/@tvml.pl"),
+        )
+    }
+}
+
 /** Treść podstrony z /api/v1/pages/<slug>: bezpieczny HTML z panelu (p, h2–h4, a, listy, obrazy, tabele). */
 class TrescPodstrony(j: JSONObject) {
     val slug: String = j.s("slug")
@@ -304,6 +410,8 @@ class TrescPodstrony(j: JSONObject) {
     val html: String = j.s("html")
     val aktualizacja: ZonedDateTime? = Daty.iso(j.s("updatedAt"))
     val adresApp: String = j.s("appUrl")
+    /** TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok html). */
+    val bloki: List<BlokTresci> = BlokTresci.zApi(j.optJSONArray("blocks"))
     /**
      * Czy pokazać stronę w „Więcej” (Karol, 22.11: tego, co w budowie, nie publikujemy): API 1.7.1 ready i app,
      * a w starszych odpowiedziach (bez tych pól) co najmniej 40 znaków tekstu, więc bez pustych stron i samego „Wkrótce.”.
@@ -525,21 +633,27 @@ object Html {
         return tekst(t, zachowajAkapity = true).split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private val encje = mapOf(
+    private val nazwyEncji = mapOf(
         "&nbsp;" to " ", "&amp;" to "&", "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">",
         "&bdquo;" to "„", "&rdquo;" to "”", "&ldquo;" to "“", "&ndash;" to "–", "&mdash;" to "—", "&hellip;" to "…", "&oacute;" to "ó",
     )
+
+    /** Rozkodowane encje HTML (&amp;, &quot;, &#8211; …) bez zmiany odstępów i znaczników (TVML 2.5: cytaty, tabele). */
+    fun encje(wejscie: String): String {
+        if ('&' !in wejscie) return wejscie
+        var t = wejscie
+        for ((k, v) in nazwyEncji) t = t.replace(k, v)
+        return t.replace(Regex("&#(x?)([0-9a-fA-F]+);")) { m ->
+            val kod = m.groupValues[2].toIntOrNull(if (m.groupValues[1] == "x") 16 else 10)
+            kod?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+    }
 
     /** Tekst bez znaczników, z rozkodowanymi encjami. */
     fun tekst(html: String, zachowajAkapity: Boolean = false): String {
         if (html.isEmpty()) return ""
         var t = html.replace(Regex("""<script.*?</script>|<style.*?</style>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
-        t = t.replace(Regex("<[^>]+>"), "")
-        for ((k, v) in encje) t = t.replace(k, v)
-        t = t.replace(Regex("&#(x?)([0-9a-fA-F]+);")) { m ->
-            val kod = m.groupValues[2].toIntOrNull(if (m.groupValues[1] == "x") 16 else 10)
-            kod?.let { String(Character.toChars(it)) } ?: m.value
-        }
+        t = encje(t.replace(Regex("<[^>]+>"), ""))
         if (!zachowajAkapity) t = t.replace(Regex("""\s+"""), " ")
         else t = t.replace(Regex("""[ \t ]+"""), " ").replace(Regex(""" *\n *"""), "\n").replace(Regex("""\n{3,}"""), "\n\n")
         return t.trim()

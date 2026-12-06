@@ -56,7 +56,9 @@ android {
         targetSdk = 36
         versionCode = numerBudowy
         // jak na iPhonie i w API (minAppVersion.android); pod ikoną i w Sklepie samo „TVML”
-        versionName = "2.3"
+        // wersja testowa z numerem budowy („2.5-test39”), żeby testy dało się odróżnić w telefonie; aplikacja i serwer
+        // czytają tylko część przed „-”
+        versionName = "2.7" + if (testy) "-test$numerBudowy" else ""
         // zasoby, z których FirebaseInitProvider sam uruchamia Firebase (jak z wtyczki google-services)
         firebase.forEach { (nazwa, wartosc) -> resValue("string", nazwa, wartosc) }
         buildConfigField("boolean", "PUSH", firebase.isNotEmpty().toString())

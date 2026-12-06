@@ -1,5 +1,10 @@
 package eu.livepl.przegladarka.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.livepl.przegladarka.BuildConfig
+import eu.livepl.przegladarka.DomyslnaPrzegladarka
 import eu.livepl.przegladarka.Kolor
 import eu.livepl.przegladarka.MojaStrona
 import eu.livepl.przegladarka.Motyw
@@ -109,6 +116,14 @@ fun PozycjeMenuPrzegladarki(p: Przegladarka, zamknij: () -> Unit) {
         )
     }
     HorizontalDivider(color = Kolor.ramka)
+    // znika, gdy LivePL już jest domyślną przeglądarką (sprawdzane przy każdym otwarciu menu)
+    val ctx = LocalContext.current
+    if (DomyslnaPrzegladarka.dotyczy && remember { !DomyslnaPrzegladarka.jest(ctx) }) {
+        PozycjaMenu("Ustaw jako domyślną przeglądarkę", R.drawable.ic_przegladarka) {
+            zamknij()
+            p.pytajODomyslna = true
+        }
+    }
     PozycjaMenu("Certyfikat LivePL dla telefonu", R.drawable.ic_tarcza) {
         zamknij()
         p.pokazCertyfikat = true
@@ -182,6 +197,34 @@ fun OknaMenuPrzegladarki(p: Przegladarka) {
             confirmButton = { TextButton(onClick = { p.pokazPasek = false }) { Text("Gotowe") } },
         )
     }
+
+    // Okienko Androida „Ustawić LivePL jako domyślną przeglądarkę?”. Android rozpoznaje pytającą aplikację tylko
+    // przy starcie „na wynik”, dlatego launcher siedzi tu, w widoku, który jest zawsze na ekranie.
+    // Gdy ktoś dwa razy odmówił, Android już nie pyta i od razu wraca: wtedy pokazujemy Aplikacje domyślne.
+    val ctx = LocalContext.current
+    val startPytania = remember { longArrayOf(0L) }
+    val pytanie = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { wynik ->
+        val odmowaBezPytania = SystemClock.elapsedRealtime() - startPytania[0] < 700
+        if (wynik.resultCode != Activity.RESULT_OK && odmowaBezPytania && !DomyslnaPrzegladarka.jest(ctx)) {
+            DomyslnaPrzegladarka.otworzUstawienia(ctx)
+        }
+    }
+    LaunchedEffect(p.pytajODomyslna) {
+        if (!p.pytajODomyslna) return@LaunchedEffect
+        p.pytajODomyslna = false
+        val intencja = DomyslnaPrzegladarka.pytanie(ctx)
+        if (intencja == null) {
+            DomyslnaPrzegladarka.otworzUstawienia(ctx)
+        } else {
+            startPytania[0] = SystemClock.elapsedRealtime()
+            try {
+                pytanie.launch(intencja)
+            } catch (_: ActivityNotFoundException) {
+                DomyslnaPrzegladarka.otworzUstawienia(ctx)
+            }
+        }
+    }
+
     if (p.pokazCertyfikat) {
         // LivePL ufa naszym certyfikatom sam (res/xml/siec.xml). Certyfikat w całym telefonie przyda się tylko innym aplikacjom.
         AlertDialog(

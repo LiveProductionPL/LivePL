@@ -46,6 +46,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,7 +66,6 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     val kontekst = LocalContext.current
     var pelny by remember(poczatkowy.id) { mutableStateOf(if (poczatkowy.tresc != null) poczatkowy else null) }
     var komentarze by remember { mutableStateOf(false) }
-    var film by remember { mutableStateOf<String?>(null) }
     // wyjście z artykułu kończy czytanie tego artykułu (wygaszony ekran i aplikacja w tle go nie przerywają)
     DisposableEffect(poczatkowy.id) { onDispose { if (Lektor.artykul == poczatkowy.id) Lektor.zatrzymaj() } }
     LaunchedEffect(poczatkowy.id) { if (pelny == null) pelny = m.artykul(poczatkowy.id) }
@@ -98,6 +101,11 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     val bloki = remember(pelny?.tresc, oryginal?.tresc, pokazOryginal) {
         (if (pokazOryginal && oryginal != null) oryginal else pelny)?.tresc?.let { Html.bloki(it) }
     }
+    // TVML 2.5: treść w blokach z API (features.articleBlocks); bez wyłącznika albo bez bloków dotychczasowy contentHtml.
+    // Lektor i czas czytania dalej z contentHtml.
+    val blokiTresci = (if (pokazOryginal && oryginal != null) oryginal else pelny)?.bloki
+        ?.takeIf { it.isNotEmpty() && m.funkcjaJawna(Funkcje.BLOKI_TRESCI) }
+        ?.let { if (BuildConfig.DEBUG && m.blokiTestowe) it + BlokTresci.przykladyZapasu else it }
 
     Column(Modifier.fillMaxSize().background(b.karta)) {
         // pasek artykułu z postępem czytania
@@ -132,7 +140,16 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
 
-        Column(Modifier.fillMaxSize().verticalScroll(przewijanie).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // tablet (TVML 2.6): tekst do 760 dp, duże zdjęcie, a od 900 dp obok najnowsze wiadomości, jak boczna kolumna tvml.pl
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val szeroki = UkladTabletu.szeroki(maxWidth)
+        val szerokosc = maxWidth
+        Column(Modifier.fillMaxSize().verticalScroll(przewijanie)) {
+        Row(
+            Modifier.fillMaxWidth().padding(if (szeroki) 24.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top,
+        ) {
+        Column(Modifier.weight(1f, fill = false).widthIn(max = if (szeroki) 760.dp else Dp.Unspecified), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (a.kategoria.isNotEmpty()) EtykietaKategorii(a)
             Text(pl(a.tytul), color = b.tekst, fontSize = (wielkosc + 10).sp, lineHeight = (wielkosc + 14).sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,7 +182,8 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                 // (Karol 24.11: „Przycisk jest niepasujący”, „musi być na tryb dzień noc”); w czasie czytania kolor odnośnika
                 val czyta = Lektor.mowi && Lektor.artykul == poczatkowy.id
                 val kolorLektora = if (czyta) b.link else b.tekst
-                Row(
+                // lektor wyłączony w panelu (config.features.tts, TVML 2.4): bez przycisku
+                if (m.funkcja(Funkcje.LEKTOR)) Row(
                     Modifier.height(40.dp).clip(CircleShape)
                         .background(if (czyta) b.link.copy(alpha = 0.1f) else Color.Transparent)
                         .border(1.dp, if (czyta) b.link else b.ramka, CircleShape)
@@ -187,7 +205,7 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                 PrzyciskObrysowany(Ikony.komentarze, tl("app.comments", "Komentarze") + ": ${a.komentarze}") { komentarze = true }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Obraz(a.miniatura(1200), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)))
+                Obraz(a.miniatura(1200), Modifier.fillMaxWidth().height(if (szeroki) 420.dp else 220.dp).clip(RoundedCornerShape(14.dp)))
                 if (a.zrodloZdjecia.isNotEmpty()) Text(a.zrodloZdjecia, color = b.slaby, fontSize = 12.sp)
             }
             // tłumaczenie w przygotowaniu: jedno zdanie w wybranym języku nad polskim tekstem, bez paska i ikony
@@ -201,7 +219,9 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                     color = b.slaby, fontSize = 14.sp, lineHeight = 19.sp,
                 )
             }
-            if (bloki != null) {
+            if (blokiTresci != null) {
+                SelectionContainer { BlokiTresciWidok(blokiTresci, wielkosc.toFloat(), pogrubPierwszy = true, polski = polskiTekst) }
+            } else if (bloki != null) {
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         bloki.forEachIndexed { i, blok ->
@@ -214,7 +234,7 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
                                 is Html.Blok.Obraz -> Obraz(Siec.obraz(blok.adres, 1200), Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)))
                                 is Html.Blok.Film -> Box(
                                     Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp))
-                                        .clickable(role = Role.Button, onClickLabel = tl("app.playVideo", "Odtwórz film")) { film = blok.id },
+                                        .clickable(role = Role.Button, onClickLabel = tl("app.playVideo", "Odtwórz film")) { m.film = blok.id },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Obraz("https://i.ytimg.com/vi/${blok.id}/hqdefault.jpg", Modifier.matchParentSize())
@@ -243,10 +263,13 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
             }
             Spacer(Modifier.height(12.dp))
         }
+        if (szeroki && szerokosc >= 900.dp) PanelNajnowszych(m, a.id, Modifier.width(UkladTabletu.boczna(szerokosc)))
+        }
+        }
+        }
     }
 
     if (komentarze) Komentarze(m, a) { komentarze = false }
-    film?.let { Odtwarzacz(it) { film = null } }
 }
 
 @Composable

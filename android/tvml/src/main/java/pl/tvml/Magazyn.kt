@@ -28,6 +28,14 @@ sealed interface Ekran {
     data class JednoWydarzenie(val wydarzenie: Wydarzenie) : Ekran
     /** „Zgłoś zdarzenie (Alert TVML)” w aplikacji (AlertEkran.kt), gdy serwer go zgłasza (config.alerts.native). */
     data object Alert : Ekran
+    /** Dział albo subportal z linku (tvml.pl/lista/aktualnosci/sport, tvml.pl/sport), gdy nie ma go w zakładkach. */
+    data class Kategoria(val slug: String, val tytul: String) : Ekran
+    /** Sonda z linku (tvml.pl/?sonda=12, /api/v1/polls/{id}). */
+    data class Sonda(val id: String) : Ekran
+    /** Kalendarz wydarzeń z linku (tvml.pl/wydarzenia). */
+    data object Wydarzenia : Ekran
+    /** Strona tvml.pl, której aplikacja nie zna (Trasa): okno aplikacji z tą stroną, linki dalej przez Trasę. */
+    data class Www(val adres: String) : Ekran
 }
 
 /** Wszystko, co aplikacja pobiera z tvml.pl. Jedno źródło dla wszystkich ekranów (Magazyn na iPhonie). */
@@ -211,8 +219,80 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var stopka by mutableStateOf("Telewizja TVML · Leszno")
     /** Komunikat redakcji z panelu (config.message, od API 1.2), jak na iPhonie. */
     var komunikat by mutableStateOf<Komunikat?>(null)
-    /** Nowsza wersja w Google Play: łagodna prośba o aktualizację pod paskiem (do zamknięcia). */
-    var nowaWersja by mutableStateOf<Komunikat?>(null)
+    /**
+     * TVML 2.7: nowsza wersja w Google Play do paska „Dostępna nowa wersja” na górze Startu (Nowosci.kt, jak na iPhonie);
+     * wcześniej baner pod paskiem „NAJNOWSZE”. null = brak paska.
+     */
+    var nowaWersja by mutableStateOf<NowaWersjaSklepu?>(null)
+        private set
+    /** config.latestVersion.android: wersja do paska (bez pola: Google Play, Play In-App Updates). */
+    private var najnowszaWersjaSerwer: String? = null
+    /** Kod nowszej wersji w Google Play (Play In-App Updates) albo null. */
+    private var kodWSklepie: Int? = null
+    /** Do zrzutów w wersji debug (--es nowaWersjaTest 2.8): pasek z tą wersją. */
+    var nowaWersjaTest: String? = null
+        set(v) {
+            field = v
+            ustalNowaWersje()
+        }
+
+    /** Kolejność jak na iPhonie: test, config.latestVersion.android (gdy wyższa), Google Play; zamknięta wersja nie wraca. */
+    private fun ustalNowaWersje() {
+        val test = nowaWersjaTest
+        val serwer = najnowszaWersjaSerwer
+        val kod = kodWSklepie
+        val w = when {
+            !test.isNullOrEmpty() -> NowaWersjaSklepu(test, test)
+            !serwer.isNullOrEmpty() && !Wersja.conajmniej(serwer) -> NowaWersjaSklepu(serwer, serwer)
+            kod != null -> NowaWersjaSklepu(null, "kod-$kod")
+            else -> null
+        }
+        nowaWersja = w?.takeIf { it.klucz != ustawienia.getString("nowa-wersja-zamknieta", null) }
+    }
+
+    /** Krzyżyk na pasku: ta wersja już nie wraca, pasek pokaże się dopiero przy następnej. */
+    fun zamknijNowaWersje() {
+        val k = nowaWersja?.klucz ?: return
+        ustawienia.edit { putString("nowa-wersja-zamknieta", k) }
+        nowaWersja = null
+    }
+
+    /** TVML 2.7: karta „Nowości w TVML” (Nowosci.kt) i jej opcjonalna treść z serwera (config.whatsNew). */
+    var pokazNowosci by mutableStateOf(false)
+    var nowosciZSerwera: JSONObject? = null
+        private set
+    /** Do zrzutów w wersji debug (--ez nowosci true): karta bez sprawdzania wersji. */
+    var nowosciTestowe = false
+    /** Zrzuty z --es ekran: bez karty (jak -ekran na iPhonie). */
+    var bezNowosci = false
+    private var nowosciSprawdzone = false
+    /**
+     * Czy aplikacja była używana przed tym uruchomieniem (zapisane napisy z serwera, wybrany język albo zapisane artykuły):
+     * karta nowości tylko po aktualizacji. Liczone przy starcie, zanim pierwsze ustawienia z serwera zapiszą napisy.
+     */
+    private val uzywanaWczesniej = ustawienia.contains("i18n") || ustawienia.contains("jezyk") || ustawienia.contains("zapisane")
+    /** Tablet (najmniejszy bok ≥ 600 dp): pozycja „Na tablecie aplikacja zajmuje cały ekran” (TVML 2.6). */
+    val tablet: Boolean get() = aplikacja.resources.configuration.smallestScreenWidthDp >= 600
+
+    /**
+     * Po pierwszym wczytaniu ustawień: karta raz na wersję i tylko po aktualizacji (nie przy pierwszej instalacji).
+     * Bez pozycji (funkcje jeszcze wyłączone w panelu) karta czeka, aż redakcja je włączy.
+     */
+    private fun sprawdzNowosci() {
+        val wersja = Wersja.biezaca
+        if (!nowosciTestowe) {
+            // zrzuty i testy (--es ekran …) bez karty; pierwsza instalacja: tylko zapamiętanie wersji
+            if (bezNowosci) return
+            if (!uzywanaWczesniej) {
+                ustawienia.edit { putString("nowosci-widziane", wersja) }
+                return
+            }
+            if (ustawienia.getString("nowosci-widziane", null) == wersja) return
+        }
+        if (nowosciTejWersji(tablet).second.isEmpty()) return
+        ustawienia.edit { putString("nowosci-widziane", wersja) }
+        pokazNowosci = true
+    }
     /** Panel podniósł minimalną wersję (config.minAppVersion.android): ekran z przyciskiem do Google Play. */
     var wymaganaAktualizacja by mutableStateOf(false)
     private var sprawdzonoSklep = 0L
@@ -255,6 +335,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
 
     /** Czy w „Więcej” pokazać ogłoszenia i fotorelacje (tylko gdy coś w nich jest). */
     var maOgloszenia by mutableStateOf(false)
+    /** Blok „classifieds” na Starcie (jak iOS): najnowsze ogłoszenia drobne (/api/v1/classifieds). */
+    var ogloszenia by mutableStateOf<List<Ogloszenie>>(emptyList())
     var maFotorelacje by mutableStateOf(true)
     /** Blok events: kalendarz wydarzeń (/api/v1/events, API 1.7). */
     var wydarzenia by mutableStateOf<List<Wydarzenie>>(emptyList())
@@ -266,6 +348,73 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             j.keys().forEach { k -> j.optString(k).takeIf { it.isNotEmpty() }?.let { put(k, it) } }
         }
     }
+    /** Film z linku (youtube.com/watch?v=…, push, kafelek) w odtwarzaczu nad całą aplikacją; null = zamknięty. */
+    var film by mutableStateOf<String?>(null)
+    /** Wyłączniki funkcji z panelu (config.features, API 1.11.0); bez pola wszystko jak dotąd. */
+    var funkcje by mutableStateOf(Funkcje.wszystkie)
+        private set
+    /** config.modules (alerts, classifieds, polls, events…): brak klucza = włączony. */
+    private var moduly: Map<String, Boolean> = emptyMap()
+    /** Wysokość stron w blokach „web” (dp, ze strony), żeby po przewinięciu tam i z powrotem blok nie skakał. */
+    val wysokosciStron = mutableStateMapOf<String, Int>()
+
+    fun modul(nazwa: String): Boolean = moduly[nazwa] ?: true
+
+    /** Funkcja włączona w config.features; Alert TVML i sondy dodatkowo w config.modules (oba muszą pozwalać). */
+    fun funkcja(nazwa: String): Boolean = funkcje.wlaczona(nazwa) && when (nazwa) {
+        Funkcje.ALERTY, Funkcje.SONDY -> modul(nazwa)
+        else -> true
+    }
+
+    /** Funkcje od 2.5 (socialFromConfig, articleBlocks): tylko po jawnym włączeniu w config.features. */
+    fun funkcjaJawna(nazwa: String): Boolean = funkcje.wlaczonaJawnie(nazwa)
+
+    /** TVML 2.5: linki społecznościowe (config.social po włączeniu socialFromConfig, inaczej wbudowane cztery). */
+    var linkiSpoleczne by mutableStateOf(LinkSpoleczny.wbudowane)
+        private set
+
+    /** Do zrzutów (--ez spolecznoscNaGorze true, tylko wersja debug): blok „social” na górze Startu. */
+    var spolecznoscNaGorze = false
+
+    /** Do zrzutów (--ez blokiTestowe true, tylko wersja debug): na końcu artykułu bloki z zapasem html (BlokTresci). */
+    var blokiTestowe = false
+
+    /** Zakładka z config widoczna przy obecnych wyłącznikach (wideo, strony). */
+    private fun zakladkaWlaczona(z: ZakladkaApp): Boolean = when (z.cel) {
+        ZakladkaApp.Cel.Wideo -> funkcja(Funkcje.WIDEO)
+        is ZakladkaApp.Cel.Strona -> funkcja(Funkcje.ZAKLADKA_STRONA)
+        else -> true
+    }
+
+    /** Blok Startu widoczny przy obecnych wyłącznikach; sonda w bloku poll sprawdzana osobno (kalendarz zostaje). */
+    private fun blokWlaczony(b: BlokStartu): Boolean = when (b.typ) {
+        "web" -> funkcja(Funkcje.BLOK_WEB)
+        "cards" -> funkcja(Funkcje.BLOK_KAFELKI)
+        "video" -> funkcja(Funkcje.WIDEO)
+        "alert" -> funkcja(Funkcje.ALERTY)
+        "classifieds" -> modul("classifieds")
+        else -> true
+    }
+
+    /** TVML 2.6: zakładki pogody (/api/v1/weather/details, PogodaSzczegoly.kt); null = ekran pogody jak w 2.5. */
+    var szczegolyPogody by mutableStateOf<SzczegolyPogody?>(null)
+    /** Obrysy Leszna i gmin do mapy (pobrane raz na geometryVersion). */
+    var geometriaGmin by mutableStateOf<GeometriaGmin?>(null)
+    /** Do zrzutów w wersji debug (--ez pogodaZakladki true): zakładki pogody bez wyłącznika z panelu. */
+    var zakladkiPogodyTestowe by mutableStateOf(false)
+    /** Do zrzutów (--es pogodaPrzewin mapa|zakladki): ekran pogody przewinięty do mapy albo zakładek. */
+    var pogodaPrzewin: String? = null
+    /** Do zrzutów w wersji debug (--ez ostrzezeniaStart true): pasek ostrzeżeń na Starcie bez wyłącznika z panelu. */
+    var ostrzezeniaStartTestowe by mutableStateOf(false)
+    /** Do zrzutów w wersji debug (--ez ostrzezenieTestowe true): dwa przykładowe ostrzeżenia zamiast listy z serwera. */
+    var ostrzezenieTestowe = false
+    /** TVML 2.7: ekran pogody ma się przewinąć do tego miejsca (np. „ostrzezenia” po stuknięciu paska na Starcie). */
+    var przewinPogode by mutableStateOf<String?>(null)
+    /** Ostatnio wybrana zakładka pogody (48h, 14, prognozy, pomiary, zrodla), pamiętana jak na iPhonie. */
+    var zakladkaPogody: String
+        get() = ustawienia.getString("zakladka-pogody", "48h") ?: "48h"
+        set(v) = ustawienia.edit { putString("zakladka-pogody", v) }
+
     var arkuszPogody by mutableStateOf(false)
     var arkuszWideo by mutableStateOf(false)
     var arkuszSzukaj by mutableStateOf(false)
@@ -412,6 +561,11 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         try {
             if (odswiezV1(z)) {
                 blad = null
+                // TVML 2.7: „Nowości w TVML” raz po aktualizacji, po pierwszym wczytaniu ustawień (Nowosci.kt)
+                if (!nowosciSprawdzone) {
+                    nowosciSprawdzone = true
+                    sprawdzNowosci()
+                }
                 // dane z pamięci telefonu: napis „Bez internetu” na Starcie i bez przerwy 2 minut przed kolejną próbą
                 daneZPamieci = z.od
                 if (daneZPamieci == null) ostatnio = System.currentTimeMillis()
@@ -426,7 +580,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         // nowsza wersja w Google Play: najwyżej co 6 godzin (Play Core, bez danych o czytelniku)
         if (komunikatTestowy == null && System.currentTimeMillis() - sprawdzonoSklep > 6 * 3_600_000L) {
             sprawdzonoSklep = System.currentTimeMillis()
-            nowaWersja = AktualizacjaAplikacji.nowszaWSklepie(aplikacja)?.let { AktualizacjaAplikacji.komunikat(it) }
+            kodWSklepie = AktualizacjaAplikacji.nowszaWSklepie(aplikacja)
+            ustalNowaWersje()
         }
     }
 
@@ -453,7 +608,10 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         set(v) {
             field = v
             when (v) {
-                "aktualizacja" -> nowaWersja = AktualizacjaAplikacji.komunikat(99)
+                "aktualizacja" -> {
+                    kodWSklepie = 99
+                    ustalNowaWersje()
+                }
                 "redakcja" -> komunikat = Komunikat("test", "Utrudnienia w ruchu", "Od poniedziałku remont ul. Słowiańskiej, objazd przez al. Jana Pawła II.", "warning", "https://tvml.pl/", tl("app.readMore", "Więcej"))
                 "pilny" -> komunikat = Komunikat("test-pilny", "Komunikat pilny", "Przerwa w dostawie wody na Zatorzu do godz. 18.", "urgent", null, "")
                 "wymagana" -> wymaganaAktualizacja = true
@@ -487,8 +645,16 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             filmyKursor = it.s("nextCursor").ifEmpty { null }
         }
         e.await()?.let { if (it.ma("current")) pogoda = Pogoda(it) }
+        // TVML 2.6/2.7: szczegóły do zakładek pogody i paska ostrzeżeń osobno, żeby nie opóźniały reszty (i bez wpływu na „Bez internetu”)
+        zakres.launch { wczytajSzczegolyPogody() }
         // listy bloków Startu z kategorii z panelu
         bloki.mapNotNull { it.kategoria }.distinct().forEach { slug -> zakres.launch { kategoria(slug) } }
+        // blok ogłoszeń drobnych (jak iOS): tyle, ile ustawi panel, domyślnie 4
+        bloki.firstOrNull { it.typ == "classifieds" }?.let { o ->
+            zakres.launch {
+                Siec.v1Obiekt("classifieds", mapOf("limit" to (if (o.limit > 0) o.limit else 4).toString()))?.let { ogloszenia = it.lista("items").map(::Ogloszenie) }
+            }
+        }
         // blok poll: sonda albo kalendarz; osobny blok events tylko bez bloku poll (bez podwójnego kalendarza)
         bloki.filter { it.typ == "poll" }.forEach { blok -> zakres.launch { wczytajSpotlight(blok) } }
         val blokWydarzen = bloki.firstOrNull { it.typ == "events" }
@@ -502,12 +668,55 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         return true
     }
 
-    private fun zastosuj(konf: JSONObject) {
+    /**
+     * Do zrzutów i sprawdzania w wersji debug (--ez przyklad24 true), zanim serwer wyśle pola API 1.11.0: blok „web”
+     * (podstrona Andrzejek), blok „cards” (cztery kafelki z linkami do ekranów aplikacji) i zakładka „page” zamiast
+     * drugiej zakładki. Idzie przez te same funkcje czytania config co prawdziwe dane.
+     */
+    var przyklad24 = false
+
+    private fun zPrzykladem24(konf: JSONObject): JSONObject {
+        val k = JSONObject(konf.toString())
+        val wersja = JSONObject().put("ios", "2.4").put("android", "2.4")
+        val web = JSONObject().put("id", "web-test").put("type", "web").put("title", "Andrzejki").put("minVersion", wersja)
+            .put("props", JSONObject().put("url", "https://tvml.pl/strona/andrzejki").put("appUrl", "https://tvml.pl/strona/andrzejki?widok=app&osadzony=1")
+                .put("height", 320).put("autoHeight", true).put("maxHeight", 900))
+        fun kafel(t: String, u: String, obraz: String?, plakietka: String? = null) = JSONObject().put("title", t).put("url", u)
+            .also { j -> obraz?.let { j.put("image", it) }; plakietka?.let { j.put("badge", it) } }
+        val zdjecia = najnowsze.mapNotNull { it.obraz.ifEmpty { null } }
+        val kafelki = JSONObject().put("id", "cards-test").put("type", "cards").put("title", "Na skróty").put("minVersion", wersja)
+            .put("props", JSONObject().put("columns", 2).put("items", org.json.JSONArray()
+                .put(kafel("Pogoda w Lesznie", "https://tvml.pl/pogoda", zdjecia.getOrNull(0), "Nowe"))
+                .put(kafel("Andrzejki – noc wróżb", "https://tvml.pl/strona/andrzejki", zdjecia.getOrNull(1)))
+                .put(kafel("Sport", "https://tvml.pl/lista/aktualnosci/sport", zdjecia.getOrNull(2)))
+                .put(kafel("Kalendarz wydarzeń", "https://tvml.pl/wydarzenia", zdjecia.getOrNull(3), "Grudzień"))))
+        val home = k.optJSONArray("home") ?: org.json.JSONArray()
+        val nowe = org.json.JSONArray()
+        for (i in 0 until home.length()) {
+            nowe.put(home.get(i))
+            if (i == 1) nowe.put(kafelki).put(web)
+        }
+        k.put("home", nowe)
+        val tabs = k.optJSONArray("tabs")
+        if (tabs != null && tabs.length() > 1) {
+            tabs.put(1, JSONObject().put("id", "andrzejki").put("title", "Andrzejki").put("icon", "culture").put("target", "page")
+                .put("page", "andrzejki").put("url", "https://tvml.pl/strona/andrzejki").put("appUrl", "https://tvml.pl/strona/andrzejki?widok=app")
+                .put("minVersion", wersja))
+        }
+        return k
+    }
+
+    private fun zastosuj(konfZSerwera: JSONObject) {
+        val konf = if (BuildConfig.DEBUG && przyklad24) zPrzykladem24(konfZSerwera) else konfZSerwera
         Jezyk.zKonfiguracji(konf)
         if (komunikatTestowy == null) {
             komunikat = Komunikat.z(konf.optJSONObject("message"))
             wymaganaAktualizacja = AktualizacjaAplikacji.wymagana(konf.o("minAppVersion").s("android"))
         }
+        // TVML 2.7: opcjonalnie z serwera: treść karty nowości i najnowsza wersja w Google Play
+        nowosciZSerwera = konf.optJSONObject("whatsNew")
+        najnowszaWersjaSerwer = konf.o("latestVersion").s("android").ifEmpty { null }
+        ustalNowaWersje()
         Powiadomienia.zKonfiguracji(aplikacja, konf.o("push"))
         konfiguracjaPush++
         // formularz „Zgłoś zdarzenie” w aplikacji (config.alerts.native); bez klucza dalej tvml.pl/#alert
@@ -536,7 +745,19 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         }
         val wa = konf.o("weatherAnimation")
         animacjePogody = wa.keys().asSequence().associateWith { OpcjeSceny.z(wa.optJSONObject(it)) }
-        val z = konf.lista("tabs").mapNotNull(ZakladkaApp::z)
+        funkcje = Funkcje.z(konf.optJSONObject("features"))
+        // TVML 2.5 (API 1.12.0): linki z panelu; pusta lista = żadnego, bez pola albo wyłącznika wbudowane cztery
+        val social = konf.optJSONArray("social")
+        linkiSpoleczne = if (funkcjaJawna(Funkcje.SPOLECZNOSC) && social != null) {
+            social.obiekty().mapNotNull(LinkSpoleczny::z).take(12)
+        } else {
+            LinkSpoleczny.wbudowane
+        }
+        val mo = konf.o("modules")
+        moduly = mo.keys().asSequence().filter { mo.opt(it) is Boolean }.associateWith { mo.optBoolean(it) }
+        // ikony pogody z serwera (TVML 2.4): nowa wersja pliku pobiera się w tle, bez niej wbudowane
+        IkonyZSerwera.zKonfiguracji(konf.optJSONObject("weatherIcons"), funkcja(Funkcje.IKONY_POGODY), zakres)
+        val z = konf.lista("tabs").mapNotNull(ZakladkaApp::z).filter(::zakladkaWlaczona)
         if (z.isNotEmpty()) {
             val gotowe = z.take(5).toMutableList()
             if (gotowe.none { it.cel == ZakladkaApp.Cel.Wiecej }) {
@@ -546,8 +767,22 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             zakladki = gotowe
             if (gotowe.none { it.id == zakladka }) zakladka = gotowe[0].id
         }
-        val bl = konf.lista("home").mapIndexedNotNull { i, j -> BlokStartu.z(j, i) }
-        if (bl.isNotEmpty()) bloki = if (banerTestowy) bl.take(2) + przykladBanera() + bl.drop(2) else bl
+        // drugi blok ogłoszeń (np. „Popularne”) pokazałby tę samą listę, więc zostaje pierwszy (jak iOS)
+        var bylyOgloszenia = false
+        val bl = konf.lista("home").mapIndexedNotNull { i, j -> BlokStartu.z(j, i) }.filter(::blokWlaczony)
+            .filter { b ->
+                when {
+                    b.typ != "classifieds" -> true
+                    bylyOgloszenia -> false
+                    else -> { bylyOgloszenia = true; true }
+                }
+            }
+        if (bl.isNotEmpty()) bloki = when {
+            banerTestowy -> bl.take(2) + przykladBanera() + bl.drop(2)
+            // zrzut TVML 2.5: blok „social” z config.social na górze Startu (jak -ekran spolecznosc na iPhonie)
+            BuildConfig.DEBUG && spolecznoscNaGorze -> bl.filter { it.typ == "social" } + bl.filter { it.typ != "social" }
+            else -> bl
+        }
         val t = konf.o("ticker")
         pasek = Artykul.widoczne(t.lista("items"))
         pasekWlaczony = !t.ma("enabled") || t.b("enabled")
@@ -782,7 +1017,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     }
 
     private fun skrot(a: Artykul): JSONObject =
-        JSONObject(a.dane.toString()).apply { listOf("contentHtml", "content", "related", "ttsUrl").forEach { remove(it) } }
+        JSONObject(a.dane.toString()).apply { listOf("contentHtml", "content", "blocks", "related", "ttsUrl").forEach { remove(it) } }
 
     private fun zapiszSkroty() {
         val j = JSONObject()
@@ -808,6 +1043,46 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         val id = w.artykulId
         if (id != null) otworzArtykul(id) { otworz(Ekran.JednoWydarzenie(w)) } else otworz(Ekran.JednoWydarzenie(w))
     }
+
+    /** Dział z linku: zakładka tego działu, jeśli jest w panelu, a jeśli nie, lista działu nad bieżącym ekranem. */
+    fun otworzKategorie(slug: String) {
+        if (pokazZakladke { it is ZakladkaApp.Cel.Kategoria && it.slug.equals(slug, ignoreCase = true) }) return
+        val nazwa = kategorie.firstOrNull { it.slug.equals(slug, ignoreCase = true) }?.nazwa
+            ?: slug.replace('-', ' ').replaceFirstChar { it.titlecase(Jezyk.locale) }
+        otworz(Ekran.Kategoria(slug, nazwa))
+    }
+
+    /**
+     * Przełącza na pierwszą zakładkę, której cel spełnia [warunek], od jej początku. false = takiej zakładki nie ma.
+     */
+    fun pokazZakladke(warunek: (ZakladkaApp.Cel) -> Boolean): Boolean {
+        val z = zakladki.firstOrNull { warunek(it.cel) } ?: return false
+        zakladka = z.id
+        sciezki[z.id] = emptyList()
+        return true
+    }
+
+    /** Zakładka z linku (tvml://zakladka/video): po id z panelu albo po celu (home, video, weather, more). */
+    fun pokazZakladke(id: String) {
+        val z = zakladki.firstOrNull { it.id == id } ?: ZakladkaApp.z(JSONObject().put("target", id))?.let { c -> zakladki.firstOrNull { it.cel == c.cel } }
+        if (z != null) {
+            zakladka = z.id
+            sciezki[z.id] = emptyList()
+        }
+    }
+
+    /** Wydarzenie z linku (tvml.pl/wydarzenia?id=25): /api/v1/events/{id}; bez niego cały kalendarz. */
+    fun otworzWydarzenie(id: Int) {
+        zakres.launch { wydarzenie(id)?.let { otworz(it) } ?: otworz(Ekran.Wydarzenia) }
+    }
+
+    /** Sonda z linku: /api/v1/polls/{id} (ta sama postać co poll w spotlight); null = brak albo błąd sieci. */
+    suspend fun sonda(id: String): Sonda? =
+        Siec.v1Obiekt("polls/${Siec.koduj(id)}")?.takeIf { it.s("id").isNotEmpty() }?.let(::Sonda)
+
+    /** Wszystkie nadchodzące wydarzenia (ekran z linku tvml.pl/wydarzenia). */
+    suspend fun wszystkieWydarzenia(): List<Wydarzenie>? =
+        Siec.v1Obiekt("events", mapOf("limit" to "30"))?.lista("items")?.map(::Wydarzenie)
 
     fun wroc(): Boolean {
         val s = sciezki[zakladka].orEmpty()

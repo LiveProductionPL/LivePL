@@ -67,6 +67,8 @@ object AdresSceny {
      */
     fun dla(m: Magazyn, tryb: String): String? {
         if (m.podgladDniaTrwa || m.scenaTestowa != null || m.motywTestowy != null || m.nocTestowa != null || m.scenaWbudowana) return null
+        // scena ze strony wyłączona w panelu (config.features.siteScene): tylko wbudowana
+        if (!m.funkcja(Funkcje.SCENA_STRONY)) return null
         val p = m.podglad
         return adres(tryb, !ValueAnimator.areAnimatorsEnabled(), p?.takeIf { !it.testowy }?.token)
     }

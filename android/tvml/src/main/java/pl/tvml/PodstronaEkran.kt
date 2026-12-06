@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,8 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,11 +75,25 @@ fun PodstronaEkran(m: Magazyn, slug: String) {
     val wpis = m.strony.firstOrNull { it.slug == slug }
     val adresApp = (wpis?.adresApp?.ifEmpty { null } ?: tresc?.adresApp?.ifEmpty { null })?.takeIf { !bezAdresuApp }
     val obsluz: (Uri) -> Unit = { u -> obsluzLink(m, kontekst, slug, u) }
+    // TVML 2.5: bloki z API (features.articleBlocks), oprócz podstron z preferAppUrl (wygląd specjalny ze skryptami,
+    // np. Andrzejki); bez bloków albo przy błędzie jak w 2.4: strona dla aplikacji, potem html z API
+    val uzyjBlokow = m.funkcjaJawna(Funkcje.BLOKI_TRESCI) && wpis?.preferujAdresApp != true
     // tło jak w stronie dla aplikacji (w dzień białe), żeby pasek „Wróć” się od niej nie odcinał
     Column(Modifier.fillMaxSize().background(if (ciemny) b.tlo else b.karta)) {
         Box(Modifier.padding(horizontal = 16.dp)) { Wroc() }
         val t = tresc
         when {
+            uzyjBlokow && !pobrana -> Postep()
+            uzyjBlokow && t != null && t.bloki.isNotEmpty() -> Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Naglowek(t.tytul.ifEmpty { wpis?.tytul.orEmpty() }, wielkosc = 26)
+                t.aktualizacja?.let { Text(tl("app.updated", "Aktualizacja") + ": " + Daty.krotka(it), color = b.slaby, fontSize = 12.sp) }
+                Spacer(Modifier.height(12.dp))
+                // wielkość tekstu jak w stronie z API: 16 px razy rozmiar tekstu w aplikacji (sp rośnie z czcionką telefonu)
+                SelectionContainer { BlokiTresciWidok(t.bloki, 16f * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]) }
+            }
             adresApp != null -> HtmlWidok(zMotywem(adresApp, ciemny), null, obsluz, { bezAdresuApp = true }, Modifier.fillMaxWidth().weight(1f))
             !pobrana -> Postep()
             t != null -> {
@@ -95,20 +112,14 @@ fun PodstronaEkran(m: Magazyn, slug: String) {
     }
 }
 
-private fun zMotywem(adres: String, ciemny: Boolean): String =
+fun zMotywem(adres: String, ciemny: Boolean): String =
     adres + (if ('?' in adres) "&" else "?") + "motyw=" + if (ciemny) "ciemny" else "jasny"
 
-/** Link z treści podstrony: inne podstrony i artykuły w aplikacji, Pogoda i strona główna w zakładkach, reszta w systemie. */
+/** Link z treści podstrony przez jedną trasę aplikacji ([Trasa], TVML 2.4); link do tej samej podstrony nic nie otwiera. */
 private fun obsluzLink(m: Magazyn, kontekst: Context, slug: String, u: Uri) {
-    val strona = Linki.podstrona(u)
-    val artykul = Linki.artykul(u)
-    when {
-        strona != null -> if (strona != slug) m.otworz(Ekran.Strona(strona))
-        artykul != null -> m.otworzArtykul(artykul) { otworzWSystemie(kontekst, u) }
-        Linki.pogoda(u) -> m.pokaz(ZakladkaApp.Cel.Pogoda)
-        Linki.glowna(u) -> m.naStart()
-        else -> otworzWSystemie(kontekst, u)
-    }
+    val c = Trasa.cel(u.toString(), m.kategorieSubportali.keys) ?: return
+    if (c is CelLinku.Podstrona && c.slug == slug) return
+    Trasa.otworz(m, kontekst, c, u.toString())
 }
 
 /**
@@ -118,7 +129,7 @@ private fun obsluzLink(m: Magazyn, kontekst: Context, slug: String, u: Uri) {
  * do [link], a nie do tego samego widoku; błąd wczytania strony do [blad].
  */
 @Composable
-private fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: () -> Unit, modifier: Modifier) {
+fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: () -> Unit, modifier: Modifier) {
     val m = LocalMagazyn.current
     val b = LocalBarwy.current
     val powiekszenie = (LocalDensity.current.fontScale * 100 * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]).roundToInt()
@@ -130,7 +141,7 @@ private fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: 
             WebView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // skrypty tylko na stronie dla aplikacji z tvml.pl (adres z config.pages), treść z API bez nich
-                settings.javaScriptEnabled = adres?.let { Uri.parse(it) }?.let { it.scheme == "https" && it.host?.endsWith("tvml.pl") == true } == true
+                settings.javaScriptEnabled = adres?.let { Uri.parse(it) }?.let { it.scheme == "https" && naszaDomena(it.host) } == true
                 settings.domStorageEnabled = settings.javaScriptEnabled
                 settings.javaScriptCanOpenWindowsAutomatically = false
                 settings.setSupportMultipleWindows(false)
@@ -232,6 +243,20 @@ object Linki {
     fun glowna(u: Uri): Boolean = naszWww(u) && u.path.orEmpty() in setOf("", "/", "/index.html")
 }
 
+/**
+ * Blok ogłoszeń drobnych na Starcie (jak iOS): wiersze najnowszych ogłoszeń, stuknięcie otwiera szczegóły,
+ * „Wszystkie ogłoszenia” ekran w aplikacji (TVML 2.4, jak iOS 4cdba36; wcześniej portal w przeglądarce).
+ */
+@Composable
+fun BlokOgloszen(m: Magazyn, lista: List<Ogloszenie>) {
+    var wybrane by remember { mutableStateOf<Ogloszenie?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        lista.forEach { o -> WierszOgloszenia(o) { wybrane = o } }
+        Odnosnik(tl("app.classifiedsAllList", "Wszystkie ogłoszenia")) { m.otworz(Ekran.Ogloszenia) }
+    }
+    wybrane?.let { OgloszenieArkusz(it) { wybrane = null } }
+}
+
 /** Ogłoszenia drobne z panelu (/api/v1/classifieds) w aplikacji. */
 @Composable
 fun OgloszeniaEkran(m: Magazyn) {
@@ -261,7 +286,7 @@ fun OgloszeniaEkran(m: Magazyn) {
 }
 
 @Composable
-private fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
+fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
     val b = LocalBarwy.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))
@@ -281,7 +306,7 @@ private fun WierszOgloszenia(o: Ogloszenie, akcja: () -> Unit) {
 
 /** Szczegóły ogłoszenia: zdjęcia, cena, treść i kontakt (do zaznaczenia i skopiowania). */
 @Composable
-private fun OgloszenieArkusz(o: Ogloszenie, zamknij: () -> Unit) {
+fun OgloszenieArkusz(o: Ogloszenie, zamknij: () -> Unit) {
     val b = LocalBarwy.current
     Arkusz(tl("app.classified", "Ogłoszenie"), zamknij) {
         if (o.zdjecia.isNotEmpty()) {
