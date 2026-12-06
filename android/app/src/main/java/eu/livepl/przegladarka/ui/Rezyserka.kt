@@ -271,41 +271,62 @@ private fun Programy(p: Przegladarka) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KafelProgramu(p: Przegladarka, program: Program) {
     val otwarty = p.karta(program.id) != null
-    Column(
-        Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(16.dp))
-            .kartaLivePL()
-            .clickable { p.otworz(program) }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            IkonaProgramu(program, 30.dp)
-            Spacer(Modifier.weight(1f))
-            if (otwarty) Text("otwarty", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Kolor.ok)
+    var menu by remember { mutableStateOf(false) }
+    // przytrzymanie: „Usuń z dolnego paska” albo „Dodaj do dolnego paska” (programy schowane nie trafiają na pasek)
+    Box(Modifier.fillMaxSize()) {
+        if (!program.schowany) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                val naPasku = p.naPasku(program)
+                DropdownMenuItem(
+                    text = { Text(if (naPasku) "Usuń z dolnego paska" else "Dodaj do dolnego paska") },
+                    leadingIcon = { Ikona(R.drawable.ic_pasek, null, Kolor.tekst, 20.dp) },
+                    onClick = {
+                        menu = false
+                        p.ustawNaPasku(program, !naPasku)
+                    },
+                )
+            }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                program.krotkaNazwa,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Kolor.tekst,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                program.opis ?: Adres.host(program.adresNaTelefonie),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                color = Kolor.slaby,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp))
+                .kartaLivePL()
+                .combinedClickable(
+                    onClick = { p.otworz(program) },
+                    onLongClick = if (program.schowany) null else ({ menu = true }),
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                IkonaProgramu(program, 30.dp)
+                Spacer(Modifier.weight(1f))
+                if (otwarty) Text("otwarty", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Kolor.ok)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    program.krotkaNazwa,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Kolor.tekst,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    program.opis ?: Adres.host(program.adresNaTelefonie),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Kolor.slaby,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

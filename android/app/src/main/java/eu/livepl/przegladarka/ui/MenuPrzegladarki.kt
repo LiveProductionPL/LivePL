@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,8 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -77,6 +83,10 @@ fun PozycjeMenuPrzegladarki(p: Przegladarka, zamknij: () -> Unit) {
     PozycjaMenu("Dodaj stronę do Moich stron", R.drawable.ic_dodaj) {
         zamknij()
         p.dodawanaStrona = MojaStrona("", "")
+    }
+    PozycjaMenu("Ikony na dolnym pasku", R.drawable.ic_pasek) {
+        zamknij()
+        p.pokazPasek = true
     }
     HorizontalDivider(color = Kolor.ramka)
     Text(
@@ -134,6 +144,44 @@ fun PozycjaMenu(tekst: String, @DrawableRes ikona: Int, wlaczona: Boolean = true
 /** Okna otwierane z menu przeglądarki; podpięte raz, w głównym widoku. */
 @Composable
 fun OknaMenuPrzegladarki(p: Przegladarka) {
+    if (p.pokazPasek) {
+        // programy wyłączone tutaj znikają tylko z dolnego paska; zostają na ekranie Start
+        AlertDialog(
+            onDismissRequest = { p.pokazPasek = false },
+            title = { Text("Ikony na dolnym pasku") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Odznacz programy, których nie chcesz na pasku. Zostaną na ekranie Start.",
+                        fontSize = 14.sp,
+                        color = Kolor.slaby,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    p.widoczneProgramy.forEach { program ->
+                        val tak = p.naPasku(program)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .toggleable(value = tak, role = Role.Checkbox) { p.ustawNaPasku(program, it) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IkonaProgramu(program, 26.dp, szerokie = 1.9f)
+                            Spacer(Modifier.width(12.dp))
+                            Text(program.krotkaNazwa, Modifier.weight(1f), color = Kolor.tekst)
+                            Checkbox(
+                                checked = tak,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(checkedColor = Kolor.czerwony),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { p.pokazPasek = false }) { Text("Gotowe") } },
+        )
+    }
     if (p.pokazCertyfikat) {
         // LivePL ufa naszym certyfikatom sam (res/xml/siec.xml). Certyfikat w całym telefonie przyda się tylko innym aplikacjom.
         AlertDialog(

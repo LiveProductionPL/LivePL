@@ -133,20 +133,38 @@ fun PasekProgramow(p: Przegladarka) {
                                 aktywny = karta != null && karta.id == p.aktywnaId,
                                 otwarty = karta != null,
                                 onClick = { p.otworz(program) },
-                                // otwarty program: przytrzymanie daje menu z nazwą i „Zamknij”
-                                onLongClick = if (karta != null) ({ menu = true }) else null,
+                                // przytrzymanie: menu z nazwą programu, „Zamknij” (gdy otwarty) i „Usuń z paska”
+                                onLongClick = { menu = true },
                             ) {
                                 IkonaProgramu(program, 26.dp, szerokie = 1.9f)
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Zamknij ${program.krotkaNazwa}") },
-                                    leadingIcon = { Ikona(R.drawable.ic_zamknij, null, Kolor.tekst, 20.dp) },
-                                    onClick = {
-                                        menu = false
-                                        karta?.let { p.zamknij(it) }
-                                    },
-                                )
+                                if (karta != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Zamknij ${program.krotkaNazwa}") },
+                                        leadingIcon = { Ikona(R.drawable.ic_zamknij, null, Kolor.tekst, 20.dp) },
+                                        onClick = {
+                                            menu = false
+                                            p.zamknij(karta)
+                                        },
+                                    )
+                                }
+                                if (!program.schowany) {
+                                    val naPasku = p.naPasku(program)
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (naPasku) "Usuń „${program.krotkaNazwa}” z paska"
+                                                else "Dodaj „${program.krotkaNazwa}” do paska",
+                                            )
+                                        },
+                                        leadingIcon = { Ikona(R.drawable.ic_pasek, null, Kolor.tekst, 20.dp) },
+                                        onClick = {
+                                            menu = false
+                                            p.ustawNaPasku(program, !naPasku)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

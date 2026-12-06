@@ -66,6 +66,10 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     var pokazInformacje by mutableStateOf(false)
     var pokazCzyszczenie by mutableStateOf(false)
     var pokazUrzadzenie by mutableStateOf(false)
+    var pokazPasek by mutableStateOf(false)
+    /** Programy zdjęte z dolnego paska (zostają na ekranie Start i w oknie „Ikony na dolnym pasku”). */
+    var bezNaPasku by mutableStateOf(ustawienia.getStringSet(KLUCZ_PASEK, null)?.toSet() ?: emptySet())
+        private set
     /** Czy na telefonie jest Poczta LivePL (sprawdzane przy każdym powrocie na ekran). */
     var pocztaZainstalowana by mutableStateOf(false)
         private set
@@ -125,8 +129,15 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     val widoczneProgramy: List<Program> get() = programy.filter { !it.schowany }
     val pozostaleProgramy: List<Program> get() = programy.filter { it.schowany }
 
-    /** Na dolnym pasku: widoczne programy zawsze, schowane tylko wtedy, gdy są otwarte. */
-    val programyNaPasku: List<Program> get() = programy.filter { !it.schowany || karta(it.id) != null }
+    /** Na dolnym pasku: widoczne programy (bez zdjętych z paska) zawsze, pozostałe tylko wtedy, gdy są otwarte. */
+    val programyNaPasku: List<Program> get() = programy.filter { naPasku(it) || karta(it.id) != null }
+
+    fun naPasku(program: Program): Boolean = !program.schowany && program.id !in bezNaPasku
+
+    fun ustawNaPasku(program: Program, tak: Boolean) {
+        bezNaPasku = if (tak) bezNaPasku - program.id else bezNaPasku + program.id
+        ustawienia.edit().putStringSet(KLUCZ_PASEK, bezNaPasku).apply()
+    }
 
     val kartyProgramow: List<Karta> get() = karty.filter { it.programId != null }
     val zwykleKarty: List<Karta> get() = karty.filter { it.programId == null }
@@ -573,6 +584,7 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     companion object {
         private const val KLUCZ_STRONY = "livepl-strony"
         private const val KLUCZ_SESJA = "livepl-sesja"
+        private const val KLUCZ_PASEK = "livepl-pasek-bez"
 
         @Volatile
         private var instancja: Przegladarka? = null
