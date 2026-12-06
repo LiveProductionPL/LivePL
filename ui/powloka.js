@@ -771,7 +771,8 @@ $('#pobrane').addEventListener('click', (e) => {
   api.wyslij('pobrane', ...podPrzyciskiem(e.currentTarget));
 });
 
-// przyciski wtyczek (.livepl-dodatek) obok pobranych, np. Dostępność; klik otwiera okienko wtyczki
+// przyciski wtyczek (.livepl-dodatek) obok pobranych, np. Dostępność; klik otwiera okienko wtyczki,
+// a przycisk z akcją (mikrofon Dyktowania) od razu ją robi; jego okienko jest pod prawym przyciskiem myszy
 function rysujDodatki() {
   const lista = S.dodatkiPasek || [];
   const pasek = $('#dodatki-pasek');
@@ -781,12 +782,20 @@ function rysujDodatki() {
   pasek.replaceChildren(...lista.map(d => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'dodatek-przycisk' + (d.aktywny ? ' aktywny' : '');
+    b.className = 'dodatek-przycisk' + (d.aktywny ? ' aktywny' : '') + (d.nagrywa ? ' nagrywa' : '') + (d.laduje ? ' laduje' : '');
+    if (d.klik) b.setAttribute('aria-pressed', d.nagrywa ? 'true' : 'false');
     b.dataset.id = d.id;
     b.title = d.tytul + (d.skrot ? ` (${d.skrot})` : '');
     b.setAttribute('aria-label', d.tytul);
     b.innerHTML = ikona(d.ikona);
-    b.addEventListener('click', (e) => api.wyslij('dodatek-panel', d.id, ...podPrzyciskiem(e.currentTarget)));
+    b.addEventListener('click', (e) => {
+      if (d.klik) api.wyslij('dodatek-klik', d.id);
+      else api.wyslij('dodatek-panel', d.id, ...podPrzyciskiem(e.currentTarget));
+    });
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      api.wyslij('dodatek-panel', d.id, ...podPrzyciskiem(e.currentTarget));
+    });
     return b;
   }));
 }

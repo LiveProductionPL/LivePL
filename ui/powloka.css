@@ -644,6 +644,11 @@ body.ciagnie-kreske, body.ciagnie-kreske * { cursor: row-resize !important; }
 #dodatki-pasek { display: flex; gap: 2px; flex: none; }
 #dodatki-pasek:empty { display: none; }
 .dodatek-przycisk.aktywny { color: var(--turkus); }
+.dodatek-przycisk.nagrywa { color: #fff; background: #d93b3b; }
+.dodatek-przycisk.nagrywa:hover { background: #c22f2f; }
+.dodatek-przycisk.laduje { animation: dodatek-laduje 1.2s ease-in-out infinite; }
+@keyframes dodatek-laduje { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dodatek-przycisk.laduje { animation: none; opacity: 0.6; } }
 .dodatek-przycisk:focus-visible { outline: 2px solid var(--turkus); outline-offset: 1px; }
 
 #gora #adres-forma { flex: 0 0 260px; }

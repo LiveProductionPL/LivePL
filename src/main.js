@@ -6,7 +6,7 @@
 
 const {
   app, BrowserWindow, WebContentsView, ipcMain, Menu, Tray, nativeImage,
-  nativeTheme, session, shell, dialog, clipboard, desktopCapturer, webContents
+  nativeTheme, session, shell, dialog, clipboard, desktopCapturer, webContents, protocol
 } = require('electron');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
@@ -37,6 +37,12 @@ const WIN = process.platform === 'win32';
 // Linux: zasobnik i przyciski okna jak w Windows; autostart, ikony i aktualizacje po swojemu (linux.js, nakladka-linux.js)
 const LINUX = process.platform === 'linux';
 const linux = require('./linux');
+
+// livepl-dodatek://: własne strony wtyczek w ich osobnych sesjach (np. ukryte okno rozpoznawania mowy w Dyktowaniu).
+// Schemat trzeba zgłosić przed startem aplikacji; obsługę (protocol.handle) daje każda wtyczka w swojej sesji.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'livepl-dodatek', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+]);
 // przyciski okna Maca (zamknij, minimalizuj, pełny ekran) w lewym górnym rogu, nad logo w pasku bocznym
 const PRZYCISKI_MACA = { x: 10, y: 14 };
 // Układ „Reżyserka”: kanały po lewej, strona jak monitor w ramce, pasek wiadomości na dole.
@@ -1062,23 +1068,30 @@ function przyciskiDodatkow() {
     if (!p || typeof p !== 'object') continue;
     const s = wlasnoscDodatku(d.id, 'skrot');
     w.push({
-      id: d.id, ikona: tekstD(p.ikona, 30) || 'ustawienia', tytul: tekstD(p.tytul, 80) || d.nazwa, aktywny: !!p.aktywny,
+      id: d.id, ikona: tekstD(p.ikona, 30) || 'ustawienia', tytul: tekstD(p.tytul, 120) || d.nazwa, aktywny: !!p.aktywny,
+      // nagrywa: czerwony (np. mikrofon słucha), laduje: pulsuje; klik: przycisk od razu robi akcję zamiast okienka
+      nagrywa: !!p.nagrywa, laduje: !!p.laduje, klik: typeof p.akcja === 'string' && !!p.akcja,
       skrot: s && typeof s.kod === 'string' ? opisSkrotu(s) : ''
     });
   }
   return w;
 }
 
-const czyKodKlawisza = (k) => /^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$/.test(k);
-const opisSkrotu = (s) => [s.ctrl && 'Ctrl', s.shift && 'Shift', s.alt && 'Alt', s.kod.replace(/^(Key|Digit)/, '')].filter(Boolean).join('+');
+const czyKodKlawisza = (k) => /^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2])|Space)$/.test(k);
+const opisSkrotu = (s) => [s.ctrl && 'Ctrl', s.shift && 'Shift', s.alt && 'Alt', s.kod === 'Space' ? 'Spacja' : s.kod.replace(/^(Key|Digit)/, '')].filter(Boolean).join('+');
 
-// skrót klawiszowy dodatku otwiera jego okienko pod przyciskiem na pasku; zwraca true, gdy skrót był dodatku
-function skrotDodatku(w) {
+// skrót klawiszowy dodatku otwiera jego okienko pod przyciskiem na pasku albo, gdy skrót ma „akcja”, od razu ją robi
+// (np. Dyktowanie: Ctrl+Shift+Spacja włącza mikrofon i pisze tam, gdzie był kursor); zwraca true, gdy skrót był dodatku
+function skrotDodatku(w, zrodlo) {
   const ctrl = !!(w.control || w.meta);
   for (const d of dodatki.stan()) {
     const s = wlasnoscDodatku(d.id, 'skrot');
     if (!s || !czyKodKlawisza(s.kod) || !(s.ctrl || s.alt)) continue; // sam klawisz bez Ctrl/Alt zabierałby litery stronom
     if (s.kod === w.code && !!s.ctrl === ctrl && !!s.shift === !!w.shift && !!s.alt === !!w.alt) {
+      if (typeof s.akcja === 'string' && s.akcja) {
+        akcjaDodatku({ dodatek: d.id, poz: s.akcja }, null, zrodlo || null);
+        return true;
+      }
       win.webContents.focus();
       wyslij('dodatek-otworz', d.id);
       return true;
@@ -1087,13 +1100,15 @@ function skrotDodatku(w) {
   return false;
 }
 
-// karta: strona, której dotyczy akcja (z menu pod prawym przyciskiem); bez niej aktywna karta
-async function akcjaDodatku(arg, karta) {
+// karta: strona, której dotyczy akcja (z menu pod prawym przyciskiem); bez niej aktywna karta.
+// cel: miejsce z kursorem, gdy akcję wywołał skrót (karta albo pasek LivePL z polem adresu)
+async function akcjaDodatku(arg, karta, cel) {
   if (!arg || typeof arg !== 'object') return;
   const id = String(arg.dodatek || '');
   const k = karty.get(aktywnaId);
   try {
-    await wywolajDodatek(id, 'akcja', tekstD(arg.poz, 40), arg.wartosc, { karta: karta || (k && !k.nowa ? k.wc : null) });
+    const strona = karta || (k && !k.nowa ? k.wc : null);
+    await wywolajDodatek(id, 'akcja', tekstD(arg.poz, 40), arg.wartosc, { karta: strona, cel: cel || karta || (k ? k.wc : null) });
   } catch (e) {
     // np. „Najpierw zaznacz myszką tekst na stronie.” jako wiadomość na pasku, z nazwą wtyczki
     const d = dodatki.stan().find(x => x.id === id);
@@ -1203,6 +1218,29 @@ function ustawSkaleUI(f, odDodatku = true) {
   ustawienia.skalaUI = nowa;
   zapiszUstawienia();
   zastosujSkaleUI();
+}
+
+// funkcje LivePL dla wtyczek (drugi argument start(sesja, livepl) w dodatku)
+function pomocnikDodatkow() {
+  return {
+    skalaInterfejsu: (f) => ustawSkaleUI(f),
+    // wtyczka zmieniła stan (np. mikrofon zaczął słuchać): przycisk na pasku i jej otwarte okienko od nowa
+    odswiez: () => {
+      wyslijStan();
+      if (panelStan && panelStan.rodzaj === 'dodatek') wyslijDoPanelu();
+    },
+    wiadomosc: (t) => dodajWiadomosc(tekstD(t, 300)),
+    // okienko wtyczki pod jej przyciskiem na pasku (np. Dyktowanie przed pierwszym pobraniem modelu)
+    otworzOkienko: (id) => {
+      if (!dodatki.modul(String(id)) || !win || win.isDestroyed()) return;
+      win.webContents.focus();
+      wyslij('dodatek-otworz', String(id));
+    },
+    aktywnaKarta: () => {
+      const k = karty.get(aktywnaId);
+      return k ? k.wc : null;
+    }
+  };
 }
 
 function ulozWidoki() {
@@ -1710,7 +1748,7 @@ function podepnij(k) {
   });
 
   wc.on('context-menu', (e, p) => menuKontekstowe(wc, p, k, win));
-  wc.on('before-input-event', (e, wejscie) => skrot(e, wejscie));
+  wc.on('before-input-event', (e, wejscie) => skrot(e, wejscie, wc));
 
   wc.on('found-in-page', (e, wynik) => {
     if (k.id === aktywnaId) wyslij('szukaj-wynik', { biezacy: wynik.activeMatchOrdinal, wszystkie: wynik.matches });
@@ -1824,7 +1862,7 @@ function zakonczSzukanie() {
 
 // ---------------------------------------------------------------- skróty klawiszowe
 
-function skrot(e, w) {
+function skrot(e, w, zrodlo) {
   if (w.type !== 'keyDown') return;
   const ctrl = w.control || w.meta;
   const k = karty.get(aktywnaId);
@@ -1855,7 +1893,7 @@ function skrot(e, w) {
   else if (ctrl && kod === 'KeyJ') otworzFolderPobranych();
   else if ((ctrl && w.shift && kod === 'KeyI') || kod === 'F12') { if (k) k.wc.openDevTools({ mode: 'detach' }); }
   else if (kod === 'F11') win.setFullScreen(!win.isFullScreen());
-  else if (skrotDodatku(w)) { /* okienko dodatku */ }
+  else if (skrotDodatku(w, zrodlo)) { /* okienko albo akcja dodatku */ }
   else ok = false;
 
   if (ok) e.preventDefault();
@@ -3201,7 +3239,7 @@ function utworzOkno() {
     }
   });
 
-  win.webContents.on('before-input-event', (e, w) => skrot(e, w));
+  win.webContents.on('before-input-event', (e, w) => skrot(e, w, win.webContents));
   win.webContents.on('context-menu', (e, p) => {
     if (p.isEditable) menuKontekstowe(win.webContents, p, null, win);
   });
@@ -3251,6 +3289,11 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
     case 'dodatek-panel':
       if (dodatki.modul(String(a[0] || ''))) pokazPanel('dodatek', { prawo: sk(a[1]), gora: sk(a[2]) + 6 }, { dodatekId: String(a[0]) });
       break;
+    case 'dodatek-klik': { // przycisk wtyczki z akcją (np. mikrofon Dyktowania): od razu akcja, bez okienka
+      const p = wlasnoscDodatku(String(a[0] || ''), 'przycisk');
+      if (p && typeof p.akcja === 'string') akcjaDodatku({ dodatek: String(a[0]), poz: p.akcja });
+      break;
+    }
     case 'ssl': pokazPanel('ssl', { lewo: sk(a[0]), dol: sk(a[1]) }); break;
     case 'ai': pokazPanel('ai', { prawo: sk(a[0]), dol: sk(a[1]) }); break;
     case 'ai-zatrzymaj': dostepAI.ustawPoziom('wylaczony'); break;
@@ -3771,7 +3814,7 @@ app.whenReady().then(() => {
   uprawnienia(ses);
   urzadzeniaStron(ses);
   // zainstalowane dodatki LivePL (np. Rozszerzenia Chrome): tylko te, które ktoś sam dograł, z poprawnym podpisem
-  dodatki.start({ sesja: ses, livepl: { skalaInterfejsu: (f) => ustawSkaleUI(f) } }).then(() => {
+  dodatki.start({ sesja: ses, livepl: pomocnikDodatkow() }).then(() => {
     if (!skalaOdDodatku && skalaUI !== 1) ustawSkaleUI(1, false); // wtyczki już nie ma: LivePL w zwykłym rozmiarze
     wyslijStan();
   });

@@ -82,7 +82,7 @@ const [folder] = await packager({
     CFBundleDevelopmentRegion: 'pl',
     LSMinimumSystemVersion: '12.0',
     NSCameraUsageDescription: 'Strona otwarta w LivePL prosi o kamerę (np. rozmowa wideo).',
-    NSMicrophoneUsageDescription: 'Strona otwarta w LivePL prosi o mikrofon (np. rozmowa lub nagranie).',
+    NSMicrophoneUsageDescription: 'Strona otwarta w LivePL prosi o mikrofon (np. rozmowa lub nagranie) albo dyktujesz tekst wtyczką Dyktowanie.',
     NSLocationUsageDescription: 'Strona otwarta w LivePL prosi o Twoje położenie.',
     NSLocationWhenInUseUsageDescription: 'Strona otwarta w LivePL prosi o Twoje położenie.'
   },

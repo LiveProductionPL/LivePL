@@ -1,0 +1,8 @@
+{
+  "nazwa": "Dyktowanie",
+  "wersja": "1.0.0",
+  "opis": "Mikrofon obok pobranych plików: mówisz, a LivePL pisze w polu z kursorem na każdej stronie. Mowa rozpoznawana na tym komputerze (model Whisper), bez wysyłania głosu do internetu.",
+  "minLivePL": "0.1.30",
+  "plik": "LivePL-Dyktowanie",
+  "glowny": "dyktowanie.js"
+}

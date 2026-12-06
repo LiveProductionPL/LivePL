@@ -33,6 +33,13 @@ const WBUDOWANY = [
     opis: 'Dla osób słabowidzących i z niepełnosprawnościami (WCAG 2.1): powiększenie, wysoki kontrast, czytelny tekst, duży kursor, linijka i czytanie na głos.',
     wersja: '1.0.0',
     plik: 'https://app.livepl.eu/pobierz/LivePL-Dostepnosc-1.0.0.livepl-dodatek'
+  },
+  {
+    id: 'dyktowanie',
+    nazwa: 'Dyktowanie',
+    opis: 'Mikrofon obok pobranych plików: mówisz, a LivePL pisze w polu z kursorem na każdej stronie. Rozpoznawanie mowy na tym komputerze, bez wysyłania głosu do internetu.',
+    wersja: '1.0.0',
+    plik: 'https://app.livepl.eu/pobierz/LivePL-Dyktowanie-1.0.0.livepl-dodatek'
   }
 ];
 
