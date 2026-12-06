@@ -207,6 +207,29 @@ async function odzyskaj() {
   return false;
 }
 
+// ---------------------------------------------------------------- jeden certyfikat na komputer
+// Konto Windows ma mieć jeden certyfikat urządzenia LivePL. Gdy certyfikat tej przeglądarki jest
+// w Windows razem z kluczem, inne certyfikaty urządzenia od tego samego urzędu (np. sprzed 0.1.10,
+// kiedy nie miały numeru rejestracji i LivePL nie umiał do nich wrócić) usuwamy razem z kluczem.
+// Certyfikatów osobistych (YubiKey) to nie dotyczy: nie mają nazwy „LivePL - urzadzenie”.
+// usun = false: tylko lista. Zwraca { jest: czy certyfikat tej przeglądarki jest w Windows, inne }.
+
+async function porzadekCertyfikatow(s, usun = true) {
+  if (process.platform !== 'win32' || !s.odcisk) return { jest: true, inne: [] };
+  const json = (await powershell(
+    "$moj = Get-Item ('Cert:\\CurrentUser\\My\\' + $env:LIVEPL_ODCISK) -ErrorAction SilentlyContinue; $w = @(); " +
+    'if ($moj -and $moj.HasPrivateKey) { ' +
+    '$l = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Thumbprint -ne $moj.Thumbprint -and $_.Issuer -eq $moj.Issuer -and ' +
+    '$_.Subject -like "CN=LivePL *" -and $_.FriendlyName -like ($env:LIVEPL_NAZWA + "*") }); ' +
+    '$w = @(foreach ($c in $l) { $ok = $false; $p = "Cert:\\CurrentUser\\My\\" + $c.Thumbprint; if ($env:LIVEPL_USUN -eq "1") { ' +
+    'try { Remove-Item $p -DeleteKey; $ok = $true } catch { try { Remove-Item $p; $ok = $true } catch {} } } ' +
+    '[pscustomobject]@{ odcisk = $c.Thumbprint; nazwa = $c.FriendlyName; od = $c.NotBefore.ToString("o"); usuniety = $ok } }) }; ' +
+    'ConvertTo-Json -Compress -Depth 4 -InputObject @{ jest = [bool]($moj -and $moj.HasPrivateKey); inne = $w }',
+    { LIVEPL_ODCISK: s.odcisk, LIVEPL_NAZWA: NAZWA_CERT, LIVEPL_USUN: usun ? '1' : '0' })).trim();
+  const w = JSON.parse(json || '{}');
+  return { jest: w.jest !== false, inne: Array.isArray(w.inne) ? w.inne : (w.inne ? [w.inne] : []) };
+}
+
 let trwa = false;
 
 // pierwszy krok: klucz, wniosek i wysłanie (albo ponowne wysłanie tego samego wniosku)
@@ -214,10 +237,14 @@ async function zarejestruj() {
   // klucz przeglądarki powstaje w TPM przez certreq (Windows); na Macu będzie w pęku kluczy, w kolejnej wersji
   if (process.platform !== 'win32') throw new Error('Rejestracja w urzędzie LivePL działa na razie tylko w Windows');
   if (trwa) throw new Error('Rejestracja już trwa');
-  // ten komputer był już zarejestrowany: wracamy do tamtej rejestracji, bez nowego wpisu w urzędzie
+  // ten komputer był już zarejestrowany: wracamy do tamtej rejestracji, bez nowego wpisu w urzędzie.
+  // Gdy nie da się tego sprawdzić (brak połączenia, błąd Windows), nie zakładamy nowej rejestracji:
+  // powstałby nowy klucz i drugi certyfikat dla tego samego komputera.
   try {
     if (await odzyskaj()) return ostatniStan();
-  } catch { /* nie udało się sprawdzić: zwykła rejestracja */ }
+  } catch (e) {
+    throw new Error('nie udało się sprawdzić, czy ten komputer jest już zarejestrowany (' + e.message + '). Spróbuj za chwilę');
+  }
   trwa = true;
   try {
     const s = wczytaj();
@@ -305,7 +332,7 @@ async function sprawdz() {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-  Object.assign(s, { stan: 'gotowe', odcisk, waznyDo: new Date(x.validTo).getTime(), blad: '' });
+  Object.assign(s, { stan: 'gotowe', odcisk, waznyDo: new Date(x.validTo).getTime(), blad: '', porzadek: '' });
   zapisz();
   try { await oznaczCertyfikat(s); } catch { /* spróbujemy przy następnym raporcie */ }
   return true;
@@ -344,7 +371,23 @@ async function szyfrowanieDanych() {
 async function raport(teraz = false) {
   const s = wczytaj();
   if (!s.id || s.stan !== 'gotowe') return false;
-  if (!teraz && s.raport && Date.now() - s.raport < CO_ILE_RAPORT) return false;
+  // po aktualizacji LivePL raport idzie od razu (8 s po starcie), żeby porządek w certyfikatach nie czekał do 6 godzin;
+  // tylko raz na wersję: gdy porządek się nie uda, następna próba przy zwykłym raporcie
+  const poAktualizacji = s.porzadekProba !== app.getVersion();
+  if (!teraz && !poAktualizacji && s.raport && Date.now() - s.raport < CO_ILE_RAPORT) return false;
+  s.porzadekProba = app.getVersion();
+  try {
+    const p = await porzadekCertyfikatow(s, s.porzadek !== app.getVersion());
+    if (!p.jest) {
+      // certyfikatu tej przeglądarki nie ma już w Windows (usunięty ręcznie albo przy porządku
+      // w innym profilu LivePL): wracamy do rejestracji, której certyfikat jest w Windows
+      stan = { stan: 'brak' };
+      zapisz();
+      await odzyskaj().catch(() => false);
+      return false;
+    }
+    if (s.porzadek !== app.getVersion()) { s.porzadek = app.getVersion(); zapisz(); }
+  } catch { /* sprawdzimy przy następnym raporcie */ }
   const [dysk, dpapi] = await Promise.all([dyskSystemowy(), szyfrowanieDanych()]);
   const { status, dane } = await zapytaj('/urzadzenia/raport/' + s.id, {
     method: 'POST',
@@ -366,4 +409,4 @@ function zapiszBlad(e) {
   zapisz();
 }
 
-module.exports = { ostatniStan, zarejestruj, odzyskaj, sprawdz, raport, zapiszBlad, kodZKlucza, spkiZWniosku };
+module.exports = { ostatniStan, zarejestruj, odzyskaj, sprawdz, raport, zapiszBlad, kodZKlucza, spkiZWniosku, porzadekCertyfikatow };

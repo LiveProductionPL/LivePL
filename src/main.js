@@ -986,6 +986,18 @@ async function zainstalujZKatalogu(id) {
   }
 }
 
+// wtyczki z serwera (poprawki stron) i nasz katalog: sprawdzane przy każdym otwarciu okna wtyczek
+function sprawdzWtyczki() {
+  wtyczki.sprawdz();
+  katalogDodatkow.odswiez().then(() => { if (panelStan) wyslijDoPanelu(); });
+}
+
+function oknoWtyczek() {
+  if (!win || win.isDestroyed()) return;
+  pokazPanel('wtyczki', { srodek: true }, { otworz: true }); // otworz: także zaraz po zamknięciu (np. po „Usuń”)
+  sprawdzWtyczki();
+}
+
 function katalogDoPanelu() {
   const wgrane = new Map(dodatki.stan().map(d => [d.id, d]));
   return {
@@ -993,7 +1005,10 @@ function katalogDoPanelu() {
     instaluje: instalowanyDodatek,
     dodatki: katalogDodatkow.lista().map(d => {
       const w = wgrane.get(d.id);
-      return { id: d.id, nazwa: d.nazwa, opis: d.opis || '', wersja: d.wersja, wgrana: w && !w.blad ? w.wersja : null };
+      return {
+        id: d.id, nazwa: d.nazwa, opis: d.opis || '', wersja: d.wersja, ikona: d.ikona || '',
+        wgrana: w && !w.blad ? w.wersja : null
+      };
     })
   };
 }
@@ -1061,6 +1076,10 @@ function paneleDodatkow() {
 }
 
 // przyciski dodatków na górnym pasku (obok pobranych)
+// przyciski wtyczek widoczne od razu, zanim ktoś je zainstaluje: klik proponuje instalację
+// (Karol, 6.12: „mikrofon ma być w przeglądarce domyślnie widoczny ale nie zainstalowany”)
+const ZAWSZE_NA_PASKU = ['dyktowanie'];
+
 function przyciskiDodatkow() {
   const w = [];
   for (const d of dodatki.stan()) {
@@ -1073,6 +1092,12 @@ function przyciskiDodatkow() {
       nagrywa: !!p.nagrywa, laduje: !!p.laduje, klik: typeof p.akcja === 'string' && !!p.akcja,
       skrot: s && typeof s.kod === 'string' ? opisSkrotu(s) : ''
     });
+  }
+  const wgrane = new Set(dodatki.stan().map(d => d.id));
+  for (const id of ZAWSZE_NA_PASKU) {
+    if (wgrane.has(id)) continue;
+    const d = katalogDodatkow.lista().find(x => x.id === id);
+    if (d) w.push({ id, ikona: d.ikona || 'puzel', tytul: `${d.nazwa}: kliknij, aby zainstalować`, aktywny: false, nagrywa: false, laduje: false, klik: false, skrot: '' });
   }
   return w;
 }
@@ -1344,6 +1369,8 @@ function godzina() {
 // poczta i aktualizacja zostają do kliknięcia (albo krzyżyka)
 function czasWiadomosci(cel) {
   if (cel.akcja) return Infinity;
+  // „nieprzeczytane” czeka na pasku, dopóki ich nie ubędzie do zera, karta się nie otworzy albo nie zamknie
+  if (cel.licznik) return Infinity;
   if (cel.kartaId) return 30 * 60 * 1000;
   if (cel.plikId) return 2 * 60 * 1000;
   return 12 * 1000;
@@ -1366,7 +1393,10 @@ function dodajWiadomosc(tekst, cel = {}, czas = null) {
   const w = { id: licznikWiadomosci++, czas: godzina(), kiedy: Date.now(), tekst: skroc(tekst, 140), ...cel };
   w.znika = Date.now() + (czas ?? czasWiadomosci(cel));
   wiadomosci.unshift(w);
-  if (wiadomosci.length > 30) wiadomosci.pop();
+  if (wiadomosci.length > 30) {
+    const i = wiadomosci.map(czekaNaPasku).lastIndexOf(false);
+    wiadomosci.splice(i >= 0 ? i : wiadomosci.length - 1, 1);
+  }
   wyslijStan();
   zaplanujSprzatanie();
   return w.id;
@@ -1378,6 +1408,37 @@ function usunWiadomosc(id) {
   wiadomosci.splice(i, 1);
   wyslijStan();
   zaplanujSprzatanie();
+}
+
+// zapis „nieprzeczytane” czeka na pasku, dopóki karta istnieje, nie jest otwarta i ma nieprzeczytane
+function czekaNaPasku(w) {
+  if (!w.licznik) return false;
+  const k = karty.get(w.kartaId);
+  return !!k && w.kartaId !== aktywnaId && (k.licznik || 0) > 0;
+}
+
+// licznik na pasku bez migania: stan po wczytaniu strony (np. Poczta z 63 nieprzeczytanymi po starcie
+// LivePL) albo mniej nieprzeczytanych. Zmienia tekst istniejącego zapisu (godzina zostaje), a z dodaj = true
+// dodaje zapis, gdy go nie ma. Nowe nieprzeczytane idą jak dotąd przez policzNieprzeczytane (z miganiem).
+function licznikNaPasku(k, n, dodaj = false) {
+  const tekst = skroc(`${nazwaZrodla(k)}: nieprzeczytane ${n}`, 140);
+  const w = wiadomosci.find(x => x.licznik && x.kartaId === k.id);
+  if (!n) {
+    if (w) usunWiadomosci(x => x.licznik && x.kartaId === k.id);
+    return;
+  }
+  if (w) {
+    if (w.tekst !== tekst) { w.tekst = tekst; wyslijStan(); }
+    return;
+  }
+  // kiedy: 0, bo to nie jest nowa wiadomość, tylko to, co już czekało
+  if (dodaj && k.id !== aktywnaId) dodajWiadomosc(tekst, { kartaId: k.id, licznik: true, kiedy: 0 });
+}
+
+// pasek dostaje 8 najnowszych wiadomości i wszystkie czekające „nieprzeczytane” (zmienia się między nimi)
+function wiadomosciNaPasek() {
+  const lista = wiadomosci.filter(w => !w.licznik || czekaNaPasku(w));
+  return [...lista.slice(0, 8), ...lista.slice(8).filter(w => w.licznik)];
 }
 
 function usunWiadomosci(pasuje) {
@@ -1426,6 +1487,7 @@ function policzNieprzeczytane(k, tytul) {
     k.spadekLicznika = null;
     k.znany = nowy;
     k.licznik = nowy;
+    licznikNaPasku(k, nowy, true);
     return;
   }
   if (nowy < k.znany) {
@@ -1440,6 +1502,8 @@ function policzNieprzeczytane(k, tytul) {
         if (!k.surowy) {
           k.miga = false;
           usunWiadomosci(w => w.licznik && w.kartaId === k.id);
+        } else {
+          licznikNaPasku(k, k.surowy);
         }
         wyslijStan();
       }, nowy ? SPADEK_LICZNIKA_MS : ZERO_LICZNIKA_MS);
@@ -1616,12 +1680,13 @@ function stan() {
     motywNoc: nocMotywuTekst(),
     dodatkiPasek: przyciskiDodatkow(),
     wysokoscProgramow: poprawnaWysokoscProgramow(ustawienia.wysokoscProgramow),
-    wiadomosci: wiadomosci.slice(0, 8).map(w => ({
+    wiadomosci: wiadomosciNaPasek().map(w => ({
       id: w.id,
       czas: w.czas,
       tekst: w.tekst,
       zrodlo: w.kartaId || null,
-      nowa: Date.now() - w.kiedy < 15 * 60 * 1000
+      nowa: Date.now() - w.kiedy < 15 * 60 * 1000,
+      czeka: czekaNaPasku(w)
     }))
   };
 }
@@ -2545,7 +2610,7 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
   const pytanie = rodzaj === 'zgoda' || rodzaj === 'urzadzenie';
   if (biezacaZgoda && !pytanie) rozstrzygnijZgode(null);
   // drugie kliknięcie w ten sam przycisk zamyka panel
-  if (!pytanie && panelOstatni === rodzaj && Date.now() - panelZamkniety < 350 && !dodatki.kartaId) return;
+  if (!pytanie && panelOstatni === rodzaj && Date.now() - panelZamkniety < 350 && !dodatki.kartaId && !dodatki.otworz) return;
   if (!panel) utworzPanel();
   if (rodzaj === 'aktualizacja') aktualizacjaCzeka = false;
   panelStan = { rodzaj, kotwica, wys: 0, nr: ++panelNr, otwartyO: Date.now(), ...dodatki };
@@ -2556,11 +2621,16 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
   panel.webContents.focus();
 }
 
+// okno wtyczek na środku: około 1/3 szerokości okna LivePL, nie węższe niż 560 px (Karol, 6.12:
+// „okno 1/3 wielkości ekranu i tak były ikony i przycisk instaluj z jakimś opisem co to daje”)
+const oknoSzerokie = (rodzaj) => rodzaj === 'wtyczki';
+
 function ulozPanel() {
   if (!panel || !panelStan || !win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
-  const wys = Math.max(48, Math.min(sk(panelStan.wys || 320), h - 16));
-  const SZER = szerPanelu();
+  const szerokie = oknoSzerokie(panelStan.rodzaj);
+  const wys = Math.max(48, Math.min(sk(panelStan.wys || 320), szerokie ? Math.round(h * 0.86) : h - 16));
+  const SZER = szerokie ? Math.round(Math.min(w - 16, Math.max(sk(560), w / 3))) : szerPanelu();
   const k = panelStan.kotwica;
   let x;
   let y;
@@ -2686,6 +2756,8 @@ function akcjaPanelu(nazwa, arg) {
     else schowajPanel(true);
     return;
   }
+  // okienko systemowe (wybór pliku, „Usunąć wtyczkę?”) zamyka panel: po nim wracamy do okna wtyczek
+  const zOknaWtyczek = !!panelStan && panelStan.rodzaj === 'wtyczki';
   if (!ZOSTAW_OTWARTY.includes(nazwa)) schowajPanel(!['szukaj', 'nowa'].includes(nazwa));
   switch (nazwa) {
     case 'nowa': nowaKarta(null); break;
@@ -2870,16 +2942,14 @@ function akcjaPanelu(nazwa, arg) {
       wyslijDoPanelu();
       break;
     }
-    case 'wtyczki-sprawdz':
-      wtyczki.sprawdz();
-      katalogDodatkow.odswiez().then(() => { if (panelStan) wyslijDoPanelu(); });
-      break;
+    case 'wtyczki-sprawdz': sprawdzWtyczki(); break;
+    case 'wtyczki-okno': oknoWtyczek(); break;
     case 'dodatek-zainstaluj': zainstalujZKatalogu(String(arg || '')); break;
     case 'dodatek-akcja': akcjaDodatku(arg).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
     case 'rozszerzenie-dodaj': dodajRozszerzenie(arg === 'folder'); break;
     case 'rozszerzenie-przelacz': if (rozszerzenia()) rozszerzenia().przelacz(String(arg || '')).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
-    case 'dodatek-z-pliku': dodatekZPliku(); break;
-    case 'dodatek-usun': usunDodatek(String(arg || '')); break;
+    case 'dodatek-z-pliku': dodatekZPliku().then(() => { if (zOknaWtyczek) oknoWtyczek(); }); break;
+    case 'dodatek-usun': usunDodatek(String(arg || '')).then(() => { if (zOknaWtyczek) oknoWtyczek(); }); break;
     case 'dodatki-strona': nowaKarta(ADRES_DODATKOW); break;
     case 'rozszerzenie-usun': usunRozszerzenie(String(arg || '')); break;
     case 'folder-pobranych': otworzFolderPobranych(); break;
@@ -3286,9 +3356,14 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
       wyslijStan();
       break;
     case 'pobrane': pokazPanel('pobrane', { prawo: sk(a[0]), gora: sk(a[1]) + 6 }); break;
-    case 'dodatek-panel':
-      if (dodatki.modul(String(a[0] || ''))) pokazPanel('dodatek', { prawo: sk(a[1]), gora: sk(a[2]) + 6 }, { dodatekId: String(a[0]) });
+    case 'dodatek-panel': {
+      const id = String(a[0] || '');
+      const kotwica = { prawo: sk(a[1]), gora: sk(a[2]) + 6 };
+      if (dodatki.modul(id)) pokazPanel('dodatek', kotwica, { dodatekId: id });
+      // przycisk wtyczki jeszcze niezainstalowanej (ZAWSZE_NA_PASKU): pytanie, czy ją zainstalować
+      else if (katalogDodatkow.lista().some(d => d.id === id)) pokazPanel('zaproszenie', kotwica, { dodatekId: id });
       break;
+    }
     case 'dodatek-klik': { // przycisk wtyczki z akcją (np. mikrofon Dyktowania): od razu akcja, bez okienka
       const p = wlasnoscDodatku(String(a[0] || ''), 'przycisk');
       if (p && typeof p.akcja === 'string') akcjaDodatku({ dodatek: String(a[0]), poz: p.akcja });
@@ -3675,6 +3750,7 @@ function menuMaca() {
         { label: 'Sprawdź aktualizacje', click: panelNaSrodku('aktualizacja') },
         { type: 'separator' },
         { label: 'Ustawienia…', accelerator: 'Command+,', click: panelNaSrodku('ustawienia') },
+        { label: 'Wtyczki…', click: doOkna(oknoWtyczek) },
         { type: 'separator' },
         { role: 'services', label: 'Usługi' },
         { type: 'separator' },

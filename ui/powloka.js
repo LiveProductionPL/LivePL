@@ -545,8 +545,9 @@ function rysujSsl(ssl) {
   b.setAttribute('aria-label', klasa === 'ok' ? 'SSL aktywny' : tekst);
 }
 
-// Pasek wiadomości u góry pokazuje jedną wiadomość naraz. Gdy nowych (z ostatnich 15 minut) jest kilka, zmieniają
-// się w tym samym miejscu co kilka sekund, np. Poczta, potem Facebook (Karol, 25.11). Najnowsza wiadomość
+// Pasek wiadomości u góry pokazuje jedną wiadomość naraz. Nowe (z ostatnich 15 minut) i wszystkie miejsca,
+// gdzie czekają nieprzeczytane, zmieniają się w tym samym miejscu co kilka sekund, np. Poczta, potem Facebook
+// (Karol, 25.11 i 6.12: „miało przenikać, gdzie czekają nieodebrane wiadomości”). Najnowsza wiadomość
 // pokazuje się od razu. Najechanie myszą zatrzymuje zmianę, a „2/3” przełącza na następną.
 const ROTACJA_MS = 4500;
 const SWIEZA_MS = 8000; // świeża wiadomość stoi dłużej
@@ -659,7 +660,7 @@ function rysujWiadomosci() {
     box.appendChild(c);
     return;
   }
-  const nowe = lista.filter((w) => w.nowa).map((w) => w.id);
+  const nowe = lista.filter((w) => w.nowa || w.czeka).map((w) => w.id);
   rotacja.kolejka = nowe.length ? nowe : [lista[0].id];
   // świeża wiadomość (której pasek jeszcze nie pokazał) wchodzi od razu; przy starcie bez animacji
   const swieza = lista.find((w) => !rotacja.widziane.has(w.id));

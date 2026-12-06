@@ -28,7 +28,15 @@ let podstronaDodatku = null; // podstrona okienka wtyczki (np. „Czytanie na g�
 let zaproszenieId = null; // wtyczka z katalogu, którą proponujemy zainstalować (np. Dostępność z menu ⋮)
 
 // pełna wysokość treści (scrollHeight + ramka 2 px): LivePL i tak przytnie okienko do wysokości okna, a wtedy #panel się przewija
-const podajWysokosc = () => P.wysokosc(Math.ceil(panelEl.scrollHeight + 2));
+// Mierzone bez paska przewijania: pasek zabiera szerokość, tekst łamie się wtedy inaczej i treść rośnie,
+// więc pomiar z paskiem i bez niego dawał dwie różne wysokości (w szerokim oknie wtyczek dół był ucięty).
+const podajWysokosc = () => {
+  const bylo = panelEl.style.overflowY;
+  panelEl.style.overflowY = 'hidden';
+  const h = panelEl.scrollHeight;
+  panelEl.style.overflowY = bylo;
+  P.wysokosc(h + 3); // ramka 2 px + 1 px zapasu: scrollHeight jest zaokrąglony w dół, a ułamek piksela dawał pasek
+};
 
 P.na((dane) => {
   const nowyPanel = dane.nr !== nr;
@@ -37,6 +45,7 @@ P.na((dane) => {
     ekran = dane.rodzaj;
     podstronaDodatku = null;
     if (ekran === 'dodatek') { wybranyDodatek = dane.panelDodatku; dodatekWstecz = null; }
+    if (ekran === 'zaproszenie') { zaproszenieId = dane.panelDodatku; dodatekWstecz = null; } // przycisk na pasku przed instalacją
   }
   D = dane;
   rysuj();
@@ -51,6 +60,9 @@ P.na((dane) => {
 });
 
 new ResizeObserver(podajWysokosc).observe(panelEl);
+// szerokie okno (np. wtyczki): LivePL zmienia szerokość chwilę po pierwszym rysowaniu, tekst łamie się inaczej
+// i treść rośnie, a #panel ucięty do wysokości okna już się nie zmienia (ResizeObserver milczy): mierzymy po zmianie rozmiaru
+addEventListener('resize', podajWysokosc);
 
 // ---------------------------------------------------------------- klocki
 
@@ -198,7 +210,7 @@ function ekranUstawienia() {
   f.appendChild(poz('tarcza', 'Bezpieczny DNS', { dalej: true, klik: () => { ekran = 'dns'; rysuj(); } }));
   f.appendChild(poz('ai', 'Dostęp dla AI (Claude i inne)', { dalej: true, klik: () => { ekran = 'ai'; rysuj(); } }));
   f.appendChild(poz('tlumacz', 'Tłumacz stron', { dalej: true, klik: () => { ekran = 'tlumacz-ustawienia'; rysuj(); } }));
-  f.appendChild(poz('kod', 'Wtyczki', { dalej: true, klik: () => { ekran = 'wtyczki'; rysuj(); P.akcja('wtyczki-sprawdz'); } }));
+  f.appendChild(poz('puzel', 'Wtyczki', { akcja: 'wtyczki-okno' })); // okno na środku
   f.appendChild(poz('kamera', 'Uprawnienia stron', { dalej: true, klik: () => { ekran = 'uprawnienia'; rysuj(); } }));
   // tylko z zainstalowanym dodatkiem Rozszerzenia Chrome (domyślny LivePL go nie ma)
   if (D.rozszerzenia) f.appendChild(poz('plus', 'Rozszerzenia Chrome', { dalej: true, klik: () => { ekran = 'rozszerzenia'; rysuj(); } }));
@@ -210,71 +222,134 @@ function ekranUstawienia() {
 }
 
 // ustawienia → Wtyczki: dodatki i poprawki stron od Live Production, bez nowej wersji LivePL (src/wtyczki.js)
+// okno wtyczek na środku LivePL (src/main.js → oknoWtyczek): lista wtyczek z ikoną, krótkim opisem, co daje,
+// i przyciskiem „Zainstaluj” (Karol, 6.12: „okno 1/3 wielkości ekranu i tak były ikony i przycisk instaluj
+// z jakimś opisem co to daje”, potem „może mniej AI w tym oknie”). Projekt: Figma, plik z grafikami LivePL,
+// strona „Okno wtyczek”. Zwykłe wiersze i kreski jak w reszcie panelu, ikony jednym kolorem.
+// Jedno miejsce na nasz katalog (src/katalog-dodatkow.js), wtyczki wgrane z pliku (src/dodatki.js)
+// i poprawki stron z serwera (src/wtyczki.js).
 function ekranWtyczki() {
-  const f = document.createDocumentFragment();
-  f.appendChild(naglowek('Wtyczki', 'ustawienia'));
-  // jeden ekran na wtyczki z serwera (src/wtyczki.js) i wgrane z pliku .livepl-dodatek (src/dodatki.js)
-  // (Karol, 25.11: „W ustawieniach wtyczki i dodatki ujednolicić i dać możliwość wgrywania naszych”)
-  f.appendChild(el('div', 'opis', 'Dodatki i poprawki stron od Live Production. LivePL przyjmuje tylko wtyczki podpisane kluczem Live Production.'));
+  const f = el('div', 'okno-wtyczek');
   const W = D.wtyczki || { wtyczki: [] };
   const zPliku = D.dodatki || [];
-
-  f.appendChild(el('div', 'opis slaby-maly', 'Przychodzą same, bez nowej wersji LivePL. Włączona działa od razu, wyłączona znika po odświeżeniu strony.'));
-  if (!W.wtyczki.length) {
-    f.appendChild(el('div', 'opis' + (W.blad ? ' zly' : ''), W.blad ? 'Nie udało się pobrać listy wtyczek: ' + W.blad : 'Na razie nie ma żadnych wtyczek do włączenia.'));
-  }
-  for (const w of W.wtyczki) {
-    const b = el('button', 'poz');
-    b.type = 'button';
-    b.setAttribute('role', 'menuitemcheckbox');
-    b.setAttribute('aria-checked', String(!!w.wlaczona));
-    const pole = el('span', 'pole' + (w.wlaczona ? ' wl' : ''));
-    pole.appendChild(ikonaEl('znacznik'));
-    b.append(pole, el('span', 'tekst', w.nazwa + (w.wersja ? ` (${w.wersja})` : '')));
-    b.addEventListener('click', () => { w.wlaczona = !w.wlaczona; P.akcja('wtyczka', w.id); rysuj(); });
-    f.appendChild(b);
-    f.appendChild(el('div', 'opis slaby-maly', [w.opis, 'Strony: ' + w.strony].filter(Boolean).join(' · ')));
-  }
-
-  f.appendChild(kreska());
-  f.appendChild(el('div', 'opis', 'Wgrane z pliku'));
-  if (!zPliku.length) f.appendChild(el('div', 'opis slaby-maly', 'Nie masz wtyczek wgranych z pliku. Plik wtyczki (.livepl-dodatek) dostaniesz od Live Production albo pobierzesz z app.livepl.eu.'));
-  for (const d of zPliku) {
-    f.appendChild(el('div', 'opis', d.nazwa + (d.wersja ? ` (${d.wersja})` : '')));
-    if (d.opis) f.appendChild(el('div', 'opis slaby-maly', d.opis));
-    if (d.blad) f.appendChild(el('div', 'opis zly', 'Nie działa: ' + d.blad));
-    if (d.poRestarcie) f.appendChild(el('div', 'opis slaby-maly', `Wersja ${d.nowaWersja || 'nowa'} zadziała po ponownym uruchomieniu LivePL.`));
-    if (d.id === 'rozszerzenia-chrome' && D.rozszerzenia) {
-      f.appendChild(poz('plus', 'Rozszerzenia Chrome', { dalej: true, klik: () => { ekran = 'rozszerzenia'; rysuj(); } }));
-    }
-    if ((D.paneleDodatkow || {})[d.id]) {
-      f.appendChild(poz('ustawienia', 'Ustawienia „' + d.nazwa + '”', { dalej: true, klik: () => { wybranyDodatek = d.id; dodatekWstecz = 'wtyczki'; ekran = 'dodatek'; rysuj(); } }));
-    }
-    f.appendChild(poz('kosz', 'Usuń wtyczkę „' + d.nazwa + '”', { akcja: 'dodatek-usun', arg: d.id, czerwona: true }));
-  }
-  // nasze wtyczki do zainstalowania jednym kliknięciem (src/katalog-dodatkow.js)
   const K = D.katalog || { dodatki: [] };
-  const doWgrania = K.dodatki.filter(d => !d.wgrana || d.wgrana !== d.wersja);
-  f.appendChild(kreska());
-  f.appendChild(el('div', 'opis', 'Nasze wtyczki do zainstalowania'));
-  if (!doWgrania.length) f.appendChild(el('div', 'opis slaby-maly', 'Masz już wszystkie nasze wtyczki dla tego komputera.'));
-  for (const d of doWgrania) {
-    const nowsza = d.wgrana ? ` (nowa wersja ${d.wersja})` : '';
-    if (K.instaluje === d.id) {
-      f.appendChild(el('div', 'opis', `Instaluję „${d.nazwa}”…`));
-    } else {
-      f.appendChild(poz('pobrane', `${d.wgrana ? 'Zaktualizuj' : 'Zainstaluj'} „${d.nazwa}”${nowsza}`, { akcja: 'dodatek-zainstaluj', arg: d.id }));
-    }
-    if (d.opis) f.appendChild(el('div', 'opis slaby-maly', d.opis));
-  }
-  f.appendChild(kreska());
-  f.appendChild(poz('plus', 'Wgraj wtyczkę z pliku…', { akcja: 'dodatek-z-pliku' }));
-  f.appendChild(poz('pobrane', 'Strona z wtyczkami (app.livepl.eu)', { akcja: 'dodatki-strona' }));
 
-  f.appendChild(kreska());
-  f.appendChild(poz('przywroc', 'Sprawdź nowe wtyczki', { akcja: 'wtyczki-sprawdz' }));
-  if (W.sprawdzono) f.appendChild(el('div', 'opis slaby-maly', 'Sprawdzono: ' + new Date(W.sprawdzono).toLocaleString('pl-PL')));
+  const n = el('div', 'ow-glowa');
+  const tytul = el('div', 'ow-tytul');
+  tytul.appendChild(el('b', '', 'Wtyczki'));
+  const x = el('button', 'maly');
+  x.type = 'button';
+  x.title = 'Zamknij (Esc)';
+  x.setAttribute('aria-label', 'Zamknij');
+  x.appendChild(ikonaEl('zamknij'));
+  x.addEventListener('click', () => P.akcja('zamknij-panel'));
+  n.append(tytul, x);
+  f.appendChild(n);
+
+  const lista = el('div', 'ow-lista');
+  lista.setAttribute('role', 'list');
+  const wKatalogu = new Set(K.dodatki.map(d => d.id));
+  for (const d of K.dodatki) lista.appendChild(wierszWtyczki(d, zPliku.find(w => w.id === d.id), K));
+  for (const w of zPliku) if (!wKatalogu.has(w.id)) lista.appendChild(wierszWtyczki(null, w, K)); // tylko z pliku
+  if (!lista.children.length) lista.appendChild(el('div', 'opis', 'Na razie nie ma wtyczek dla tego komputera.'));
+  f.appendChild(lista);
+
+  // poprawki stron przychodzą z serwera bez nowej wersji LivePL; pokazujemy je tylko, gdy jakieś są
+  if (W.wtyczki.length) {
+    f.appendChild(el('div', 'sekcja-tytul', 'Poprawki stron'));
+    f.appendChild(el('div', 'opis slaby-maly', 'Przychodzą same, bez nowej wersji LivePL. Włączona działa od razu, wyłączona znika po odświeżeniu strony.'));
+    for (const w of W.wtyczki) {
+      const b = el('button', 'poz');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitemcheckbox');
+      b.setAttribute('aria-checked', String(!!w.wlaczona));
+      const pole = el('span', 'pole' + (w.wlaczona ? ' wl' : ''));
+      pole.appendChild(ikonaEl('znacznik'));
+      b.append(pole, el('span', 'tekst', w.nazwa + (w.wersja ? ` (${w.wersja})` : '')));
+      b.addEventListener('click', () => { w.wlaczona = !w.wlaczona; P.akcja('wtyczka', w.id); rysuj(); });
+      f.appendChild(b);
+      f.appendChild(el('div', 'opis slaby-maly', [w.opis, 'Strony: ' + w.strony].filter(Boolean).join(' · ')));
+    }
+  }
+  const blad = K.blad || W.blad;
+  if (blad) f.appendChild(el('div', 'opis zly', 'Nie udało się sprawdzić nowych wtyczek: ' + blad));
+
+  const stopka = el('div', 'ow-stopka');
+  stopka.append(
+    przyciskOkna('Wgraj z pliku…', () => P.akcja('dodatek-z-pliku'), 'tekstowy'),
+    przyciskOkna('Strona z wtyczkami', () => P.akcja('dodatki-strona'), 'tekstowy'),
+    przyciskOkna('Sprawdź nowe', () => P.akcja('wtyczki-sprawdz'), 'tekstowy')
+  );
+  const kiedy = W.sprawdzono || K.sprawdzono;
+  if (kiedy) {
+    stopka.appendChild(el('span', 'ow-kiedy',
+      'Sprawdzono ' + new Date(kiedy).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })));
+  }
+  f.appendChild(stopka);
   return f;
+}
+
+function przyciskOkna(tekst, klik, klasa) {
+  const b = el('button', 'przycisk' + (klasa ? ' ' + klasa : ''), tekst);
+  b.type = 'button';
+  b.addEventListener('click', klik);
+  return b;
+}
+
+// czy wersja a (np. z katalogu) jest nowsza niż b (wgrana)
+function nowszaWersja(a, b) {
+  const x = String(a || '').split('.').map(Number);
+  const y = String(b || '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
+// wiersz jednej wtyczki: d z naszego katalogu (null, gdy wtyczka jest tylko z pliku), w wgrana (undefined, gdy nie ma)
+function wierszWtyczki(d, w, K) {
+  const id = d ? d.id : w.id;
+  const nazwa = d ? d.nazwa : w.nazwa;
+  const r = el('div', 'ow-wiersz');
+  r.setAttribute('role', 'listitem');
+  r.appendChild(ikonaEl((d && d.ikona) || 'puzel'));
+
+  const tresc = el('div', 'ow-tresc');
+  const t = el('div', 'ow-nazwa');
+  t.appendChild(el('b', '', nazwa));
+  const dziala = w && !w.blad;
+  const wersja = (w && w.wersja) || (d && d.wersja);
+  if (wersja) t.appendChild(el('span', '', wersja + (dziala ? ' · zainstalowana' : '')));
+  tresc.appendChild(t);
+  const opis = (d && d.opis) || (w && w.opis);
+  if (opis) tresc.appendChild(el('div', 'ow-opis', opis));
+  if (w && w.blad) tresc.appendChild(el('div', 'ow-opis zly', 'Nie działa: ' + w.blad));
+  if (w && w.poRestarcie) tresc.appendChild(el('div', 'ow-opis', `Wersja ${w.nowaWersja || 'nowa'} zadziała po ponownym uruchomieniu LivePL.`));
+
+  const akcje = el('div', 'ow-akcje');
+  if (K.instaluje === id) {
+    const b = przyciskOkna('Instaluję…', () => {}, 'czerwony');
+    b.disabled = true;
+    akcje.appendChild(b);
+  } else if (d && (!w || w.blad || nowszaWersja(d.wersja, w.wersja))) {
+    const tekst = !w ? 'Zainstaluj' : w.blad ? 'Zainstaluj ponownie' : 'Zaktualizuj do ' + d.wersja;
+    const b = przyciskOkna(tekst, () => P.akcja('dodatek-zainstaluj', id), 'czerwony');
+    b.setAttribute('aria-label', `${tekst}: ${nazwa}`);
+    if (K.instaluje) b.disabled = true; // jedna instalacja naraz
+    akcje.appendChild(b);
+  }
+  if (dziala && (D.paneleDodatkow || {})[id]) {
+    akcje.appendChild(przyciskOkna('Ustawienia', () => {
+      wybranyDodatek = id; dodatekWstecz = 'wtyczki'; podstronaDodatku = null; ekran = 'dodatek'; rysuj();
+    }));
+  } else if (dziala && id === 'rozszerzenia-chrome' && D.rozszerzenia) {
+    akcje.appendChild(przyciskOkna('Rozszerzenia', () => { ekran = 'rozszerzenia'; rysuj(); }));
+  }
+  if (w) {
+    const u = przyciskOkna('Usuń', () => P.akcja('dodatek-usun', id), 'tekstowy usun');
+    u.setAttribute('aria-label', `Usuń wtyczkę ${nazwa}`);
+    akcje.appendChild(u);
+  }
+  r.append(tresc, akcje);
+  return r;
 }
 
 // okienko wtyczki, a gdy jej jeszcze nie ma: pytanie, czy ją zainstalować (wtyczka z naszego katalogu)
@@ -295,7 +370,6 @@ function ekranZaproszenie() {
   f.appendChild(naglowek(d ? d.nazwa : 'Wtyczka', dodatekWstecz));
   if (!d) { f.appendChild(el('div', 'opis', 'Tej wtyczki nie ma dla tego komputera.')); return f; }
   if (d.opis) f.appendChild(el('div', 'opis', d.opis));
-  f.appendChild(el('div', 'opis', `Zainstalować wtyczkę „${d.nazwa}”? Jest od Live Production, bezpłatna i nieobowiązkowa. Usuniesz ją w każdej chwili w Ustawienia → Wtyczki.`));
   if (K.instaluje === id) f.appendChild(el('div', 'opis sekcja', `Instaluję „${d.nazwa}”…`));
   else {
     f.appendChild(poz('pobrane', 'Zainstaluj', { akcja: 'dodatek-zainstaluj', arg: id }));
@@ -438,7 +512,7 @@ function ekranUprawnienia() {
 function ekranRozszerzenia() {
   if (!D.rozszerzenia) { ekran = 'wtyczki'; return ekranWtyczki(); } // wtyczka usunięta albo jeszcze niewgrana
   const f = document.createDocumentFragment();
-  f.appendChild(naglowek('Rozszerzenia Chrome', 'ustawienia'));
+  f.appendChild(naglowek('Rozszerzenia Chrome', D.rodzaj === 'wtyczki' ? 'wtyczki' : 'ustawienia'));
   const R = D.rozszerzenia;
   f.appendChild(el('div', 'opis', 'Rozszerzenia działają na stronach wczytanych po dodaniu. Silnik LivePL obsługuje część możliwości Chrome: skrypty na stronach i zapis danych tak, przyciski rozszerzeń na pasku będą w kolejnej wersji.'));
   if (!R.length) f.appendChild(el('div', 'opis', 'Nie masz jeszcze żadnych rozszerzeń.'));

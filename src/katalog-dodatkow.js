@@ -18,28 +18,33 @@ const MAKS_LISTY = 256 * 1024;
 const MAKS_PLIKU = 5 * 1024 * 1024; // jak w src/dodatki.js
 
 // systemy: puste = wszystkie; win32, darwin, linux
+// ikona: nazwa z ui/ikony.js w oknie wtyczek; opis: krótko, co wtyczka daje
+// (Karol, 6.12: „okno … ikony i przycisk instaluj z jakimś opisem co to daje”)
 const WBUDOWANY = [
-  {
-    id: 'rozszerzenia-chrome',
-    nazwa: 'Rozszerzenia Chrome',
-    opis: 'Dodawanie rozszerzeń Chrome z pliku .crx / .zip albo z folderu.',
-    wersja: '1.0.0',
-    plik: 'https://app.livepl.eu/pobierz/LivePL-Rozszerzenia-Chrome-1.0.0.livepl-dodatek',
-    systemy: ['win32']
-  },
   {
     id: 'dostepnosc',
     nazwa: 'Dostępność',
-    opis: 'Dla osób słabowidzących i z niepełnosprawnościami (WCAG 2.1): powiększenie, wysoki kontrast, czytelny tekst, duży kursor, linijka i czytanie na głos.',
+    opis: 'Powiększenie, wysoki kontrast, duży kursor, linijka i czytanie stron na głos. Dla osób słabowidzących (WCAG 2.1).',
+    ikona: 'dostepnosc',
     wersja: '1.0.0',
     plik: 'https://app.livepl.eu/pobierz/LivePL-Dostepnosc-1.0.0.livepl-dodatek'
   },
   {
     id: 'dyktowanie',
     nazwa: 'Dyktowanie',
-    opis: 'Mikrofon obok pobranych plików: mówisz, a LivePL pisze w polu z kursorem na każdej stronie. Rozpoznawanie mowy na tym komputerze, bez wysyłania głosu do internetu.',
+    opis: 'Mówisz, a LivePL pisze w polu z kursorem. Głos zostaje na tym komputerze. Przy pierwszym użyciu pobiera model mowy (280 MB).',
+    ikona: 'mikrofon',
     wersja: '1.0.0',
     plik: 'https://app.livepl.eu/pobierz/LivePL-Dyktowanie-1.0.0.livepl-dodatek'
+  },
+  {
+    id: 'rozszerzenia-chrome',
+    nazwa: 'Rozszerzenia Chrome',
+    opis: 'Rozszerzenia z Chrome w LivePL. Dodajesz je z pliku .crx lub .zip albo z folderu.',
+    ikona: 'puzel',
+    wersja: '1.0.0',
+    plik: 'https://app.livepl.eu/pobierz/LivePL-Rozszerzenia-Chrome-1.0.0.livepl-dodatek',
+    systemy: ['win32']
   }
 ];
 
@@ -51,6 +56,7 @@ function poprawny(d) {
     typeof d.wersja === 'string' && /^\d+\.\d+\.\d+$/.test(d.wersja) &&
     typeof d.plik === 'string' && ZAUFANE.test(d.plik) &&
     (d.opis == null || (typeof d.opis === 'string' && d.opis.length <= 300)) &&
+    (d.ikona == null || (typeof d.ikona === 'string' && /^[a-z0-9-]{1,30}$/.test(d.ikona))) &&
     (d.systemy == null || (Array.isArray(d.systemy) && d.systemy.every(s => typeof s === 'string')));
 }
 

@@ -42,6 +42,8 @@ window.IKONY = {
   folder: '<path d="M3.5 7.5c0-1.1.9-2 2-2h4l2 2.2h7c1.1 0 2 .9 2 2v7.8c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z"/>',
   ustawienia: '<path d="M4.5 7h9M17.5 7h2M4.5 17h2M10.5 17h9"/><circle cx="15.5" cy="7" r="2"/><circle cx="8.5" cy="17" r="2"/>',
   kod: '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/>',
+  // klocek układanki: wtyczki LivePL
+  puzel: '<path d="M4 8h4.2a2.4 2.4 0 1 1 3.6 0H16v4.2a2.4 2.4 0 1 1 0 3.6V20h-4.2a2.4 2.4 0 1 0-3.6 0H4v-4.2a2.4 2.4 0 1 0 0-3.6z"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
   wyjscie: '<path d="M12 4v7"/><path d="M7.4 6.9a7 7 0 1 0 9.2 0"/>',
   przywroc: '<path d="M5 12.2a7 7 0 1 0 2.1-5"/><path d="M4.8 4.6v3.9h3.9"/>',

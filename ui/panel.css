@@ -428,3 +428,32 @@ select.pole-tekstu option { background: var(--tlo, #fff); color: var(--tekst); }
   cursor: text;
 }
 .opis.slaby-maly { font-size: 11px; color: var(--slaby); padding-top: 0; }
+
+/* okno wtyczek na środku LivePL (projekt w Figmie: plik z grafikami LivePL, strona „Okno wtyczek”) */
+.okno-wtyczek { padding: 2px 0 0; }
+.ow-glowa { display: flex; align-items: center; padding: 4px 0 8px 12px; }
+.ow-tytul { flex: 1; }
+.ow-tytul b { display: block; font-size: 15px; font-weight: 600; }
+.ow-lista { border-top: 1px solid var(--kreska); margin: 0 6px; }
+.ow-wiersz { display: flex; gap: 14px; align-items: flex-start; padding: 14px 6px; border-bottom: 1px solid var(--kreska); }
+.ow-wiersz > .ik { width: 20px; height: 20px; margin-top: 1px; color: var(--tekst); }
+.ow-tresc { flex: 1; min-width: 0; }
+.ow-nazwa { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.ow-nazwa b { font-size: 13.5px; font-weight: 600; }
+.ow-nazwa span { color: var(--bardzo-slaby); font-size: 12px; }
+.ow-opis { margin-top: 3px; color: var(--slaby); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.ow-opis.zly { color: var(--czerwony-tekst); }
+.ow-akcje { display: flex; gap: 6px; align-items: center; flex: none; }
+.ow-akcje .przycisk { height: 28px; font-size: 12.5px; padding: 0 12px; }
+.ow-akcje .przycisk.tekstowy { padding: 0 8px; }
+.przycisk.tekstowy.usun:hover { color: var(--czerwony-tekst); }
+.ow-stopka { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 8px 0 4px; }
+.ow-stopka .przycisk { height: 28px; }
+.ow-kiedy { margin-left: auto; padding: 0 6px; color: var(--bardzo-slaby); font-size: 11px; }
+
+/* ten sam ekran w wąskim panelu (np. po usunięciu wtyczki z jej własnego okienka): przyciski pod opisem */
+@media (max-width: 460px) {
+  .ow-wiersz { flex-wrap: wrap; }
+  .ow-tresc { flex-basis: calc(100% - 34px); }
+  .ow-akcje { margin-left: 34px; flex-wrap: wrap; }
+}
