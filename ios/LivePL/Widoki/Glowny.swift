@@ -73,6 +73,9 @@ struct PasekProgramow: View {
                                         Label("Zamknij \(program.krotkaNazwa)", systemImage: "xmark")
                                     }
                                 }
+                                Button { withAnimation(.snappy) { p.ustawNaPasku(program, false) } } label: {
+                                    Label("Usuń z paska", systemImage: "minus.circle")
+                                }
                             }
                         }
                     }
