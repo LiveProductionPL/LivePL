@@ -6,7 +6,8 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 contextBridge.exposeInMainWorld('__livepl', {
   pokaz: () => ipcRenderer.send('strona:pokaz'),
   powiadomienie: (tytul, tresc) => ipcRenderer.send('strona:powiadomienie', String(tytul || '').slice(0, 200), String(tresc || '').slice(0, 300)),
-  mediaZgoda: () => ipcRenderer.invoke('strona:media-zgoda')
+  mediaZgoda: () => ipcRenderer.invoke('strona:media-zgoda'),
+  odznaka: (n) => ipcRenderer.send('strona:odznaka', Number.isInteger(n) ? n : 0)
 });
 
 // strona nowej karty LivePL (plik ui/nowa.html): dodawanie strony na pasek
@@ -131,6 +132,21 @@ webFrame.executeJavaScript(`(() => {
   Powiadomienie.requestPermission = (...a) => N.requestPermission(...a);
   Powiadomienie.__livepl = true;
   window.Notification = Powiadomienie;
+})();`).catch(() => {});
+
+// Odznaka aplikacji (Badging API): komunikatory i poczty podają nią liczbę nowych wiadomości; LivePL pokazuje ją
+// przy ikonie strony na pasku, tak jak liczbę z tytułu. Bez liczby (sama kropka) liczy się jako 1.
+webFrame.executeJavaScript(`(() => {
+  const nav = navigator;
+  if (nav.__liveplOdznaka) return;
+  Object.defineProperty(nav, '__liveplOdznaka', { value: true });
+  const wyslij = (n) => { try { window.__livepl.odznaka(n); } catch (e) {} };
+  nav.setAppBadge = function (n) {
+    const x = n === undefined ? 1 : Number(n);
+    wyslij(Number.isFinite(x) && x > 0 ? Math.min(Math.floor(x), 99999) : 0);
+    return Promise.resolve();
+  };
+  nav.clearAppBadge = function () { wyslij(0); return Promise.resolve(); };
 })();`).catch(() => {});
 
 // Kamera i mikrofon: strona bez zgody nie wylicza urządzeń. Skrypty zabezpieczające banków i czaty (Messenger)

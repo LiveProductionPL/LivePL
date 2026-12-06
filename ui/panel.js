@@ -238,8 +238,24 @@ function ekranWtyczki() {
     }
     f.appendChild(poz('kosz', 'Usuń wtyczkę „' + d.nazwa + '”', { akcja: 'dodatek-usun', arg: d.id, czerwona: true }));
   }
+  // nasze wtyczki do zainstalowania jednym kliknięciem (src/katalog-dodatkow.js)
+  const K = D.katalog || { dodatki: [] };
+  const doWgrania = K.dodatki.filter(d => !d.wgrana || d.wgrana !== d.wersja);
+  f.appendChild(kreska());
+  f.appendChild(el('div', 'opis', 'Nasze wtyczki do zainstalowania'));
+  if (!doWgrania.length) f.appendChild(el('div', 'opis slaby-maly', 'Masz już wszystkie nasze wtyczki dla tego komputera.'));
+  for (const d of doWgrania) {
+    const nowsza = d.wgrana ? ` (nowa wersja ${d.wersja})` : '';
+    if (K.instaluje === d.id) {
+      f.appendChild(el('div', 'opis', `Instaluję „${d.nazwa}”…`));
+    } else {
+      f.appendChild(poz('pobrane', `${d.wgrana ? 'Zaktualizuj' : 'Zainstaluj'} „${d.nazwa}”${nowsza}`, { akcja: 'dodatek-zainstaluj', arg: d.id }));
+    }
+    if (d.opis) f.appendChild(el('div', 'opis slaby-maly', d.opis));
+  }
+  f.appendChild(kreska());
   f.appendChild(poz('plus', 'Wgraj wtyczkę z pliku…', { akcja: 'dodatek-z-pliku' }));
-  f.appendChild(poz('pobrane', 'Wtyczki do pobrania (app.livepl.eu)', { akcja: 'dodatki-strona' }));
+  f.appendChild(poz('pobrane', 'Strona z wtyczkami (app.livepl.eu)', { akcja: 'dodatki-strona' }));
 
   f.appendChild(kreska());
   f.appendChild(poz('przywroc', 'Sprawdź nowe wtyczki', { akcja: 'wtyczki-sprawdz' }));
@@ -1379,6 +1395,19 @@ function ekranProgram() {
   f.appendChild(poz('zewnetrzna', 'Otwórz w zwykłej przeglądarce', { akcja: 'program-zewnetrzna', arg: p.id }));
   f.appendChild(poz('kopiuj', 'Kopiuj adres', { akcja: 'program-kopiuj', arg: p.id }));
   f.appendChild(poz('olowek', p.podpis ? `Podpis pod ikoną: „${p.podpis}”` : 'Dodaj podpis pod ikoną', { dalej: true, klik: () => { ekran = 'podpis-ikony'; rysuj(); } }));
+  if (p.wlasny) {
+    // komunikator albo poczta: strona działa w tle i liczy nowe wiadomości (src/main.js, czyKomunikator)
+    const b = el('button', 'poz');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitemcheckbox');
+    b.setAttribute('aria-checked', String(!!p.wiadomosci));
+    const pole = el('span', 'pole' + (p.wiadomosci ? ' wl' : ''));
+    pole.appendChild(ikonaEl('znacznik'));
+    b.append(pole, el('span', 'tekst', 'Sprawdzaj nowe wiadomości w tle'));
+    b.addEventListener('click', () => { p.wiadomosci = !p.wiadomosci; P.akcja('program-wiadomosci', p.id); rysuj(); });
+    f.appendChild(b);
+    f.appendChild(el('div', 'opis slaby-maly', 'Licznik i powiadomienia bez otwierania strony. Komunikatory i poczty mają to włączone same.'));
+  }
   f.appendChild(kreska());
   if (p.wlasny) {
     f.appendChild(poz('odepnij', 'Odepnij z paska', { akcja: 'program-odepnij', arg: p.id, czerwona: true }));

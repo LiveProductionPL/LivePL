@@ -65,6 +65,7 @@ function znak(p) {
     img.src = p.obrazek;
     obraz.appendChild(img);
     z.classList.add('z-obrazkiem');
+    if (p.szeroki) z.classList.add('szeroki'); // szerokie logo (Live Production, TVML), nie kwadratowa ikona
     z.appendChild(obraz);
   } else if (p.wlasny) {
     z.classList.add('literka');
@@ -109,6 +110,7 @@ function maly(p) {
   a.href = p.adres;
   a.appendChild(znak(p));
   const t = document.createElement('span');
+  t.className = 'maly-tekst';
   const b = document.createElement('b');
   b.textContent = p.nazwa;
   const s = document.createElement('small');

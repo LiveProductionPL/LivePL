@@ -51,17 +51,31 @@
     "opis": "Strefa klienta LivePL"
   },
   {
+    "id": "aplikacje",
+    "nazwa": "Aplikacje LivePL",
+    "skrot": "Aplikacje",
+    "adres": "https://app.livepl.eu/",
+    "ikona": "pobrane",
+    "obrazek": "assets/programy/aplikacje.png",
+    "ukryty": true,
+    "opis": "Pobierz LivePL i wtyczki"
+  },
+  {
     "id": "sevetoo",
-    "nazwa": "Sevetoo",
+    "nazwa": "hype korepetycje",
+    "skrot": "hype",
     "adres": "https://sevetoo.livepl.eu/",
     "ikona": "lekcje",
-    "ukryty": true
+    "obrazek": "assets/programy/hype.svg",
+    "ukryty": true,
+    "opis": "Korepetycje online"
   },
   {
     "id": "egzamin",
     "nazwa": "Egzamin",
     "adres": "https://egzamin.info.pl/",
     "ikona": "egzamin",
+    "obrazek": "assets/programy/egzamin.png",
     "ukryty": true
   },
   {

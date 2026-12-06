@@ -13,6 +13,7 @@ const { execFile, execFileSync } = require('child_process');
 const aktualizacje = require('./aktualizacje');
 const wtyczki = require('./wtyczki');
 const dodatki = require('./dodatki');
+const katalogDodatkow = require('./katalog-dodatkow'); // nasze wtyczki do zainstalowania jednym kliknięciem
 // Rozszerzenia Chrome to osobny, nieobowiązkowy dodatek (dodatki/rozszerzenia-chrome): null, gdy nie jest zainstalowany
 const rozszerzenia = () => dodatki.modul('rozszerzenia-chrome');
 const ADRES_DODATKOW = 'https://app.livepl.eu/#dodatki';
@@ -244,6 +245,7 @@ function zbudujProgramy() {
     ikonka: bezpiecznaIkonka(s.ikonka),
     ikonkaZ: typeof s.ikonkaZ === 'string' ? s.ikonkaZ : '',
     wlasny: true,
+    wTle: czyKomunikator(s),
     host: hostZ(s.adres)
   }));
   programy = ulozWedlugKolejnosci([...podstawowe, ...wlasne]);
@@ -561,10 +563,40 @@ function poprawnaWysokoscProgramow(h) {
   return Number.isInteger(h) && h >= 40 && h <= WSZYSTKIE_PROGRAMY ? h : null;
 }
 
+// Liczba nowych wiadomości z tytułu strony. Komunikatory i poczty zapisują ją różnie (Karol, 6.12: „pokazują
+// się nowe wiadomości na FB, nasza poczta, ale już inne programy nie”):
+// „(3) Facebook”, „[3] Discord”, „(99+) WhatsApp”; „3 nieprzeczytane”, „(2 unread) Yahoo”, „5 nowych wiadomości”;
+// „Odebrane (3) – Gmail”, „Poczta Interia (3)”, „Inbox (1,234) – Zoho Mail” (liczba w nawiasie przy słowach
+// od poczty i wiadomości; same lata w nawiasie, np. „(2024)”, się nie liczą).
+const SLOWA_WIADOMOSCI = /poczt|mail|odebrane|skrzynk|inbox|wiadomo|messag|czat|chat|messenger|komunikat|rozmow/i;
 function licznikZTytulu(tytul) {
   const t = String(tytul || '');
-  const m = t.match(/^\s*\((\d+)\)/) || t.match(/(\d+)\s+nieprzeczytan/i);
-  return m ? Number(m[1]) : 0;
+  const liczba = (s) => Number(String(s).replace(/[\s,.  ]/g, ''));
+  let m = t.match(/^\s*[(\[](\d{1,5})\+?[)\]]/);
+  if (m) return liczba(m[1]);
+  m = t.match(/(\d{1,5})\+?\s*(?:nieprzeczytan|nowe wiadomo|nowych wiadomo|nowa wiadomo|nowe powiadomie|unread|new messages?)/i);
+  if (m) return liczba(m[1]);
+  if (SLOWA_WIADOMOSCI.test(t)) {
+    m = t.match(/[(\[](\d{1,3}(?:[ ,.  ]\d{3})*)\+?[)\]]/);
+    if (m) return liczba(m[1]);
+  }
+  return 0;
+}
+
+// Strony z wiadomościami: znane komunikatory i poczty (też pod adresem poczta.*, mail.*, webmail.*, chat.*).
+// Przypięta na pasku taka strona działa w tle jak nasza Poczta: ładuje się po starcie i nie usypia, żeby
+// licznik i powiadomienia przychodziły bez otwierania jej. Każda inna przypięta strona, która raz pokaże licznik,
+// dostaje to samo (s.wiadomosci = true); wyłącza się to prawym klikiem na ikonie (s.wiadomosci = false).
+const KOMUNIKATORY = /(^|\.)(facebook\.com|messenger\.com|whatsapp\.com|instagram\.com|linkedin\.com|x\.com|twitter\.com|discord\.com|slack\.com|telegram\.org|teams\.microsoft\.com|teams\.live\.com|teams\.cloud\.microsoft|outlook\.live\.com|outlook\.office\.com|outlook\.office365\.com|outlook\.cloud\.microsoft|mail\.google\.com|chat\.google\.com|mail\.proton\.me|mail\.yahoo\.com|mail\.zoho\.com|mail\.zoho\.eu|poczta\.onet\.pl|poczta\.wp\.pl|poczta\.interia\.pl|poczta\.o2\.pl|poczta\.gazeta\.pl|web\.skype\.com|signal\.org|viber\.com|web\.threema\.ch)$/i;
+function czyKomunikatorAdres(adres) {
+  const h = hostZ(adres);
+  if (!h) return false;
+  return KOMUNIKATORY.test(h) || /^(poczta|mail|webmail|chat|czat)\./i.test(h);
+}
+function czyKomunikator(s) {
+  if (!s) return false;
+  if (s.wiadomosci === true || s.wiadomosci === false) return s.wiadomosci;
+  return czyKomunikatorAdres(s.adres);
 }
 
 // ---------------------------------------------------------------- okno i karty
@@ -684,10 +716,17 @@ function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false
   return k;
 }
 
+// klik w logo LivePL (Karol, 6.12: „jak kliknę na logo, też powinna pokazać się strona startowa”):
+// otwarta, pusta strona startowa zostaje użyta ponownie, żeby nie mnożyć kart
+function stronaStartowa() {
+  const pusta = [...karty.values()].find(x => x.nowa && !x.program);
+  if (pusta) aktywuj(pusta.id); else nowaKarta(null);
+}
+
 function otworzStroneNowejKarty(k) {
   // oba obrazki: strona sama wybiera dzienny albo nocny, także po przełączeniu trybu przy otwartej karcie
   const opis = p => ({
-    nazwa: p.nazwa, opis: p.opis || '', ikona: p.ikona, adres: p.adres, wlasny: !!p.wlasny,
+    nazwa: p.nazwa, opis: p.opis || '', ikona: p.ikona, adres: p.adres, wlasny: !!p.wlasny, szeroki: !!p.szeroki,
     obrazek: p.obrazek ? '../' + p.obrazek : '', obrazekNoc: p.obrazekNoc ? '../' + p.obrazekNoc : ''
   });
   // schowane z paska programy LivePL dalej są pod ręką jako kafelki (otwierają się jak zwykłe strony)
@@ -789,6 +828,7 @@ const USYPIANIE_PO = (Number(process.env.LIVEPL_USYPIANIE_S) || 30 * 60) * 1000;
 function mozeSpac(k, teraz) {
   if (k.id === aktywnaId || k.odlozona || k.usypianie || k.nowa || k.blad || k.laduje) return false;
   if (k.program && k.program.wTle) return false;
+  if (k.znany > 0 || (!k.program && czyKomunikatorAdres(k.adres))) return false;
   if (pelnyEkran === k.id) return false;
   if (teraz - (k.ostatnio || teraz) < USYPIANIE_PO) return false;
   if (!/^https?:/i.test(k.adres || '')) return false;
@@ -893,7 +933,8 @@ async function usunRozszerzenie(katalog) {
 // ---------------------------------------------------------------- dodatki LivePL (src/dodatki.js)
 
 // Nieobowiązkowy plik .livepl-dodatek od Live Production: okienko z nazwą i wersją, instalacja tylko po zgodzie.
-async function zainstalujDodatek(sciezka) {
+// bezPytania: ktoś już kliknął „Zainstaluj” w okienku LivePL (katalog wtyczek), drugie pytanie byłoby powtórką.
+async function zainstalujDodatek(sciezka, { bezPytania = false } = {}) {
   let p;
   try {
     p = dodatki.przygotuj(sciezka);
@@ -901,7 +942,7 @@ async function zainstalujDodatek(sciezka) {
     await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie da się wgrać tej wtyczki', detail: e.message || String(e), noLink: true });
     return;
   }
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = bezPytania ? { response: 0 } : await dialog.showMessageBox(win, {
     type: 'question',
     title: 'Wtyczka LivePL',
     message: p.obecna ? `Zaktualizować wtyczkę „${p.nazwa}” z ${p.obecna} do ${p.wersja}?` : `Wgrać wtyczkę „${p.nazwa}” ${p.wersja}?`,
@@ -919,6 +960,35 @@ async function zainstalujDodatek(sciezka) {
     await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się wgrać wtyczki', detail: e.message || String(e), noLink: true });
   }
   if (panelStan) wyslijDoPanelu();
+}
+
+// katalog wtyczek: „Zainstaluj” pobiera plik z naszego serwera i od razu go wgrywa (podpis sprawdza src/dodatki.js)
+let instalowanyDodatek = null;
+async function zainstalujZKatalogu(id) {
+  if (instalowanyDodatek) return;
+  instalowanyDodatek = id;
+  if (panelStan) wyslijDoPanelu();
+  try {
+    const sciezka = await katalogDodatkow.pobierz(id);
+    await zainstalujDodatek(sciezka, { bezPytania: true });
+  } catch (e) {
+    await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się pobrać wtyczki', detail: e.message || String(e), noLink: true });
+  } finally {
+    instalowanyDodatek = null;
+    if (panelStan) wyslijDoPanelu();
+  }
+}
+
+function katalogDoPanelu() {
+  const wgrane = new Map(dodatki.stan().map(d => [d.id, d]));
+  return {
+    ...katalogDodatkow.stan(),
+    instaluje: instalowanyDodatek,
+    dodatki: katalogDodatkow.lista().map(d => {
+      const w = wgrane.get(d.id);
+      return { id: d.id, nazwa: d.nazwa, opis: d.opis || '', wersja: d.wersja, wgrana: w && !w.blad ? w.wersja : null };
+    })
+  };
 }
 
 async function dodatekZPliku() {
@@ -1143,7 +1213,8 @@ function migaj(k) {
 
 function policzNieprzeczytane(k, tytul) {
   if (k.blad) return;
-  const nowy = licznikZTytulu(tytul);
+  const nowy = Math.max(licznikZTytulu(tytul), k.odznaka || 0);
+  if (nowy > 0) zapamietajKomunikator(k);
   k.surowy = nowy;
   if (k.znany == null || Date.now() - (k.wczytanaO || 0) < START_LICZNIKA_MS) {
     clearTimeout(k.spadekLicznika);
@@ -1180,6 +1251,43 @@ function policzNieprzeczytane(k, tytul) {
   usunWiadomosci(w => w.licznik && w.kartaId === k.id);
   dodajWiadomosc(`${nazwaZrodla(k)}: nieprzeczytane ${nowy}`, { kartaId: k.id, licznik: true });
   migaj(k);
+}
+
+// przypięta strona pokazała licznik wiadomości: od teraz działa w tle (chyba że ktoś to wyłączył)
+function zapamietajKomunikator(k) {
+  const p = k.program;
+  if (!p || !p.wlasny || p.wTle) return;
+  const s = listaWlasnych().find(x => x.id === p.id);
+  if (!s || s.wiadomosci === false) return;
+  s.wiadomosci = true;
+  zapiszUstawienia();
+  zbudujProgramy();
+  try { k.wc.setBackgroundThrottling(false); } catch { /* karta zamknięta */ }
+}
+
+// prawy klik na przypiętej stronie → „Sprawdzaj nowe wiadomości w tle”
+function przelaczWiadomosci(id) {
+  const s = listaWlasnych().find(x => x.id === id);
+  if (!s) return;
+  s.wiadomosci = !czyKomunikator(s);
+  zapiszUstawienia();
+  zbudujProgramy();
+  const p = programy.find(x => x.id === id);
+  const k = karty.get(id);
+  if (k) { try { k.wc.setBackgroundThrottling(!s.wiadomosci); } catch { /* karta zamknięta */ } }
+  if (s.wiadomosci && p && !k) kartaProgramu(p);
+  dodajWiadomosc(s.wiadomosci
+    ? `${p ? p.nazwa : 'Strona'}: nowe wiadomości sprawdzane w tle`
+    : `${p ? p.nazwa : 'Strona'}: bez sprawdzania w tle (strona może zasnąć po pół godzinie)`, {}, 8000);
+  wyslijStan();
+}
+
+function wczytajKomunikatory() {
+  const doWczytania = programy.filter(p => p.wlasny && p.wTle && !karty.has(p.id)).map(p => p.id);
+  doWczytania.forEach((id, i) => setTimeout(() => {
+    const p = programy.find(x => x.id === id);
+    if (p && p.wTle && !karty.has(id)) { kartaProgramu(p); wyslijStan(); }
+  }, i * 2500));
 }
 
 function kliknietoWiadomosc(id) {
@@ -1332,6 +1440,8 @@ function podepnij(k) {
       dodajWiadomosc('Ta strona może być zawsze pod ręką: kliknij „Dodaj” u góry, obok adresu', {}, 30 * 1000);
     }
   });
+  // odznaka należy do strony: po przejściu na inną stronę liczy się od zera
+  wc.on('did-navigate', () => { k.odznaka = 0; });
   wc.on('page-favicon-updated', (e, ikony) => {
     k.ikonka = (ikony && ikony[0]) || null;
     zapamietajIkonke(k);
@@ -2190,7 +2300,7 @@ function danePanelu() {
     programMenu: (() => {
       const p = panelStan.programId ? programy.find(x => x.id === panelStan.programId) : null;
       return p ? {
-        id: p.id, nazwa: p.nazwa, adres: p.adres, wlasny: !!p.wlasny, podpis: podpisIkony(p.id),
+        id: p.id, nazwa: p.nazwa, adres: p.adres, wlasny: !!p.wlasny, podpis: podpisIkony(p.id), wiadomosci: !!p.wTle,
         wbudowany: programyPodstawowe.some(x => x.id === p.id)
       } : null;
     })(),
@@ -2200,6 +2310,7 @@ function danePanelu() {
     wtyczki: wtyczki.stan(),
     rozszerzenia: rozszerzenia() ? rozszerzenia().stan() : null, // null: dodatek nie jest zainstalowany
     dodatki: dodatki.stan(),
+    katalog: katalogDoPanelu(),
     folderPobranych: folderPobranych(),
     folderDanych: app.getPath('userData'),
     pobrane: pobrane.slice(0, 12).map(p => ({ id: p.id, nazwa: p.nazwa, stan: p.stan, procent: p.procent || 0 })),
@@ -2323,7 +2434,7 @@ function otworzOknoLicencji() {
 const ZOSTAW_OTWARTY = ['cert-osobisty-odswiez', 'zaufanie-odswiez', 'strona-dodaj', 'strona-nazwa', 'strona-usun',
   'haslo-usun', 'haslo-nigdy-usun', 'hasla-wlacz', 'hasla-odswiez', 'cert-win-odswiez', 'cert-win-kopiuj',
   'urzadzenie-zarejestruj', 'urzadzenie-sprawdz', 'zoom-', 'zoom+', 'zoom0', 'tlo', 'autostart', 'pobrany-anuluj', 'aktualizacje-sprawdz', 'aktualizacje-pobierz', 'auto-aktualizacje',
-  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns'];
+  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj'];
 
 function akcjaPanelu(nazwa, arg) {
   if (nazwa === 'zgoda-zawsze' || nazwa === 'zgoda-teraz' || nazwa === 'zgoda-nie') {
@@ -2507,6 +2618,9 @@ function akcjaPanelu(nazwa, arg) {
     case 'program-podpis':
       if (arg && typeof arg.id === 'string') ustawPodpisIkony(arg.id, arg.podpis);
       break;
+    case 'program-wiadomosci':
+      if (typeof arg === 'string') przelaczWiadomosci(arg);
+      break;
     case 'program-zewnetrzna': {
       const p = programy.find(x => x.id === arg);
       if (p) shell.openExternal(p.adres);
@@ -2542,7 +2656,11 @@ function akcjaPanelu(nazwa, arg) {
       wyslijDoPanelu();
       break;
     }
-    case 'wtyczki-sprawdz': wtyczki.sprawdz(); break;
+    case 'wtyczki-sprawdz':
+      wtyczki.sprawdz();
+      katalogDodatkow.odswiez().then(() => { if (panelStan) wyslijDoPanelu(); });
+      break;
+    case 'dodatek-zainstaluj': zainstalujZKatalogu(String(arg || '')); break;
     case 'rozszerzenie-dodaj': dodajRozszerzenie(arg === 'folder'); break;
     case 'rozszerzenie-przelacz': if (rozszerzenia()) rozszerzenia().przelacz(String(arg || '')).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
     case 'dodatek-z-pliku': dodatekZPliku(); break;
@@ -2930,6 +3048,7 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
     case 'karta': przejdzDo(a[0]); break;
     case 'zamknij': zamknij(a[0]); break;
     case 'nowa': nowaKarta(null); break;
+    case 'start': stronaStartowa(); break;
     case 'wstecz': if (k) k.wc.navigationHistory.goBack(); break;
     case 'dalej': if (k) k.wc.navigationHistory.goForward(); break;
     case 'odswiez': odswiez(k, false); break;
@@ -3234,6 +3353,15 @@ ipcMain.on('strona:powiadomienie', (e, tytul, tresc) => {
   ostatniePowiadomienie.set(k.id, teraz);
   dodajWiadomosc(`${nazwaZrodla(k)}: ${opis}`, { kartaId: k.id });
   migaj(k);
+});
+
+// odznaka strony (navigator.setAppBadge, np. Outlook, Teams, Google Chat): liczba nowych wiadomości obok tytułu
+ipcMain.on('strona:odznaka', (e, n) => {
+  const k = kartaDla(e.sender);
+  if (!k || !Number.isInteger(n) || n < 0 || n > 99999) return;
+  k.odznaka = n;
+  if (!k.nowa) policzNieprzeczytane(k, k.tytul);
+  wyslijStan();
 });
 
 // strona startowa (nowa karta): „Dodaj stronę na pasek” bez otwierania menu
@@ -3541,6 +3669,8 @@ app.whenReady().then(() => {
   // po włączeniu strona startowa (nowa karta); Poczta ładuje się w tle, żeby działały powiadomienia
   for (const p of programy) if (p.przyStarcie) kartaProgramu(p);
   if (!przywrocSesje()) nowaKarta(null);
+  // przypięte komunikatory i poczty (Messenger, WhatsApp, Gmail…): w tle, po kolei, żeby liczyły nowe wiadomości
+  setTimeout(wczytajKomunikatory, 4000);
 
   // dostęp dla AI (domyślnie wyłączony): moduł dostaje tylko to, czego potrzebuje do kart
   dostepAI.uruchom({

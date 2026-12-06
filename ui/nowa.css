@@ -50,9 +50,10 @@ kbd {
 
 /* ---------------------------------------------------------------- na pasku */
 
+/* bloki wypełniają cały wiersz, a logo i napisy stoją na środku bloku (Karol, 6.12: „ikony nie są wyśrodkowane i napisy”) */
 .kafle {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
 }
 
@@ -60,8 +61,10 @@ kbd {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 14px;
-  padding: 18px;
+  padding: 22px 18px 18px;
   border-radius: 14px;
   border: 1px solid var(--ramka);
   background: var(--karta);
@@ -85,15 +88,15 @@ kbd {
 }
 
 .znak .ik { width: 24px; height: 24px; }
-.znak.z-obrazkiem { width: auto; min-width: 48px; padding: 0 8px; background: none; justify-content: start; }
+.znak.z-obrazkiem { width: auto; min-width: 48px; padding: 0; background: none; }
 .znak picture { display: grid; place-items: center; }
-.znak .obrazek { max-width: 92px; max-height: 44px; object-fit: contain; }
+.znak .obrazek { display: block; max-width: 92px; max-height: 44px; object-fit: contain; border-radius: 11px; }
 .znak.literka { font-size: 20px; font-weight: 700; color: var(--tekst); background: color-mix(in srgb, var(--slaby) 16%, transparent); }
 
-.kafel-tekst { display: flex; flex-direction: column; min-width: 0; }
+.kafel-tekst { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; }
 .kafel b { font-size: 15px; font-weight: 600; }
 .kafel-opis { color: var(--slaby); font-size: 13px; }
-.kafel small { color: var(--slaby); font-size: 12px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kafel small { max-width: 100%; color: var(--slaby); font-size: 12px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kafel .skrot { position: absolute; top: 14px; right: 14px; opacity: 0; transition: opacity 0.12s; }
 .kafel:hover .skrot { opacity: 1; }
 
@@ -117,9 +120,14 @@ kbd {
 }
 
 .maly-kafel:hover { background: var(--karta); border-color: var(--ramka); }
-.maly-kafel .znak { width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--slaby) 14%, transparent); color: var(--tekst); }
+.maly-kafel .znak { width: 36px; height: 36px; min-width: 36px; padding: 0; border-radius: 10px; background: color-mix(in srgb, var(--slaby) 14%, transparent); color: var(--tekst); }
 .maly-kafel .znak .ik { width: 20px; height: 20px; }
-.maly-kafel span { display: flex; flex-direction: column; min-width: 0; }
+.maly-kafel .znak.z-obrazkiem { background: none; }
+.maly-kafel .znak .obrazek { max-width: 36px; max-height: 36px; border-radius: 10px; }
+.maly-kafel .znak.szeroki { width: 56px; min-width: 56px; }
+.maly-kafel .znak.szeroki .obrazek { max-width: 56px; max-height: 30px; }
+/* tylko napisy: dawniej „.maly-kafel span” łapało też kwadrat z ikoną i psuło jego wyśrodkowanie (ikona przy górnej krawędzi) */
+.maly-tekst { display: flex; flex-direction: column; min-width: 0; }
 .maly-kafel b { font-weight: 600; }
 .maly-kafel small { color: var(--slaby); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

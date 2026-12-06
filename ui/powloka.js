@@ -728,6 +728,8 @@ $('#odswiez').addEventListener('click', () => {
   api.wyslij(S && S.aktywna && S.aktywna.laduje ? 'zatrzymaj' : 'odswiez');
 });
 $('#nowa').addEventListener('click', () => api.wyslij('nowa'));
+// logo LivePL u góry paska: strona startowa (Karol, 6.12)
+$('#logo-start').addEventListener('click', () => api.wyslij('start'));
 $('#zoom').addEventListener('click', () => api.wyslij('powiekszenie', 0));
 
 // panel otwiera się pod przyciskiem (górny pasek), wyrównany do jego prawej krawędzi

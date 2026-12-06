@@ -137,6 +137,22 @@ button {
   display: block;
 }
 
+/* logo to przycisk „Strona startowa”; okno dalej przeciąga się za pole wokół logo */
+#logo-start {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.12s;
+}
+#logo-start:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+#logo-start:active { transform: scale(0.96); }
+#logo-start:focus-visible { outline: 2px solid var(--turkus, #1aa6b7); outline-offset: 1px; }
+
 /* programy i karty przewijają się kółkiem myszy, gdy się nie mieszczą; programy ustępują miejsca
    kartom dopiero wtedy, gdy kart jest naprawdę dużo (mniejsze flex-shrink) */
 #programy {

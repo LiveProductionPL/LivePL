@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- hype korepetycje (dawniej Sevetoo): znak ze strony sevetoo.livepl.eu, fioletowy kwadrat z białą książką -->
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5a51d8"/>
+      <stop offset="1" stop-color="#524acd"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#t)"/>
+  <path fill="#fff" transform="translate(10.7 12.4) scale(0.29)" d="M139.122 7.3252L98.6962 16.9708C83.9232 20.4957 73.4999 33.6984 73.4999 48.8862V53.2013C73.4584 36.5061 59.9115 22.9849 43.2066 22.9849H7.87756L7.87758 97.6025H43.2067C59.9116 97.6025 73.4584 111.124 73.4999 127.819V126.945C73.4999 110.236 86.056 96.196 102.661 94.3372L139.122 90.2557L139.122 7.3252Z"/>
+</svg>
