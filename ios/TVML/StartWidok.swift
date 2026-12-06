@@ -11,7 +11,7 @@ struct StartWidok: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                ScrollView(.horizontal, showsIndicators: false) {
+                KaruzelaPozioma {
                     HStack(spacing: 8) {
                         ForEach(m.kategorie, id: \.nazwa) { k in
                             let wybrana = kategoria == k.slug
@@ -30,13 +30,21 @@ struct StartWidok: View {
                         }
                     }
                 }
-                .scrollClipDisabled()
 
                 if let blad = m.blad {
                     Text(blad).czcionka(14).foregroundStyle(Barwy.slaby)
                 }
+                if let kiedy = m.daneZPamieci {
+                    // bez internetu: ostatnie wiadomości i pogoda z pamięci telefonu, z godziną (dawniej też z datą)
+                    let czas = Calendar.current.isDateInToday(kiedy)
+                        ? kiedy.formatted(.dateTime.hour().minute().locale(Jezyk.locale()))
+                        : kiedy.formatted(.dateTime.day().month(.wide).hour().minute().locale(Jezyk.locale()))
+                    Label(Napisy.t("app.offlineData", "Bez internetu. Widzisz dane z {time}.").replacingOccurrences(of: "{time}", with: czas),
+                          systemImage: "wifi.slash")
+                        .czcionka(13, .semibold).foregroundStyle(Barwy.slaby)
+                }
                 if m.najnowsze.isEmpty && m.laduje {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+                    SzkieletKaruzeli()
                 }
                 if let slug = kategoria {
                     let lista = m.wKategorii[slug] ?? []
@@ -54,12 +62,15 @@ struct StartWidok: View {
             }
             .padding(16)
         }
-        .refreshable { await m.odswiez(wymus: true) }
+        // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
+        .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Barwy.tlo)
-        .sheet(item: $strona) { s in Safari(url: URL(string: "https://tvml.pl/" + s.sciezka)!).ignoresSafeArea() }
-        .sheet(item: $film) { f in
+        // #alert: formularz w aplikacji, gdy serwer go zgłasza (config.alerts.native), inaczej strona
+        .sheet(item: $strona) { s in OknoStrony(strona: s) }
+        .fullScreenCover(item: $film) { f in
             if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
         }
+        .onAppear { if UstawieniaAlertu.otworzNaStarcie() { strona = StronaWWW(sciezka: "#alert") } }
     }
 }
 
@@ -80,7 +91,7 @@ struct BlokWidok: View {
         case "weather":
             KafelPogody()
         case "alert":
-            // formularz Alertu TVML od razu (tvml.pl/#alert, PR #124 w Panel-TVML), a nie sama strona główna
+            // formularz Alertu TVML: w aplikacji (AlertWidok), a bez config.alerts.native tvml.pl/#alert (PR #124 w Panel-TVML)
             Button { strona = StronaWWW(sciezka: "#alert") } label: {
                 Label(Napisy.t("app.reportIncident", "Zgłoś zdarzenie (Alert TVML)"), systemImage: "exclamationmark.triangle.fill")
                     .czcionka(15, .bold).foregroundStyle(.white)
@@ -94,14 +105,14 @@ struct BlokWidok: View {
                 Button { film = f } label: { KafelFilmu(film: f, szerokosc: min(UIScreen.main.bounds.width, 760) - 32) }.buttonStyle(.plain)
             } else if !m.filmy.isEmpty {
                 tytul
-                ScrollView(.horizontal, showsIndicators: false) {
+                let filmy = Array(m.filmy.prefix(blok.limit > 0 ? blok.limit : 6))
+                KaruzelaPozioma(liczba: filmy.count) {
                     HStack(spacing: 12) {
-                        ForEach(m.filmy.prefix(blok.limit > 0 ? blok.limit : 6)) { f in
+                        ForEach(filmy) { f in
                             Button { film = f } label: { KafelFilmu(film: f, szerokosc: 220) }.buttonStyle(.plain)
                         }
                     }
                 }
-                .scrollClipDisabled()
             }
         case "posts":
             let lista = listaWpisow
@@ -136,14 +147,13 @@ struct BlokWidok: View {
             Group {
                 if !lista.isEmpty {
                     tytul
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    KaruzelaPozioma(liczba: lista.count) {
                         HStack(spacing: 12) {
                             ForEach(lista) { a in
                                 NavigationLink(value: a) { KartaArtykulu(artykul: a, wysokosc: 200).frame(width: 260) }.buttonStyle(.plain)
                             }
                         }
                     }
-                    .scrollClipDisabled()
                 }
             }
             .task { if m.wKategorii["_fotorelacje"] == nil { await m.fotorelacje(limit: blok.limit) } }
@@ -165,6 +175,8 @@ struct BlokWidok: View {
             }
         case "poll":
             BlokSpotlight(blok: blok, strona: $strona)
+        case "banner":
+            if let b = blok.baner { BanerStartu(baner: b, zapasowyTytul: blok.tytul) }
         case "classifieds":
             if !m.ogloszenia.isEmpty {
                 Naglowek(tytul: blok.tytul.isEmpty ? Napisy.t("app.classifieds", "Ogłoszenia drobne") : blok.tytul)
@@ -183,7 +195,7 @@ struct BlokWidok: View {
         case "counties":
             if !m.gminy.isEmpty {
                 tytul
-                ScrollView(.horizontal, showsIndicators: false) {
+                KaruzelaPozioma {
                     HStack(spacing: 10) {
                         ForEach(m.gminy) { g in
                             NavigationLink(value: g) {
@@ -200,7 +212,6 @@ struct BlokWidok: View {
                         }
                     }
                 }
-                .scrollClipDisabled()
             }
         case "social":
             tytul
@@ -245,6 +256,57 @@ struct BlokWidok: View {
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Barwy.ramka))
         }
+    }
+}
+
+/// Baner z panelu (blok banner, API 1.10.0): obraz, tytuł, tekst i przycisk; stuknięcie otwiera podstronę
+/// w aplikacji albo inny adres w przeglądarce (Magazyn.otworzAdres, to samo co belka motywu).
+struct BanerStartu: View {
+    @EnvironmentObject private var m: Magazyn
+    let baner: BlokStartu.Baner
+    let zapasowyTytul: String
+
+    private var tytul: String? { baner.tytul ?? (zapasowyTytul.isEmpty ? nil : zapasowyTytul) }
+
+    var body: some View {
+        Button { m.otworzAdres(baner.adres) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                if let obraz = baner.obraz {
+                    Color.clear
+                        .aspectRatio(baner.proporcja, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .overlay { Obraz(url: obraz) }
+                        .clipped()
+                }
+                if tytul != nil || baner.tekst != nil || baner.przycisk != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let tytul {
+                            Text(tytul).font(Czcionka.naglowek(19)).foregroundStyle(Barwy.tekst)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let tekst = baner.tekst {
+                            Text(tekst).czcionka(14).foregroundStyle(Barwy.slaby)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let przycisk = baner.przycisk {
+                            Text(przycisk + " →").czcionka(14, .bold).foregroundStyle(m.motyw.napisNaAkcencie)
+                                .padding(.horizontal, 16).frame(minHeight: 40)
+                                .background(m.motyw.akcent, in: Capsule())
+                                .padding(.top, 4)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .background(Barwy.karta)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Barwy.ramka))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isLink)
     }
 }
 
@@ -305,7 +367,7 @@ struct ListaKategorii: View {
             }
             .padding(16)
         }
-        .refreshable { await m.kategoria(slug) }
+        .refreshable { await Task { await m.kategoria(slug) }.value }
         .task { if m.wKategorii[slug] == nil { await m.kategoria(slug) } }
         .background(Barwy.tlo)
     }
@@ -338,14 +400,93 @@ struct Karuzela: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: 300)
+            KropkiKaruzeli(liczba: artykuly.count, aktywna: wybrany)
+        }
+    }
+}
+
+/// Kropki pod karuzelą: złota kreska to miejsce, w którym jesteś.
+struct KropkiKaruzeli: View {
+    let liczba: Int
+    let aktywna: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<liczba, id: \.self) { i in
+                Capsule().fill(i == aktywna ? Barwy.zloto : Barwy.ramka).frame(width: i == aktywna ? 18 : 6, height: 6)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.2), value: aktywna)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Pozioma karuzela z kropkami pod spodem (Karol 25.11: „Jak jest karuzela musi być jakiś wskaźnik bo nikt nie wie,
+/// że ma przesunąć palcem”). Kropka na każdy element (filmy, fotorelacje) albo na każdy ekran przy wąskich przyciskach
+/// (kategorie, gminy, prognoza godzinowa). Gdy wszystko mieści się na ekranie, kropek nie ma.
+struct KaruzelaPozioma<Tresc: View>: View {
+    /// Liczba elementów; bez niej kropka na każdy ekran przewijania.
+    var liczba: Int? = nil
+    /// Treść może wychodzić poza margines strony (karuzele na Starcie); w karcie z ramką trzeba ją przyciąć.
+    var przycinaj = false
+    /// Odstęp kropek od treści i od dołu (w karcie prognozy kropki są w środku karty).
+    var odstep: CGFloat = 8
+    var dolnyOdstep: CGFloat = 0
+    @ViewBuilder var tresc: Tresc
+    @State private var stan = Przewiniecie()
+
+    struct Przewiniecie: Equatable {
+        var postep: CGFloat = 0
+        var ekrany = 1
+        var przewija = false
+    }
+
+    var body: some View {
+        let ile = liczba ?? stan.ekrany
+        VStack(spacing: odstep) {
+            ScrollView(.horizontal, showsIndicators: false) { tresc }
+                .scrollClipDisabled(!przycinaj)
+                .onScrollGeometryChange(for: Przewiniecie.self) { g in
+                    let szerokosc = g.contentSize.width + g.contentInsets.leading + g.contentInsets.trailing
+                    let zakres = szerokosc - g.containerSize.width
+                    guard zakres > 1, g.containerSize.width > 0 else { return Przewiniecie() }
+                    let postep = min(max((g.contentOffset.x + g.contentInsets.leading) / zakres, 0), 1)
+                    return Przewiniecie(postep: postep, ekrany: max(2, Int((szerokosc / g.containerSize.width).rounded(.up))), przewija: true)
+                } action: { _, nowy in
+                    stan = nowy
+                }
+            if stan.przewija && ile > 1 {
+                KropkiKaruzeli(liczba: ile, aktywna: Int((stan.postep * CGFloat(ile - 1)).rounded()))
+                    .padding(.bottom, dolnyOdstep)
+            }
+        }
+    }
+}
+
+/// Szkielet karuzeli przy pierwszym wczytaniu zamiast kółka w pustym miejscu (Karol 24.11 przy zrzucie Androida:
+/// „czemu taki odstęp?”; tak samo na Androidzie): szara karta 300 pt i kropki, łagodny puls, przy „Ogranicz ruch” bez pulsu.
+struct SzkieletKaruzeli: View {
+    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @State private var przygaszony = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 18).fill(Barwy.ramka).frame(height: 300)
             HStack(spacing: 6) {
-                ForEach(0..<artykuly.count, id: \.self) { i in
-                    Capsule().fill(i == wybrany ? Barwy.zloto : Barwy.ramka).frame(width: i == wybrany ? 18 : 6, height: 6)
+                ForEach(0..<5, id: \.self) { i in
+                    Capsule().fill(Barwy.ramka).frame(width: i == 0 ? 18 : 6, height: 6)
                 }
             }
             .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
         }
+        .opacity(przygaszony && !bezRuchu ? 0.5 : 1)
+        .onAppear {
+            guard !bezRuchu else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { przygaszony = true }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Napisy.t("app.loading", "Wczytywanie"))
     }
 }
 
@@ -542,6 +683,11 @@ struct KafelPogody: View {
     /// „Poniedziałek, 23 listopada”; data z config.today (po uk/en przetłumaczona), bez roku, z wielkiej litery.
     /// Święto idzie osobną linią (PaletaBelki.linie), żeby nie ucinało się w pół słowa.
     private var data: String {
+        // TestFlight, podgląd dnia: data wybranego dnia zamiast dzisiejszej
+        if let dzien = m.podgladDnia {
+            let d = dzien.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Jezyk.locale()))
+            return d.prefix(1).uppercased(with: Jezyk.locale()) + d.dropFirst()
+        }
         var data = m.dzisiaj?.etykieta ?? ""
         // rok jest zbędny na karcie: „… 2026”, „… 2026 р.”
         data = data.replacingOccurrences(of: #"\s*\d{4}(\s*р\.)?\s*$"#, with: "", options: .regularExpression)
@@ -561,11 +707,15 @@ struct KafelPogody: View {
 
     var body: some View {
         let scena = m.aktywnaScena
-        let linie = PaletaBelki.linie(scena, swieto: m.dzisiaj?.swieto, imieniny: imieniny)
+        let linie = m.podgladDnia.map { PaletaBelki.linie(scena, swieto: nil, imieniny: nil, dzisiaj: $0) }
+            ?? PaletaBelki.linie(scena, swieto: m.dzisiaj?.swieto, imieniny: imieniny)
+        // scena prosto ze strony; w podglądzie dnia (Xcode) zostaje wbudowana, bo strona pokazuje dzisiejszy dzień
+        let zeStrony: URL? = m.podgladDnia == nil ? AdresSceny.url(tryb: "karta", bezRuchu: bezRuchu, podglad: m.podglad?.token) : nil
         Button { m.pokaz(.pogoda) } label: {
             KartaPogody(temperatura: m.pogoda.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–",
                         opis: m.pogoda?.opis ?? "",
-                        prognoza: (m.pogoda?.dni ?? []).dropFirst().prefix(3).map { (nazwa: $0.nazwa, max: Pogoda.stopnie($0.max)) },
+                        prognoza: (m.pogoda?.dni ?? []).dropFirst().prefix(3).map { (nazwa: $0.nazwa, max: Pogoda.stopnie($0.max), ikona: $0.ikona) },
+                        pomiary: pomiaryKarty, ikonaTeraz: m.pogoda?.ikona ?? "",
                         data: data, wyroznienie: linie.wyroznienie, imieniny: linie.imieniny,
                         stan: StanPogody.z(ikony: m.pogoda?.ikona ?? "cloud"),
                         pora: PoraDnia.teraz(dzien: m.pogoda?.dzien ?? true),
@@ -573,10 +723,22 @@ struct KafelPogody: View {
                         efekt: m.pogoda?.efekt, okolicznosciowy: m.motyw.rodzaj != .zwykly,
                         scenaKarty: scena,
                         warunki: WarunkiSceny.z(stan: m.pogoda?.ikona ?? "", efekt: m.pogoda?.efekt, dzien: m.pogoda?.dzien ?? true,
-                                                ustawienia: m.ustawieniaScen[m.pogoda?.ikona ?? ""], karta: false, bezRuchu: bezRuchu))
+                                                ustawienia: m.ustawieniaScen[m.pogoda?.ikona ?? ""], karta: true, bezRuchu: bezRuchu),
+                        zeStrony: zeStrony)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(opisDostepnosci(linie))
+    }
+
+    /// Wiatr, wilgotność, ciśnienie nad prognozą (jak na karcie tvml.pl).
+    private var pomiaryKarty: [(nazwa: String, wartosc: String)] {
+        guard let p = m.pogoda else { return [] }
+        let przecinek = Jezyk.przecinek
+        return [
+            (Napisy.t("app.wind", "Wiatr"), p.wiatr.map { String(format: "%.1f km/h", $0).replacingOccurrences(of: ".", with: przecinek) } ?? "–"),
+            (Napisy.t("app.humidity", "Wilgotność"), p.wilgotnosc.map { String(format: "%.1f%%", $0).replacingOccurrences(of: ".", with: przecinek) } ?? "–"),
+            (Napisy.t("app.pressure", "Ciśnienie"), p.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: przecinek) } ?? "–")
+        ]
     }
 
     /// Dla VoiceOver: pogoda, data, święto albo motyw, imieniny (w częściach, bo długie złożenie zatyka kompilator).
@@ -598,7 +760,12 @@ struct KartaPogody: View {
 
     let temperatura: String
     let opis: String
-    let prognoza: [(nazwa: String, max: String)]
+    /// prognoza na 3 dni: nazwa dnia, temperatura i stan (ikona) jak na stronie
+    let prognoza: [(nazwa: String, max: String, ikona: String)]
+    /// wiatr, wilgotność i ciśnienie nad prognozą (jak na karcie tvml.pl); puste = bez tego wiersza
+    var pomiary: [(nazwa: String, wartosc: String)] = []
+    /// stan teraz (ikona przy temperaturze)
+    var ikonaTeraz: String = ""
     let data: String
     /// święto z kalendarza albo przedrostek motywu („Zima w Lesznie”, „Wieczór andrzejkowy”)
     var wyroznienie: String? = nil
@@ -618,6 +785,8 @@ struct KartaPogody: View {
     var czas: Double? = nil
     /// galeria: sama scena (z przyciemnieniem, tekst niewidoczny, ale zajmuje miejsce) albo sam tekst na przezroczystym tle
     var warstwa: Warstwa = .calosc
+    /// strona tvml.pl z samą sceną (ScenaZeStrony); nil = tylko wbudowana scena (galeria, podgląd dnia)
+    var zeStrony: URL? = nil
     @Environment(\.dynamicTypeSize) private var rozmiarTekstu
 
     private var noc: Bool {
@@ -627,28 +796,31 @@ struct KartaPogody: View {
     }
     private var paleta: PaletaBelki {
         let p = PaletaBelki.dla(scenaKarty ?? WyborSceny.Scena(), noc: noc, rok: Calendar.current.component(.year, from: Date()))
-        guard let s = scenaKarty, s.panorama, s.svg == nil else { return p }
-        // panorama Leszna: belka w kolorze jej ziemi według pory roku (zimą i w Święta śnieg, wtedy ciemny tekst)
-        let jasna = ScenaPogody.zimowa(scena)
-        return PaletaBelki(tlo: ScenaPogody.kolorZiemi(scena: scena, noc: noc), akcent: p.akcent,
-                           data: jasna ? Color(hex: "#0f172a") : Color.white,
-                           drugaLinia: jasna ? Color(hex: "#334155") : Color(hex: "#e2e8f0"),
+        guard rynek, scenaKarty?.svg == nil, scenaKarty?.strony != .ratusz11Listopada else { return p }
+        // Panorama Leszna: belka w kolorze bruku Rynku, jak przy scenie 11 Listopada (od 25.11 ten sam Rynek)
+        return PaletaBelki(tlo: Color(hex: noc ? "#161a24" : "#4a505c"), akcent: p.akcent,
+                           data: Color.white, drugaLinia: Color(hex: "#e2e8f0"),
                            medal: p.medal, obwodka: p.obwodka, ikona: p.ikona)
+    }
+    /// Rynek z ratuszem (Panorama Leszna albo 11 Listopada): na stronie zamiast poduszek pod kolumnami jest
+    /// przyciemniony pas pod pomiarami i prognozą (weather-effects.js, hudScrim; Karol 25.11).
+    private var rynek: Bool {
+        guard let s = scenaKarty else { return true }
+        return s.svg == nil && (s.panorama || s.strony == .ratusz11Listopada)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            grafika
-            belka
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        // belka z datą leży w karcie, na dole sceny, jak plakietka na tvml.pl
+        grafika
+            .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
-    /// Grafika w proporcjach zbliżonych do karty ze strony (scena rysowana jak na stronie, dół sceny pod tekstem);
-    /// przy dużym tekście karta rośnie razem z nim.
+    /// Grafika w proporcjach karty ze strony w telefonie (prawie kwadrat, Karol 24.11: „u mnie temperatura w inne dni
+    /// jest inaczej tu jest strasznie pusto”): scena jak na stronie, na niej temperatura, pomiary i prognoza w kolumnach.
+    /// Przy dużym tekście karta rośnie razem z nim.
     private var grafika: some View {
         ZStack(alignment: .topLeading) {
-            Color.clear.aspectRatio(1.85, contentMode: .fit)
+            Color.clear.aspectRatio(1.05, contentMode: .fit)
             tekst
         }
         .frame(maxWidth: .infinity)
@@ -673,52 +845,85 @@ struct KartaPogody: View {
         }
     }
 
-    @ViewBuilder private var tlo: some View {
-        if let s = scenaKarty, let svg = s.svg {
-            TloSVG(adres: noc ? (s.svgNoc ?? svg) : svg, przyciemnij: noc && s.svgNoc == nil)
-        } else {
-            ScenaPogody(stan: stan, pora: pora, scena: scena, efekt: efekt,
-                        okolicznosciowy: okolicznosciowy, kafel: true, czas: czas,
-                        scenaStrony: scenaKarty?.doRysowania, warunki: warunki)
+    /// Scena ze strony (gdy gotowa), pod nią wbudowana jako zapas: bez internetu, przy błędzie i przy wczytywaniu.
+    private var tlo: some View {
+        ScenaZZapasem(adres: zeStrony) { stoi in
+            if let s = scenaKarty, let svg = s.svg {
+                TloSVG(adres: noc ? (s.svgNoc ?? svg) : svg, przyciemnij: noc && s.svgNoc == nil)
+            } else {
+                ScenaPogody(stan: stan, pora: pora, scena: scena, efekt: efekt,
+                            okolicznosciowy: okolicznosciowy, kafel: true, czas: stoi ? (czas ?? 2.2) : czas,
+                            scenaStrony: scenaKarty?.doRysowania, warunki: warunki)
+            }
         }
     }
 
     private var tekst: some View {
-        // galeria: w warstwie sceny tekst niewidoczny, ale pigułki prognozy zostają (są częścią tła pod tekstem)
+        // galeria: w warstwie sceny tekst niewidoczny, ale poduszki kolumn zostają (są częścią tła pod tekstem)
         let widac: Double = warstwa == .scena ? 0 : 1
         let cien = Color.black.opacity(warstwa == .calosc ? 0.6 : 0)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(Napisy.t("app.weatherLeszno", "Pogoda w Lesznie").uppercased(with: Jezyk.locale())).czcionka(11, .bold).kerning(1)
-                .shadow(color: cien, radius: 4).opacity(widac)
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(temperatura).czcionka(30, .heavy)
-                    Text(opis).czcionka(13).lineLimit(1)
-                }
-                .shadow(color: cien, radius: 4).opacity(widac)
+            HStack {
+                Text(Napisy.t("app.weatherLeszno", "Pogoda w Lesznie").uppercased(with: Jezyk.locale())).czcionka(11, .bold).kerning(1)
                 Spacer(minLength: 8)
-                // przy bardzo dużym tekście prognoza na 3 dni nie mieści się obok temperatury (jest na ekranie Pogoda)
-                if !rozmiarTekstu.isAccessibilitySize {
-                    HStack(spacing: 6) {
-                        ForEach(Array(prognoza.enumerated()), id: \.offset) { _, d in
-                            VStack(spacing: 2) {
-                                Text(d.nazwa).czcionka(12).opacity(0.9)
-                                Text(d.max).czcionka(12, .bold)
+                Text(Napisy.t("app.weatherMore", "więcej") + " →").czcionka(12, .semibold).foregroundStyle(Barwy.zloto)
+            }
+            .shadow(color: cien, radius: 4).opacity(widac)
+            // jak na stronie: duża ikona, temperatura i opis
+            HStack(alignment: .center, spacing: 12) {
+                if !ikonaTeraz.isEmpty {
+                    IkonaRysowana(stan: ikonaTeraz, noc: noc).frame(width: 56, height: 56).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(temperatura).czcionka(38, .heavy)
+                    Text(opis).czcionka(14).lineLimit(2)
+                }
+            }
+            .shadow(color: cien, radius: 4).opacity(widac)
+            .padding(.top, 10)
+            Spacer(minLength: 12)
+            // kolumny jak na stronie: pomiar nad prognozą dnia, na ciemnej poduszce (czytelne na ratuszu i śniegu)
+            if !rozmiarTekstu.isAccessibilitySize && !prognoza.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(prognoza.enumerated()), id: \.offset) { i, d in
+                        VStack(spacing: 3) {
+                            if i < pomiary.count {
+                                Text(pomiary[i].nazwa).czcionka(10).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(pomiary[i].wartosc).czcionka(12, .bold).lineLimit(1).minimumScaleFactor(0.7)
+                                    .padding(.bottom, 6)
                             }
-                            .shadow(color: cien, radius: 3).opacity(widac)
-                            // pigułka jak na karcie ze strony: prognoza czytelna także na wieży Ratusza i śniegu
-                            .padding(.horizontal, 6).padding(.vertical, 5)
-                            .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 9))
+                            Text(d.nazwa).czcionka(13, .bold)
+                            IkonaRysowana(stan: d.ikona, noc: false).frame(width: 40, height: 40).accessibilityHidden(true)
+                            Text(d.max + "C").czcionka(14, .bold)
                         }
+                        .shadow(color: cien, radius: 3).opacity(widac)
+                        // wąska poduszka pod kolumną jak na stronie: rgba(6,12,26,0.30) w nocy, 0.36 w dzień
+                        // (na Rynku z ratuszem zamiast niej wspólny pas, niżej)
+                        .padding(.horizontal, 9).padding(.vertical, 8)
+                        .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(rynek ? 0 : (noc ? 0.30 : 0.36)),
+                                    in: RoundedRectangle(cornerRadius: 11))
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .background {
+                    if rynek && warstwa != .tekst {
+                        // hudScrim ze strony: rgba(8,14,28) od 0 do 0,44 (noc 0,34) i 0,48 (noc 0,38), na całą szerokość karty
+                        let k = Color(red: 8 / 255, green: 14 / 255, blue: 28 / 255)
+                        LinearGradient(stops: [.init(color: k.opacity(0), location: 0),
+                                               .init(color: k.opacity(noc ? 0.34 : 0.44), location: 0.22),
+                                               .init(color: k.opacity(noc ? 0.38 : 0.48), location: 0.82),
+                                               .init(color: k.opacity(0), location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .padding(.horizontal, -14).padding(.vertical, -14)
                     }
                 }
             }
-            .padding(.top, 4)
+            belka.padding(.top, 10)
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
     }
 
     /// Belka pod grafiką w kolorze podłoża sceny: medal, data, święto albo przedrostek motywu, imieniny.
@@ -742,12 +947,13 @@ struct KartaPogody: View {
             Spacer(minLength: 0)
         }
         .opacity(warstwa == .scena ? 0 : 1)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if warstwa != .tekst {
-                p.tlo.overlay(alignment: .top) { if let a = p.akcent { a.frame(height: 3) } }
+                RoundedRectangle(cornerRadius: 14).fill(p.tlo.opacity(0.94))
+                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(p.akcent ?? Color.white.opacity(0.25), lineWidth: 1) }
             }
         }
     }
@@ -1158,5 +1364,40 @@ struct WydarzenieWidok: View {
         Label { Text(tekst).czcionka(15).foregroundStyle(Barwy.tekst) } icon: {
             Image(systemName: ikona).foregroundStyle(m.motyw.akcent)
         }
+    }
+}
+
+/// Ikona pogody 1:1 ze strony tvml.pl (weather-icons.js, wygenerowane do Assets/IkonyPogody, wektor),
+/// tak samo na Androidzie. Klucz API albo stan sceny jak w WeatherIcons.resolve; noc z karty albo wymuszona aliasem.
+struct IkonaRysowana: View {
+    let stan: String
+    let noc: Bool
+
+    var body: some View {
+        Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit()
+    }
+}
+
+/// Czy o danej godzinie jest noc — jak WeatherIcons.isNightAt na stronie: przed wschodem albo od zachodu słońca;
+/// bez wschodu i zachodu z API zapas SUN_LESZNO według miesiąca (minuty od północy, czas warszawski).
+enum NocWedlugGodziny {
+    static let slonceLeszno: [(Int, Int)] = [(475, 980), (435, 1035), (370, 1075), (360, 1185), (305, 1235), (275, 1270),
+                                             (295, 1260), (340, 1215), (390, 1150), (440, 1085), (435, 970), (475, 950)]
+
+    /// „HH:MM” albo ISO („2026-11-21T07:12”) → minuty od północy.
+    static func minuty(_ s: String) -> Int? {
+        let czesc = s.split(separator: "T").last.map(String.init) ?? s
+        let p = czesc.split(separator: ":")
+        guard p.count >= 2, let h = Int(p[0]), let m = Int(p[1].prefix(2)) else { return nil }
+        return h * 60 + m
+    }
+
+    static func noc(_ czas: String, wschod: String, zachod: String) -> Bool {
+        guard let t = minuty(czas) else { return false }
+        let miesiac = Calendar.current.component(.month, from: Date()) - 1
+        let zapas = slonceLeszno[max(0, min(11, miesiac))]
+        let w = minuty(wschod) ?? zapas.0
+        let z = minuty(zachod) ?? zapas.1
+        return t < w || t >= z
     }
 }

@@ -44,7 +44,7 @@ struct WiecejWidok: View {
     var body: some View {
         List {
             Section {
-                // formularz Alertu TVML otwiera się od razu (tvml.pl/#alert), więc bez podpowiedzi, gdzie go szukać
+                // formularz Alertu TVML od razu: w aplikacji (AlertWidok) albo tvml.pl/#alert, gdy serwer go nie zgłasza
                 Button { strona = StronaWWW(sciezka: "#alert") } label: {
                     Label(Napisy.t("app.reportIncident", "Zgłoś zdarzenie (Alert TVML)"), systemImage: "exclamationmark.triangle")
                         .czcionka(16, .bold).foregroundStyle(Color(hex: "#c8102e"))
@@ -84,6 +84,8 @@ struct WiecejWidok: View {
                     Text(Napisy.t("app.textLarge", "Duży")).tag(2)
                 }
             }
+            // tylko w TestFlight: karta pogody na wybrany dzień (sceny z harmonogramu panelu)
+            if PodgladDnia.dostepny { PodgladDnia() }
             // API 1.8.0: język treści i napisów; tylko języki włączone w panelu (config.languages)
             if Jezyk.dostepne.count > 1 {
                 Section {
@@ -116,7 +118,7 @@ struct WiecejWidok: View {
         }
         .scrollContentBackground(.hidden)
         .background(Barwy.tlo)
-        .sheet(item: $strona) { s in Safari(url: URL(string: "https://tvml.pl/" + s.sciezka)!).ignoresSafeArea() }
+        .sheet(item: $strona) { s in OknoStrony(strona: s) }
         .task { if m.stronyGotowe == nil { await m.sprawdzStrony() } }
     }
 
@@ -241,6 +243,8 @@ struct PodstronaWidok: View {
     let slug: String
     @State private var tresc: TrescPodstrony?
     @State private var laduje = true
+    /// strona dla aplikacji (appUrl) nie wczytała się: zostaje treść z API
+    @State private var bladStronyApp = false
 
     private var tytul: String { tresc?.tytul ?? m.strony.first { $0.slug == slug }?.tytul ?? "" }
 
@@ -258,7 +262,11 @@ struct PodstronaWidok: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6)
-            if laduje {
+            if let u = adresDlaAplikacji, !bladStronyApp {
+                // najpierw strona dla aplikacji z config.pages (appUrl), jak na Androidzie: ma skrypty (np. salon
+                // wróżb Andrzejek) i kotwice tej strony; treść z API zostaje zapasem (Karol 28.11: linki wróżb nie działały)
+                HtmlWidok(zrodlo: .adres(u), ciemny: schemat == .dark, link: obsluz, blad: { bladStronyApp = true })
+            } else if laduje {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let t = tresc {
                 if t.html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -278,6 +286,14 @@ struct PodstronaWidok: View {
             tresc = await m.podstrona(slug)
             laduje = false
         }
+    }
+
+    /// appUrl podstrony z config.pages (w motywie aplikacji); nil, gdy strony nie ma w config.pages.
+    /// bezTytulu=1: tytuł i datę pokazuje aplikacja nad stroną, więc strona ich nie powtarza (PR #246 w Panel-TVML;
+    /// Karol 28.11: „Podwójnie widać tak ma być ?”). Android rysuje tytuł ze strony i tego parametru nie wysyła.
+    private var adresDlaAplikacji: URL? {
+        guard let baza = m.strony.first(where: { $0.slug == slug })?.adresApp?.absoluteString else { return nil }
+        return URL(string: baza + (baza.contains("?") ? "&" : "?") + "motyw=" + (schemat == .dark ? "ciemny" : "jasny") + "&bezTytulu=1")
     }
 
     /// Zapas, gdy API nie odpowie: strona w wersji dla aplikacji, w motywie aplikacji.
@@ -350,6 +366,8 @@ struct HtmlWidok: UIViewRepresentable {
     let zrodlo: Zrodlo
     let ciemny: Bool
     let link: (URL) -> Void
+    /// strona z adresu nie wczytała się (brak sieci, błąd HTTP)
+    var blad: (() -> Void)? = nil
 
     func makeCoordinator() -> Koordynator { Koordynator(link: link) }
 
@@ -366,6 +384,7 @@ struct HtmlWidok: UIViewRepresentable {
 
     func updateUIView(_ w: WKWebView, context: Context) {
         context.coordinator.link = link
+        context.coordinator.blad = blad
         let klucz = "\(zrodlo.hashValue)|\(ciemny)|\(UIFont.preferredFont(forTextStyle: .body).pointSize)"
         guard context.coordinator.zaladowane != klucz else { return }
         context.coordinator.zaladowane = klucz
@@ -404,18 +423,60 @@ struct HtmlWidok: UIViewRepresentable {
 
     final class Koordynator: NSObject, WKNavigationDelegate {
         var link: (URL) -> Void
+        var blad: (() -> Void)?
         var zaladowane = ""
         init(link: @escaping (URL) -> Void) { self.link = link }
 
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.navigationType == .linkActivated, let u = navigationAction.request.url else {
-                decisionHandler(.allow)
+        private func zglosBlad() {
+            guard let blad else { return }
+            DispatchQueue.main.async { blad() }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as? URLError)?.code != .cancelled { zglosBlad() }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
+            if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse, http.statusCode >= 400 {
+                decisionHandler(.cancel)
+                zglosBlad()
                 return
             }
-            decisionHandler(.cancel)
+            decisionHandler(.allow)
+        }
+
+        /// JavaScript tylko dla strony w wersji dla aplikacji z tvml.pl (?widok=app, np. salon wróżb Andrzejek),
+        /// treść z API dalej bez skryptów. Kotwica na tej samej stronie (#wosk) przewija w widoku, a nie otwiera
+        /// go od nowa (Karol 28.11: „klikam na linki od wrozba na aplikacji ale nie nie dziala”).
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                     decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+            let u = navigationAction.request.url
+            preferences.allowsContentJavaScript = u.map(HtmlWidok.stronaDlaAplikacji) ?? false
+            guard navigationAction.navigationType == .linkActivated, let u else {
+                decisionHandler(.allow, preferences)
+                return
+            }
+            if u.fragment != nil, let teraz = webView.url, HtmlWidok.bezKotwicy(u) == HtmlWidok.bezKotwicy(teraz) {
+                decisionHandler(.allow, preferences)
+                return
+            }
+            decisionHandler(.cancel, preferences)
             link(u)
         }
+    }
+
+    /// https://tvml.pl/…?widok=app: strona przygotowana dla aplikacji (może mieć skrypty, np. salon wróżb).
+    static func stronaDlaAplikacji(_ u: URL) -> Bool {
+        let host = u.host?.lowercased() ?? ""
+        guard u.scheme == "https", host == "tvml.pl" || host == "www.tvml.pl" else { return false }
+        return URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "widok" && $0.value == "app" } ?? false
+    }
+
+    static func bezKotwicy(_ u: URL) -> String {
+        var c = URLComponents(url: u, resolvingAgainstBaseURL: false)
+        c?.fragment = nil
+        return c?.string ?? u.absoluteString
     }
 }
 
@@ -493,6 +554,61 @@ struct FotorelacjeWidok: View {
         .task {
             lista = await m.listaFotorelacji()
             laduje = false
+        }
+    }
+}
+
+/// Tylko TestFlight (i Xcode): „Podgląd dnia” w Więcej. Karta pogody na Starcie pokazuje scenę i belkę z wybranego dnia
+/// i godziny, liczone z harmonogramu motywów z panelu tak jak w dniu wydania (Karol, 24.11: „Przygotuj wersję test
+/// już poprawionymi”). Tylko w pamięci; w wersji z App Store tej sekcji nie ma.
+struct PodgladDnia: View {
+    @EnvironmentObject private var m: Magazyn
+    @State private var wybrana = Date()
+
+    struct Skrot { let nazwa: String; let miesiac: Int; let dzien: Int; let godzina: Int }
+    static let skroty: [Skrot] = [
+        Skrot(nazwa: "28.11", miesiac: 11, dzien: 28, godzina: 20), Skrot(nazwa: "1.12", miesiac: 12, dzien: 1, godzina: 12),
+        Skrot(nazwa: "6.12", miesiac: 12, dzien: 6, godzina: 12), Skrot(nazwa: "24.12", miesiac: 12, dzien: 24, godzina: 20),
+        Skrot(nazwa: "31.12", miesiac: 12, dzien: 31, godzina: 23)
+    ]
+
+    /// Tylko w budowie z Xcode (DEBUG). W TestFlight i App Store go nie ma
+    /// (Karol 24.11: „usun podglad dnia bo bylo tylko w testach ios tez i publikujemy”).
+    static var dostepny: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Podgląd dnia", isOn: Binding(
+                get: { m.podgladDnia != nil },
+                set: { m.podgladDnia = $0 ? wybrana : nil }))
+            DatePicker("Dzień i godzina", selection: $wybrana, displayedComponents: [.date, .hourAndMinute])
+                .onChange(of: wybrana) { _, nowa in if m.podgladDnia != nil { m.podgladDnia = nowa } }
+            HStack {
+                ForEach(Self.skroty, id: \.nazwa) { s in
+                    Button(s.nazwa) { ustaw(miesiac: s.miesiac, dzien: s.dzien, godzina: s.godzina) }
+                        .buttonStyle(.bordered).font(.caption)
+                }
+            }
+        } header: {
+            Text("TestFlight")
+        } footer: {
+            Text("Karta pogody na Starcie pokaże scenę i belkę z tego dnia. Pora dnia na karcie zależy od prawdziwej godziny. Widać to tylko w TestFlight.")
+        }
+    }
+
+    private func ustaw(miesiac: Int, dzien: Int, godzina: Int) {
+        var k = Calendar(identifier: .gregorian)
+        k.timeZone = TimeZone(identifier: "Europe/Warsaw") ?? .current
+        let rok = k.component(.year, from: Date())
+        if let d = k.date(from: DateComponents(year: rok, month: miesiac, day: dzien, hour: godzina)) {
+            wybrana = d
+            m.podgladDnia = d
         }
     }
 }

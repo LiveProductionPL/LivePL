@@ -26,15 +26,20 @@ struct TVMLApp: App {
 struct Glowny: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.scenePhase) private var faza
-    /// Do zrzutów ekranu: -ekran pogoda|artykul|wideo|wiecej|zakladka2 (druga zakładka z panelu)|powiadomienia, -motyw zima|wigilia|…
+    /// Do zrzutów ekranu: -ekran pogoda|artykul|wideo|wiecej|zakladka2 (druga zakładka z panelu)|powiadomienia|film|podglad|baner, -motyw zima|wigilia|…
     private let ekranStartowy = UserDefaults.standard.string(forKey: "ekran")
     private let motywTestowy = Motyw.zArgumentu(UserDefaults.standard.string(forKey: "motyw"))
+    /// Do zrzutu odtwarzacza (-ekran film): pierwszy film z kanału na pełnym ekranie.
+    @State private var filmTestowy: Film?
+    /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
+    @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
     @AppStorage(Jezyk.kluczWyboru) private var wyborJezyka = "system"
 
     var body: some View {
         VStack(spacing: 0) {
             Baner()
+            if let p = m.podglad { PasekPodgladu(p: p) }
             TabView(selection: $m.zakladka) {
                 ForEach(m.zakladki) { z in
                     NavigationStack(path: m.sciezka(z.id)) {
@@ -54,15 +59,21 @@ struct Glowny: View {
         // zmiana języka w „Więcej” buduje ekrany od nowa (bez restartu); otwarte ekrany zostają w Magazynie
         .id(m.jezyk)
         .background(Barwy.tlo)
+        .overlay { if powiadomienia.pytanieStartowe && !m.wymaganaAktualizacja { PytanieOPowiadomienia() } }
         .overlay { if m.wymaganaAktualizacja { EkranAktualizacji() } }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
+        .fullScreenCover(item: $filmTestowy) { f in
+            if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
+        }
         .task {
             // CI: karta pogody we wszystkich scenach do Documents/galeria (sprawdzanie czytelności)
             if GaleriaPogody.wlaczona { await GaleriaPogody.zapisz() }
             await Powiadomienia.shared.przyStarcie()
             await m.odswiez(wymus: true)
             if let motywTestowy { m.motyw = motywTestowy }
+            // powiadomienia: przy pierwszym uruchomieniu nasze okno „Tak”/„Nie” (Powiadomienia.swift, PytanieOPowiadomienia)
+            if ekranStartowy == nil { await Powiadomienia.shared.zapytajRaz(dostepne: m.tematyPush) }
             switch ekranStartowy {
             case "pogoda": m.pokaz(.pogoda)
             case "wideo": m.pokaz(.wideo)
@@ -70,8 +81,32 @@ struct Glowny: View {
             case "artykul": if let pierwszy = m.najnowsze.first { m.otworz(pierwszy) }
             case "zakladka2": if m.zakladki.count > 1 { m.zakladka = m.zakladki[1].id }
             case "powiadomienia": m.pokaz(.wiecej); m.otworz(EkranWiecej.powiadomienia)
+            case "film": filmTestowy = m.filmy.first
+            case "pytanie-push": powiadomienia.pytanieStartowe = true
+            case "podglad":
+                var p = Podglad(token: Podglad.tokenZrzutu)
+                p.etykieta = "Podgląd: Karol, 14:05"
+                m.podglad = p
+            case "baner":
+                // zrzut: przykładowy baner z panelu (blok banner) na górze Startu i belka motywu z adresem (strzałka „›”)
+                var props: Slownik = ["title": "Andrzejki – noc wróżb ✦", "text": "Wosk, tarot, szklana kula… Zajrzyj na naszą andrzejkową stronę.",
+                                      "button": "Wróż z nami", "url": "https://tvml.pl/strona/andrzejki", "imageRatio": 2.5]
+                if let obraz = m.najnowsze.dropFirst(5).first?.miniatura(900) { props["image"] = obraz.absoluteString }
+                if let b = BlokStartu(["id": "baner-zrzut", "type": "banner", "props": props]) {
+                    m.bloki.insert(b, at: 0)
+                }
+                m.motyw = Motyw(rodzaj: .andrzejki,
+                                pasek: Motyw.Pasek(etykieta: "ANDRZEJKI", tekst: "Andrzejkowe wróżby z TVML.PL – stuknij i sprawdź, co Cię czeka!",
+                                                   adres: URL(string: "https://tvml.pl/strona/andrzejki")))
             default: break
             }
+        }
+        // Universal Links (tvml.pl/artykul/…, tvml.pl/app/podglad) i tvml://preview: Linki.swift
+        .onOpenURL { m.otworzLink($0) }
+        .alert(Napisy.t("app.previewEnded", "Podgląd zakończony"), isPresented: $m.podgladWygasl) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(Napisy.t("app.previewEndedText", "Podgląd wygasł albo został zakończony w panelu. Aplikacja wraca do opublikowanych ustawień."))
         }
         // dotknięte powiadomienie push: artykuł z articleId (także gdy aplikacja dopiero się uruchamia)
         .onReceive(Powiadomienia.shared.$doOtwarcia) { id in
@@ -87,7 +122,8 @@ struct Glowny: View {
             }
         }
         .onChange(of: m.motyw) { _, nowy in
-            guard motywTestowy == nil else { return }
+            // podgląd dnia (TestFlight) i zrzuty nie zmieniają ikony aplikacji
+            guard motywTestowy == nil, m.podgladDnia == nil else { return }
             ustawIkone(nowy.ikona)
         }
         .onChange(of: wyborJezyka) { _, _ in Task { await m.zmienJezyk() } }
@@ -135,8 +171,17 @@ struct Baner: View {
         let motyw = m.motyw
         VStack(spacing: 0) {
             if let pasek = motyw.pasek {
-                PasekZyczen(pasek: pasek, motyw: motyw)
-                    .background(LinearGradient(colors: motyw.tloPaska, startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
+                Group {
+                    if let adres = pasek.adres {
+                        // belka z adresem z panelu (theme.topbar.url) otwiera podstronę albo artykuł
+                        Button { m.otworzAdres(adres) } label: { PasekZyczen(pasek: pasek, motyw: motyw).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(.isLink)
+                    } else {
+                        PasekZyczen(pasek: pasek, motyw: motyw)
+                    }
+                }
+                .background(LinearGradient(colors: motyw.tloPaska, startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
             }
             HStack(spacing: 8) {
                 Button { m.naStart() } label: {
@@ -149,7 +194,9 @@ struct Baner: View {
                 Spacer()
                 Button { m.pokaz(.pogoda) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: ikonaPogody(m.pogoda?.ikona ?? "cloud"))
+                        // ikony pogody wszędzie z jednego zestawu strony (Karol 25.11: „ikony pogody zawsze muszą być zjednolicone”)
+                        IkonaRysowana(stan: m.pogoda?.ikona ?? "cloud", noc: !(m.pogoda?.dzien ?? true))
+                            .frame(width: 22, height: 22).accessibilityHidden(true)
                         Text(m.pogoda.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–")
                     }
                     .font(.system(size: 14, weight: .semibold))
@@ -197,8 +244,10 @@ struct Baner: View {
             .overlay(alignment: .bottom) {
                 if motyw.paskiLinii.count >= 2 {
                     VStack(spacing: 0) { ForEach(Array(motyw.paskiLinii.enumerated()), id: \.offset) { $0.element.frame(height: 2) } }
-                } else if let linia = motyw.linia {
-                    linia.frame(height: 2)
+                } else {
+                    // kreska między banerem a paskiem „NAJNOWSZE” zawsze, w kolorze motywu albo złota
+                    // (Karol 24.11: „nie zawsze ją widać i dziwnie to wygląda”; tak samo na Androidzie)
+                    (motyw.linia ?? Barwy.zloto).frame(height: 2)
                 }
             }
             NaZywo()
@@ -288,6 +337,11 @@ struct PasekZyczen: View {
             HStack(spacing: 8) {
                 Gwiazda().fill(motyw.zlotoPaska).frame(width: 12, height: 12)
                 Text(pasek.etykieta).czcionka(11, .heavy).kerning(1.4)
+                if pasek.adres != nil {
+                    // znak, że belkę można stuknąć
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
+                }
             }
             .foregroundStyle(motyw.zlotoPaska)
             Text(pasek.tekst).czcionka(13).foregroundStyle(Color(hex: "#f6efe3"))

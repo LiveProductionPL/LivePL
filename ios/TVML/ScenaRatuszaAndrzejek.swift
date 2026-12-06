@@ -201,12 +201,13 @@ fileprivate struct PaletaRatusza {
     let helmJasny: Color
     let okno: Color
 
-    init(noc: Bool) {
-        cokol = Color(hex: noc ? "#ac1834" : "#b8a686")
+    /// codzienny: Panorama Leszna (leszno-panorama), w nocy cokół i fryz bez czerwieni, jak na stronie
+    init(noc: Bool, codzienny: Bool = false) {
+        cokol = Color(hex: noc ? (codzienny ? "#8a7a62" : "#ac1834") : "#b8a686")
         sciana = Color(hex: noc ? "#e2dedc" : "#e7dcc9")
         scianaCien = Color(hex: noc ? "#c4bcc0" : "#d2c6b1")
         pilaster = Color(hex: noc ? "#fcfafc" : "#f9f7f2")
-        terakota = Color(hex: noc ? "#d2203e" : "#a84e3c")
+        terakota = Color(hex: noc ? (codzienny ? "#8e4434" : "#d2203e") : "#a84e3c")
         dach = Color(hex: noc ? "#1a202e" : "#383e48")
         helm = Color(hex: noc ? "#181d2a" : "#2a2f38")
         helmJasny = Color(hex: noc ? "#343c4e" : "#444c58")
@@ -217,38 +218,47 @@ fileprivate struct PaletaRatusza {
 // MARK: - Ratusz na 11 Listopada
 
 /// Leszno, Ratusz na 11 Listopada (weather-effects.js 2236-2719).
+/// Ten sam Rynek jest też domyślną Panoramą Leszna (leszno-panorama), jak na stronie od 25.11 (_drawCustomScene,
+/// rynekCodzienny): bez flag, iluminacja ciepła (255,196,120) zamiast biało-czerwonej, nocą cokół #8a7a62
+/// i fryz #8e4434, lipy rude od września do listopada, gwiazdy tylko przy pogodnej nocy (pogoda-efekty.js),
+/// pogoda z serwera rysowana na niej jako nakładka (Karol 25.11: „na stronie jest już idealnie”).
 enum ScenaRatusza {
-    static func rysuj(_ ctx: inout GraphicsContext, size: CGSize, t: Double, warunki: WarunkiSceny) {
+    static func rysuj(_ ctx: inout GraphicsContext, size: CGSize, t: Double, warunki: WarunkiSceny, codzienny: Bool = false) {
         let w: CGFloat = size.width
         let h: CGFloat = size.height
         guard w > 1, h > 1 else { return }
         let noc: Bool = warunki.noc
         let yRynek: CGFloat = h * 0.645
-        let yBase: CGFloat = h * 0.667
-        let scR: CGFloat = (h / 276) * 0.96
+        // ratusz bliżej i większy na szerokiej karcie aplikacji (PlanRatusza w ScenySwiateczne.swift)
+        let yBase: CGFloat = PlanRatusza.podstawa(w, h)
+        let scR: CGFloat = (h / 276) * 0.96 * PlanRatusza.skala(w, h)
         let cxR: CGFloat = (w < 560) ? (w * 0.666) : (w * 0.68)
         let u = UkladRatusza(cx: cxR, yb: yBase, s: scR)
-        let kol = PaletaRatusza(noc: noc)
+        let kol = PaletaRatusza(noc: noc, codzienny: codzienny)
+        let miesiac: Int = Calendar.current.component(.month, from: Date())
+        let lipyJesien: Bool = codzienny && miesiac >= 9 && miesiac <= 11
 
         niebo(&ctx, w: w, h: h, warunki: warunki)
-        // scena specjalna: gwiazdy zawsze w nocy
-        if noc {
+        // 11 Listopada (scena specjalna): gwiazdy zawsze w nocy; Panorama: tylko przy pogodnej nocy
+        if noc && (!codzienny || warunki.gwiazdy) {
             PomRA.gwiazdyWspolne(&ctx, w: w, h: h, t: t)
         }
         if !noc && !warunki.burzowo && !warunki.deszczowo {
             oblok(&ctx, w: w, h: h, t: t, yRynek: yRynek)
         }
-        bruk(&ctx, w: w, h: h, noc: noc, yRynek: yRynek, u: u)
-        kamienice(&ctx, w: w, noc: noc, yRynek: yRynek, u: u)
+        bruk(&ctx, w: w, h: h, noc: noc, yRynek: yRynek, u: u, codzienny: codzienny)
+        kamienice(&ctx, w: w, noc: noc, yRynek: yRynek, u: u, flagi: !codzienny, lipyJesien: lipyJesien)
         if noc {
-            reflektory(&ctx, t: t, u: u)
+            reflektory(&ctx, t: t, u: u, codzienny: codzienny)
         }
         korpus(&ctx, noc: noc, u: u, k: kol)
         portalIDach(&ctx, u: u, k: kol)
         wieza(&ctx, u: u, k: kol)
         zegar(&ctx, noc: noc, u: u, k: kol)
         helm(&ctx, noc: noc, u: u, k: kol)
-        flagi(&ctx, w: w, h: h, t: t, u: u)
+        if !codzienny {
+            flagi(&ctx, w: w, h: h, t: t, u: u)
+        }
         PomRA.kontrast(&ctx, w: w, h: h)
     }
 
@@ -282,7 +292,7 @@ enum ScenaRatusza {
 
     // Płyta Rynku, nocne odbicia iluminacji i wachlarzowe łuki bruku.
     fileprivate static func bruk(_ ctx: inout GraphicsContext, w: CGFloat, h: CGFloat, noc: Bool,
-                                 yRynek: CGFloat, u: UkladRatusza) {
+                                 yRynek: CGFloat, u: UkladRatusza, codzienny: Bool) {
         let s: CGFloat = u.s
         let st: [Gradient.Stop]
         if noc {
@@ -295,9 +305,11 @@ enum ScenaRatusza {
 
         if noc {
             let cR = CGPoint(x: u.cx - 10 * s, y: u.yb + 22 * s)
+            // odbicie iluminacji: 11 Listopada czerwone, w Panoramie ciepłe (iluRgb na stronie)
+            let ilu: (Double, Double, Double) = codzienny ? (255, 196, 120) : (220, 24, 60)
             let stR: [Gradient.Stop] = [
-                PomRA.stop(PomRA.rgba(220, 24, 60, 0.34), 0),
-                PomRA.stop(PomRA.rgba(220, 24, 60, 0), 1)
+                PomRA.stop(PomRA.rgba(ilu.0, ilu.1, ilu.2, 0.34), 0),
+                PomRA.stop(PomRA.rgba(ilu.0, ilu.1, ilu.2, 0), 1)
             ]
             let obszarR = PomRA.prost(u.cx - 65 * s, yRynek, 130 * s, wysBruku)
             ctx.fill(obszarR, with: PomRA.promien(stR, cR, 2, 48 * s))
@@ -342,7 +354,7 @@ enum ScenaRatusza {
 
     // Pierzeje kamieniczek wokół Rynku z przerwą na Ratusz.
     fileprivate static func kamienice(_ ctx: inout GraphicsContext, w: CGFloat, noc: Bool,
-                                      yRynek: CGFloat, u: UkladRatusza) {
+                                      yRynek: CGFloat, u: UkladRatusza, flagi: Bool, lipyJesien: Bool) {
         let s: CGFloat = u.s
         let hwBase: CGFloat = max(28, 34 * s)
         let gapL: CGFloat = u.cx - 43 * s
@@ -363,7 +375,7 @@ enum ScenaRatusza {
                 hw = w - 2 * s - hx
             }
             if hw < 16 * s { break }
-            kamienica(&ctx, x: hx, hw: hw, idx: idx, noc: noc, yRynek: yRynek, s: s)
+            kamienica(&ctx, x: hx, hw: hw, idx: idx, noc: noc, yRynek: yRynek, s: s, flagi: flagi, lipyJesien: lipyJesien)
             hx += hw
             idx += 1
         }
@@ -371,7 +383,7 @@ enum ScenaRatusza {
 
     // Jedna kamienica: ściana, dach/szczyt, gzyms, okna, flaga, lipa.
     fileprivate static func kamienica(_ ctx: inout GraphicsContext, x: CGFloat, hw: CGFloat, idx: Int,
-                                      noc: Bool, yRynek: CGFloat, s: CGFloat) {
+                                      noc: Bool, yRynek: CGFloat, s: CGFloat, flagi: Bool, lipyJesien: Bool) {
         let hh: CGFloat = (23.5 + CGFloat(idx % 3) * 1.4) * s
         let hy: CGFloat = yRynek - hh
         let pal = paletaKamienicy(idx)
@@ -436,27 +448,34 @@ enum ScenaRatusza {
             }
         }
 
-        // pionowa biało-czerwona flaga na elewacji
-        let bfx: CGFloat = x + hw * 0.5
-        let bfy: CGFloat = hy + 10.8 * s
-        ctx.fill(PomRA.prost(bfx - 1.3 * s, bfy, 1.25 * s, 7.2 * s), with: .color(PomRA.rgba(255, 255, 255, 0.94)))
-        ctx.fill(PomRA.prost(bfx - 0.05 * s, bfy, 1.25 * s, 7.2 * s), with: .color(PomRA.rgba(220, 20, 60, 0.94)))
+        // pionowa biało-czerwona flaga na elewacji (tylko 11 Listopada)
+        if flagi {
+            let bfx: CGFloat = x + hw * 0.5
+            let bfy: CGFloat = hy + 10.8 * s
+            ctx.fill(PomRA.prost(bfx - 1.3 * s, bfy, 1.25 * s, 7.2 * s), with: .color(PomRA.rgba(255, 255, 255, 0.94)))
+            ctx.fill(PomRA.prost(bfx - 0.05 * s, bfy, 1.25 * s, 7.2 * s), with: .color(PomRA.rgba(220, 20, 60, 0.94)))
+        }
 
-        // lipa (co druga kamienica)
+        // lipa (co druga kamienica); w Panoramie od września do listopada ruda
         if idx % 2 == 0 {
             let tx: CGFloat = x + hw * 0.82
             let ty: CGFloat = yRynek - 5 * s
             let pien = PomRA.linia(CGPoint(x: tx, y: yRynek), CGPoint(x: tx, y: ty + 2 * s))
             ctx.stroke(pien, with: .color(Color(hex: "#372a22")), lineWidth: max(1, 1.4 * s))
-            let korona: Color = noc ? PomRA.rgba(22, 38, 34, 0.96) : PomRA.rgba(78, 108, 64, 0.96)
+            let korona: Color = lipyJesien ? (noc ? PomRA.rgba(58, 34, 22, 0.96) : PomRA.rgba(176, 96, 40, 0.96))
+                : (noc ? PomRA.rgba(22, 38, 34, 0.96) : PomRA.rgba(78, 108, 64, 0.96))
             ctx.fill(PomRA.elipsa(tx, ty - 1.5 * s, 6.4 * s, 4.5 * s), with: .color(korona))
-            let blask: Color = noc ? PomRA.rgba(32, 52, 44, 0.96) : PomRA.rgba(106, 136, 76, 0.96)
+            let blask: Color = lipyJesien ? (noc ? PomRA.rgba(78, 46, 26, 0.96) : PomRA.rgba(210, 138, 58, 0.96))
+                : (noc ? PomRA.rgba(32, 52, 44, 0.96) : PomRA.rgba(106, 136, 76, 0.96))
             ctx.fill(PomRA.elipsa(tx - 1.0 * s, ty - 2.6 * s, 4.2 * s, 3.6 * s), with: .color(blask))
         }
     }
 
     // Nocne smugi reflektorów i biało-czerwona łuna za Ratuszem.
-    fileprivate static func reflektory(_ ctx: inout GraphicsContext, t: Double, u: UkladRatusza) {
+    fileprivate static func reflektory(_ ctx: inout GraphicsContext, t: Double, u: UkladRatusza, codzienny: Bool) {
+        // prawy snop i łuna: 11 Listopada czerwone, w Panoramie ciepłe (iluRgb na stronie, w obu miejscach 220,24,60)
+        let ilu: (Double, Double, Double) = codzienny ? (255, 196, 120) : (220, 24, 60)
+        let iluLuny: (Double, Double, Double) = ilu
         let s: CGFloat = u.s
         let sway: CGFloat = CGFloat(sin(t * 0.55)) * 9 * s
         let y20: CGFloat = u.y(20)
@@ -477,16 +496,16 @@ enum ScenaRatusza {
         let r3 = CGPoint(x: u.x(60) - sway, y: 0)
         let r4 = CGPoint(x: u.x(28), y: y20)
         let stR: [Gradient.Stop] = [
-            PomRA.stop(PomRA.rgba(220, 20, 60, 0.34), 0),
-            PomRA.stop(PomRA.rgba(220, 20, 60, 0.03), 1)
+            PomRA.stop(PomRA.rgba(ilu.0, ilu.1, ilu.2, 0.34), 0),
+            PomRA.stop(PomRA.rgba(ilu.0, ilu.1, ilu.2, 0.03), 1)
         ]
         ctx.fill(PomRA.wielokat([r1, r2, r3, r4]), with: PomRA.pionowy(stR, y25, 0))
 
         let cC = CGPoint(x: u.cx, y: u.y(52))
         let rC: CGFloat = 76 * s
         let stC: [Gradient.Stop] = [
-            PomRA.stop(PomRA.rgba(220, 25, 60, 0.38), 0),
-            PomRA.stop(PomRA.rgba(220, 25, 60, 0), 1)
+            PomRA.stop(PomRA.rgba(iluLuny.0, iluLuny.1, iluLuny.2, 0.38), 0),
+            PomRA.stop(PomRA.rgba(iluLuny.0, iluLuny.1, iluLuny.2, 0), 1)
         ]
         ctx.fill(PomRA.kolo(cC.x, cC.y, rC), with: PomRA.promien(stC, cC, 4, rC))
 
@@ -778,7 +797,8 @@ enum ScenaAndrzejek {
         let scH: CGFloat = h / 276
         let karta: Bool = warunki.karta
         // linia podłogi: w karcie tuż nad kartą daty
-        let ygKarty: CGFloat = h * 0.80 + h * 0.056 - 2 * scH
+        // karta Startu: wyżej, nad kolumnami i plakietką z datą (jak sceny świąteczne)
+        let ygKarty: CGFloat = h * 0.79
         let yg: CGFloat = karta ? ygKarty : (h * 0.755)
 
         niebo(&ctx, w: w, h: h, noc: noc)

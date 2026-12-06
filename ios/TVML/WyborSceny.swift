@@ -104,8 +104,8 @@ struct WyborSceny: Equatable {
         var zSerwera = false
         /// Scena narysowana w aplikacji; nieznany albo pusty id → autumn-forest (strona robi tak samo).
         var strony: ScenaStrony { ScenaStrony(rawValue: id) ?? .autumnForest }
-        /// „leszno-panorama” (Karol, 23.11: „Panorama Leszna niech jest wszędzie”): pierwotna panorama aplikacji
-        /// z Ratuszem i kamienicami, drzewami i ozdobami według pory roku (ScenaPogody.panorama).
+        /// „leszno-panorama” (Karol, 23.11: „Panorama Leszna niech jest wszędzie”): od 25.11 jak na stronie Rynek
+        /// z ratuszem ze sceny 11 Listopada w wersji codziennej (ScenaRatusza, codzienny) z pogodą jako nakładką.
         var panorama: Bool { id == "leszno-panorama" }
         /// Scena ze strony do narysowania; nil = panorama Leszna aplikacji.
         var doRysowania: ScenaStrony? { panorama ? nil : strony }
@@ -180,7 +180,10 @@ extension WarunkiSceny {
     /// z danych pogody aplikacji i ustawień sceny z panelu (config.weatherAnimation[stan]).
     static func z(stan: String, efekt: EfektPogody?, dzien: Bool, ustawienia: Slownik?, karta: Bool, bezRuchu: Bool) -> WarunkiSceny {
         let s = stan.lowercased()
-        let noc = efekt.map { $0.faza == "night" } ?? !dzien
+        // noc sceny jak na stronie: isNight z serwera (weather-effects.js this.isNight); faza efektu (day, dusk, night)
+        // zmienia tylko barwy nakładki pogody. Wcześniej zmierzch (±45 min od zachodu) dawał dzienną scenę, choć
+        // strona pokazywała już noc (zrzut Karola z 25.11, 16:30).
+        let noc = !dzien
         var w = WarunkiSceny(noc: noc)
         w.burzowo = s.contains("stormy") || s == "rainy-heavy" || efekt?.rodzaj == "storm" || efekt?.rodzaj == "rain-heavy"
         w.deszczowo = s.hasPrefix("rainy") || s == "cloudy"

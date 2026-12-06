@@ -47,12 +47,30 @@ struct WideoWidok: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // koniec listy: kolejne 15 filmów z archiwum dopiero po stuknięciu (jak na Androidzie)
+                if m.filmyKursor != nil && !m.filmy.isEmpty {
+                    Group {
+                        if m.ladujeFilmy {
+                            ProgressView().tint(.white)
+                        } else {
+                            Button { Task { await m.wiecejFilmow() } } label: {
+                                Text(Napisy.t("app.videoMore", "Starsze filmy")).czcionka(15, .bold).foregroundStyle(.white)
+                                    .padding(.horizontal, 20).frame(minHeight: 44)
+                                    .background(Color(hex: "#1c2840"), in: Capsule())
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.2)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                }
             }
             .padding(16)
         }
-        .refreshable { await m.odswiez(wymus: true) }
+        // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
+        .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Color(hex: "#070d1a"))
-        .sheet(item: $odtwarzany) { f in
+        .fullScreenCover(item: $odtwarzany) { f in
             if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
         }
     }

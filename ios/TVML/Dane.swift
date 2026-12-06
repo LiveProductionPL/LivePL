@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CoreText
+import CryptoKit
 
 /// Dane z tvml.pl. Do czasu nowego API (/api/v1, robi je TVML Connect) aplikacja czyta te same akcje co strona:
 /// tvml-db.php (artykuły) i tvml-portal.php (konfiguracja portalu, pogoda, wideo).
@@ -160,9 +161,13 @@ enum Siec {
         zadanie.setValue("https://tvml.pl/", forHTTPHeaderField: "Referer")
         zadanie.setValue("pl-PL,pl;q=0.9", forHTTPHeaderField: "Accept-Language")
         let (dane, odp) = try await URLSession.shared.data(for: zadanie)
-        guard let http = odp as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        guard let http = odp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.statusCode == 200 else { throw BladHttp(kod: http.statusCode) }
         return try JSONSerialization.jsonObject(with: dane)
     }
+
+    /// Odpowiedź serwera inna niż 200 (np. 410 dla wygasłego podglądu z kodu QR).
+    struct BladHttp: Error { let kod: Int }
 
     /// API dla aplikacji (TVML Connect). Ładny adres /api/v1/ działa po restarcie serwera WWW, do tego czasu
     /// tvml-app.php?route=. Aplikacja próbuje po kolei i zapamiętuje działający.
@@ -179,6 +184,9 @@ enum Siec {
             .map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: znaki) ?? "")" }
             .joined(separator: "&")
         let kolejnosc = dzialajacaBaza.map { d in [d] + bazyApi.filter { $0 != d } } ?? bazyApi
+        // podgląd z kodu QR nie trafia do pamięci: to szkic, nie opublikowane ustawienia
+        let klucz = trasa + "?" + zapytanie
+        let doPamieci = parametry["preview"] == nil
         var ostatni: Error = URLError(.badURL)
         for baza in kolejnosc {
             let laczenie = baza.hasSuffix("route=") ? "&" : "?"
@@ -186,12 +194,63 @@ enum Siec {
             do {
                 let j = try await json(sciezka, swiezy: swiezy)
                 dzialajacaBaza = baza
+                if doPamieci { Pamiec.zapisz(j, klucz: klucz) }
                 return j
             } catch {
+                // anulowane zadanie (np. przerwane odświeżenie) to nie brak sieci: bez pamięci i bez „Bez internetu”
+                // (Karol 28.11: napis „Bez internetu” przy każdym odświeżeniu, na Wi-Fi i w sieci komórkowej)
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
                 ostatni = error
             }
         }
+        // bez internetu albo przy awarii serwera: ostatnia odpowiedź z telefonu (błąd 4xx to prawdziwa odmowa, nie brak sieci)
+        let odmowa = (ostatni as? BladHttp).map { (400..<500).contains($0.kod) } ?? false
+        if doPamieci, !odmowa, let zapis = Pamiec.wczytaj(klucz) {
+            zPamieci?.dodaj(zapis.kiedy)
+            return zapis.json
+        }
         throw ostatni
+    }
+
+    /// Odpowiedzi z pamięci telefonu w jednym odświeżeniu Startu (Magazyn.odswiez). Wartość zadania, a nie zmienna
+    /// globalna: zapytania z innych ekranów (bloki, artykuł) w tym czasie nie zapalają napisu „Bez internetu”.
+    @TaskLocal static var zPamieci: ZPamieci?
+
+    /// Najstarsza odpowiedź wzięta z pamięci telefonu; nil = wszystko prosto z sieci.
+    final class ZPamieci: @unchecked Sendable {
+        private let zamek = NSLock()
+        private var data: Date?
+        var najstarsza: Date? { zamek.lock(); defer { zamek.unlock() }; return data }
+        func dodaj(_ kiedy: Date) {
+            zamek.lock(); defer { zamek.unlock() }
+            data = min(data ?? kiedy, kiedy)
+        }
+    }
+
+    /// Ostatnie odpowiedzi API w pamięci podręcznej telefonu (Caches/tvml-api), żeby bez internetu było widać
+    /// ostatnie wiadomości, pogodę i ustawienia z panelu (Karol 25.11: „Aplikacja może pokazywać wczytuje pogodę
+    /// itp jak nie ma Internetu prawda ?”). System może je usunąć przy braku miejsca; wtedy jak dotąd komunikat o błędzie.
+    enum Pamiec {
+        static let katalog: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("tvml-api", isDirectory: true)
+
+        static func plik(_ klucz: String) -> URL {
+            let skrot = SHA256.hash(data: Data(klucz.utf8)).map { String(format: "%02x", $0) }.joined()
+            return katalog.appendingPathComponent(skrot + ".json")
+        }
+
+        static func zapisz(_ j: Any, klucz: String) {
+            guard JSONSerialization.isValidJSONObject(j), let dane = try? JSONSerialization.data(withJSONObject: j) else { return }
+            try? FileManager.default.createDirectory(at: katalog, withIntermediateDirectories: true)
+            try? dane.write(to: plik(klucz), options: .atomic)
+        }
+
+        static func wczytaj(_ klucz: String) -> (json: Any, kiedy: Date)? {
+            let p = plik(klucz)
+            guard let dane = try? Data(contentsOf: p), let j = try? JSONSerialization.jsonObject(with: dane) else { return nil }
+            let kiedy = (try? p.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            return (j, kiedy)
+        }
     }
 
     /// POST z JSON-em do API (np. głos w sondzie). Zwraca kod HTTP i odpowiedź; bez identyfikatorów urządzenia.
@@ -514,6 +573,9 @@ final class Magazyn: ObservableObject {
     @Published var najczytniejsze: [Artykul] = []
     @Published var pasek: [Artykul] = []
     @Published var filmy: [Film] = []
+    /// Następna strona filmów (/api/v1/videos, nextCursor); nil = to już wszystkie.
+    @Published var filmyKursor: String?
+    @Published var ladujeFilmy = false
     @Published var pogoda: Pogoda?
     @Published var motyw = Motyw.zwykly
     @Published var wKategorii: [String: [Artykul]] = [:]
@@ -542,8 +604,36 @@ final class Magazyn: ObservableObject {
     @Published var chwilaSceny = Date()
     private var zegarSceny: Task<Void, Never>?
 
-    /// Scena teraz: z okna harmonogramu, jeśli trwa, inaczej bieżąca z serwera.
-    var aktywnaScena: WyborSceny.Scena { wyborSceny.scena(na: max(chwilaSceny, Date())) }
+    /// Tylko TestFlight (Więcej → Podgląd dnia): karta pogody i cała szata graficzna (motyw: kolory, pasek, logo)
+    /// liczone na wybraną chwilę, tylko w pamięci (Karol 24.11: „szata graficzna aplikacji nie zmieniła się”).
+    @Published var podgladDnia: Date? {
+        didSet { motyw = podgladDnia.map { motywNa($0) } ?? motywZConfig }
+    }
+    /// Motyw z config na dziś (bez podglądu) oraz harmonogram motywów z etapami (theme + upcomingThemes).
+    private(set) var motywZConfig: Motyw = .zwykly
+    private var harmonogramMotywow: [Slownik] = []
+    private var wersjaApiMotywu = "1.0.0"
+
+    /// Motyw na daną chwilę z harmonogramu: okno (from/until), w nim trwający etap (stages: variant, ornament, kolory,
+    /// pasek), zbudowany tak jak z config.theme. Poza oknami: dziś = motyw z config, inny dzień = zwykły.
+    func motywNa(_ chwila: Date) -> Motyw {
+        let iso = ISO8601DateFormatter()
+        func trwa(_ t: Slownik) -> Bool {
+            guard let od = iso.date(from: t.s("from")), let doKonca = iso.date(from: t.s("until")) else { return false }
+            return od <= chwila && chwila <= doKonca
+        }
+        for t in harmonogramMotywow where trwa(t) {
+            var th: Slownik = t
+            if let etap = t.lista("stages").first(where: { trwa($0) }) {
+                for (k, v) in etap where k != "id" && k != "from" && k != "until" { th[k] = v }
+            }
+            if let m = Motyw.zV1(th, wersjaApi: wersjaApiMotywu, teraz: chwila) { return m }
+        }
+        return Calendar.current.isDateInToday(chwila) ? motywZConfig : .zwykly
+    }
+
+    /// Scena teraz: z okna harmonogramu, jeśli trwa, inaczej bieżąca z serwera (w TestFlight: na dzień z podglądu).
+    var aktywnaScena: WyborSceny.Scena { wyborSceny.scena(na: podgladDnia ?? max(chwilaSceny, Date())) }
 
     /// Na najbliższej granicy (początek albo koniec motywu, północ w Warszawie) przełącza scenę od razu
     /// i pobiera config, bo etapy motywu (np. Mikołajki → Święta) i tło po motywie liczy serwer.
@@ -555,6 +645,9 @@ final class Magazyn: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(sekundy * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
             self.chwilaSceny = Date()
+            // odswiezV1 woła zaplanujZmianeSceny, a ta anulowała to zadanie w połowie odświeżania (część danych
+            // kończyła się anulowaniem i napisem „Bez internetu”); zadanie już nie jest do anulowania
+            self.zegarSceny = nil
             await self.odswiez(wymus: true)
         }
     }
@@ -587,11 +680,20 @@ final class Magazyn: ObservableObject {
         didSet { UserDefaults.standard.set(glosy, forKey: "tvml-glosy") }
     }
     @Published var wymaganaAktualizacja = false
+    /// Bez internetu: z kiedy są pokazywane dane z pamięci telefonu (nil = świeże z sieci).
+    @Published var daneZPamieci: Date?
     /// Nowsza wersja w App Store: łagodna prośba o aktualizację pod paskiem „NA ŻYWO” (do zamknięcia).
     @Published var nowaWersja: Komunikat?
     @Published var zamknieteKomunikaty: [String] = UserDefaults.standard.stringArray(forKey: "tvml-zamkniete-komunikaty") ?? [] {
         didSet { UserDefaults.standard.set(Array(zamknieteKomunikaty.suffix(50)), forKey: "tvml-zamkniete-komunikaty") }
     }
+    /// Podgląd szkicu aplikacji z panelu (kod QR, Linki.swift): tylko w pamięci, najwyżej 30 minut.
+    @Published var podglad: Podglad? {
+        didSet { if podglad != oldValue { zaplanujKoniecPodgladu() } }
+    }
+    /// Okno „Podgląd zakończony” po wygaśnięciu albo zakończeniu podglądu w panelu.
+    @Published var podgladWygasl = false
+    var zegarPodgladu: Task<Void, Never>?
     @Published var arkuszPogody = false
     @Published var arkuszWideo = false
     @Published var zapisane: [Int] = UserDefaults.standard.array(forKey: "tvml-zapisane") as? [Int] ?? [] {
@@ -611,12 +713,19 @@ final class Magazyn: ObservableObject {
     }
 
     func odswiez(wymus: Bool = false) async {
-        if !wymus, let ostatnio, Date().timeIntervalSince(ostatnio) < 120 { return }
+        // przy podglądzie z panelu bez przerwy 2 minut: redakcja zmienia szkic i od razu patrzy na telefon
+        if !wymus, podglad == nil, let ostatnio, Date().timeIntervalSince(ostatnio) < 120 { return }
         laduje = true
         defer { laduje = false }
-        if await odswiezV1() {
+        let zPamieci = Siec.ZPamieci()
+        let udane = await Siec.$zPamieci.withValue(zPamieci) { await odswiezV1() }
+        // przerwane odświeżenie (np. nowe w jego miejsce) nie zmienia napisu „Bez internetu”
+        if Task.isCancelled { return }
+        if udane {
             blad = nil
-            ostatnio = Date()
+            // dane z pamięci telefonu: napis „Bez internetu” na Starcie i bez przerwy 2 minut przed kolejną próbą
+            daneZPamieci = zPamieci.najstarsza
+            if daneZPamieci == nil { ostatnio = Date() }
             await sprawdzNowaWersje()
             return
         }
@@ -624,13 +733,20 @@ final class Magazyn: ObservableObject {
         await sprawdzNowaWersje()
     }
 
-    /// Najnowsza wersja TVML w App Store (wyszukiwarka Apple, bez żadnych danych o telefonie).
+    /// Najnowsza wersja TVML w App Store (wyszukiwarka Apple, bez żadnych danych o telefonie). Najpierw polski sklep,
+    /// a gdy go brak, brytyjski i amerykański: do zatwierdzenia DSA przez Apple TVML nie ma w sklepach UE i polski
+    /// zwracał pustą listę, więc baner „Nowa wersja” się nie pokazywał (Karol 25.11: „Tak, popraw”).
     func sprawdzNowaWersje() async {
-        guard let adres = URL(string: "https://itunes.apple.com/lookup?bundleId=com.LiveProduction.TVML&country=pl"),
-              let odp = try? await URLSession.shared.data(from: adres),
-              let j = (try? JSONSerialization.jsonObject(with: odp.0)) as? Slownik,
-              let w = j.lista("results").first?.s("version"), !w.isEmpty,
-              Wersja.starsza(Wersja.biezaca, niz: w) else { nowaWersja = nil; return }
+        var najnowsza: String?
+        for kraj in ["pl", "gb", "us"] {
+            guard let adres = URL(string: "https://itunes.apple.com/lookup?bundleId=com.LiveProduction.TVML&country=" + kraj),
+                  let odp = try? await URLSession.shared.data(from: adres),
+                  let j = (try? JSONSerialization.jsonObject(with: odp.0)) as? Slownik,
+                  let w = j.lista("results").first?.s("version"), !w.isEmpty else { continue }
+            najnowsza = w
+            break
+        }
+        guard let w = najnowsza, Wersja.starsza(Wersja.biezaca, niz: w) else { nowaWersja = nil; return }
         nowaWersja = Komunikat(["id": "aktualizacja-" + w, "title": Napisy.t("app.newVersion", "Nowa wersja TVML {v}").replacingOccurrences(of: "{v}", with: w),
                                 "text": Napisy.t("app.updateAvailable", "Zaktualizuj aplikację w App Store, żeby mieć najnowsze funkcje."), "level": "info",
                                 "link": "https://apps.apple.com/app/id1468277905", "linkLabel": Napisy.t("app.update", "Aktualizuj")])
@@ -639,15 +755,23 @@ final class Magazyn: ObservableObject {
     /// Nowe API (/api/v1): config, artykuły, najczęściej czytane, wideo, pogoda.
     private func odswiezV1() async -> Bool {
         // features=ai-themes: także motywy z panelu ze sceną SVG (weatherSceneType "svg" i adres obrazu)
-        async let k = Siec.v1("config", ["features": "ai-themes"])
+        // przy podglądzie z kodu QR: szkic ustawień aplikacji z panelu (Linki.swift)
+        async let k = konfiguracja()
         async let a = Siec.v1("articles", ["limit": "20"])
         async let b = Siec.v1("articles/most-read", ["limit": "10"])
-        async let d = Siec.v1("videos", ["limit": "12"])
+        async let d = Siec.v1("videos", ["limit": "15"])
         async let e = Siec.v1("weather")
-        guard let lista = (try? await a) as? Slownik, let konf = (try? await k) as? Slownik else { return false }
+        let (konfOdp, tokenPodgladu) = await k
+        // podgląd bez odpowiedzi serwera: zostaje to, co już widać
+        if konfOdp == nil, tokenPodgladu != nil { return true }
+        guard let lista = (try? await a) as? Slownik, let konf = konfOdp else { return false }
+        // w trakcie pobierania zaczął się albo skończył podgląd: wynik wpisze tamto odświeżenie
+        guard podglad?.token == tokenPodgladu else { return true }
         // API 1.8.0: języki włączone w panelu i napisy aplikacji (config.i18n), zapisane też na czas bez sieci
         if let l = konf["languages"] as? [String] { Jezyk.ustawDostepne(l) }
         Napisy.ustaw(konf.slownik("i18n"))
+        // formularz „Zgłoś zdarzenie” w aplikacji (config.alerts.native); bez klucza dalej tvml.pl/#alert
+        UstawieniaAlertu.ustaw(konf["alerts"] as? Slownik)
         // push o nowym wpisie: tematy z panelu, gdy serwer ma powiadomienia włączone
         let push = konf.slownik("push")
         tematyPush = push.b("enabled") ? push.lista("topics").compactMap(TematPush.init) : []
@@ -657,7 +781,11 @@ final class Magazyn: ObservableObject {
         zaplanujZmianeSceny()
         if jezyk != Jezyk.biezacy { jezyk = Jezyk.biezacy }
         najnowsze = lista.lista("items").compactMap(Artykul.widoczny)
-        if let m = Motyw.zV1(konf.slownik("theme"), wersjaApi: konf.s("apiVersion")) { motyw = m }
+        harmonogramMotywow = [konf.slownik("theme")] + konf.lista("upcomingThemes")
+        wersjaApiMotywu = konf.s("apiVersion")
+        if let m = Motyw.zV1(konf.slownik("theme"), wersjaApi: konf.s("apiVersion")) { motywZConfig = m }
+        // TestFlight, podgląd dnia: motyw liczony na wybraną chwilę, odświeżenie go nie nadpisuje
+        motyw = podgladDnia.map { motywNa($0) } ?? motywZConfig
         let z = konf.lista("tabs").compactMap(ZakladkaApp.init)
         if !z.isEmpty {
             var gotowe = Array(z.prefix(5))
@@ -707,7 +835,10 @@ final class Magazyn: ObservableObject {
         let minimalna = konf.slownik("minAppVersion").s("ios")
         wymaganaAktualizacja = !minimalna.isEmpty && Wersja.starsza(Wersja.biezaca, niz: minimalna)
         if let j = (try? await b) as? Slownik { najczytniejsze = j.lista("items").compactMap(Artykul.widoczny) }
-        if let j = (try? await d) as? Slownik { filmy = j.lista("items").map(Film.init) }
+        if let j = (try? await d) as? Slownik {
+            filmy = j.lista("items").map(Film.init)
+            filmyKursor = j.s("nextCursor").isEmpty ? nil : j.s("nextCursor")
+        }
         if let j = (try? await e) as? Slownik, j["current"] != nil { pogoda = Pogoda(j) }
         // listy bloków Start z kategorią albo flagą i fotorelacje, odświeżane razem z resztą
         for b in bloki where b.typ == "posts" { await wpisy(b) }
@@ -725,6 +856,20 @@ final class Magazyn: ObservableObject {
         }
         for b in bloki where b.typ == "poll" { await wczytajSpotlight(b) }
         return true
+    }
+
+    /// Kolejne 15 filmów w zakładce Wideo po stuknięciu „Starsze filmy” (cursor=nextCursor). Archiwum na serwerze ma
+    /// od 25.11 także filmy z artykułów, ok. 140 (Karol: „miało wczytywac filmy po 15 i dac opcje wczytania kolejnych
+    /// a nie od razu wszytskie”).
+    func wiecejFilmow() async {
+        guard let kursor = filmyKursor, !ladujeFilmy else { return }
+        ladujeFilmy = true
+        defer { ladujeFilmy = false }
+        guard let j = (try? await Siec.v1("videos", ["limit": "15", "cursor": kursor])) as? Slownik,
+              filmyKursor == kursor else { return }
+        let znane = Set(filmy.map(\.id))
+        filmy += j.lista("items").map(Film.init).filter { !znane.contains($0.id) }
+        filmyKursor = j.s("nextCursor").isEmpty ? nil : j.s("nextCursor")
     }
 
     /// Wpisy bloku posts z kategorią albo flagą z panelu.
@@ -1045,6 +1190,35 @@ struct BlokStartu: Identifiable, Hashable {
     let filtr: String?
     /// Sonda bloku poll (props.pollId); nil = pierwsza z układu strony.
     let ankieta: String?
+    /// Blok banner (API 1.10.0): obraz, tytuł, tekst i przycisk z panelu, stuknięcie otwiera url.
+    var baner: Baner? = nil
+
+    /// Baner Startu ustawiany w panelu (Karol 28.11: „trzeba dac w nowej wersji opcje tez ze mozamy dodac jakis baner
+    /// gdzie podzie jakas podstorna”). Serwer wysyła blok tylko w oknie from–until.
+    struct Baner: Hashable {
+        let obraz: URL?
+        /// szerokość / wysokość obrazu (imageRatio), domyślnie 2,5
+        let proporcja: Double
+        let tytul: String?
+        let tekst: String?
+        let przycisk: String?
+        let adres: URL
+
+        init?(_ p: Slownik) {
+            guard let adres = URL(string: p.s("url")), adres.scheme == "https" || adres.scheme == "http" else { return nil }
+            self.adres = adres
+            obraz = p.s("image").isEmpty ? nil : URL(string: p.s("image"))
+            let r = p.d("imageRatio") ?? 2.5
+            proporcja = r > 0.3 && r < 10 ? r : 2.5
+            func tekstLubNil(_ k: String) -> String? {
+                let t = Html.tekst(p.s(k)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : t
+            }
+            tytul = tekstLubNil("title")
+            tekst = tekstLubNil("text")
+            przycisk = tekstLubNil("button")
+        }
+    }
 
     static let domyslne: [BlokStartu] = [
         BlokStartu(id: "hero", typ: "hero", tytul: "", ukryjTytul: true, limit: 5, kategoria: nil),
@@ -1062,7 +1236,7 @@ struct BlokStartu: Identifiable, Hashable {
     init?(_ j: Slownik) {
         let p = j.slownik("props")
         let typ = j.s("type")
-        guard ["hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "classifieds", "events", "poll"].contains(typ) else { return nil }
+        guard ["hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "classifieds", "events", "poll", "banner"].contains(typ) else { return nil }
         // artykuły sponsorowane są w aplikacji wyłączone (Karol, 22.11.2026): bez bloku sponsored i bez list sponsorowanych
         if p.s("category") == "artykuly-sponsorowane" || p.b("sponsored") { return nil }
         self.typ = typ
@@ -1073,6 +1247,11 @@ struct BlokStartu: Identifiable, Hashable {
         kategoria = p.s("category").isEmpty ? nil : p.s("category")
         filtr = ["featured", "urgent", "photoReport"].first { p.b($0) }
         ankieta = p.s("pollId").isEmpty ? nil : p.s("pollId")
+        if typ == "banner" {
+            // baner bez poprawnego adresu nie ma sensu
+            guard let b = Baner(p) else { return nil }
+            baner = b
+        }
     }
 
     /// Klucz własnej listy bloku posts (kategoria albo flaga); nil, gdy blok pokazuje kolejne najnowsze.
