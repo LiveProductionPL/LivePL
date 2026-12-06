@@ -144,7 +144,7 @@ if (kod === 'awaria') {
     mina: 'powazny',
     naglowek: 'Ta strona nie chce się tu wyświetlić',
     opis: [H, ' nie pozwala otworzyć się w tym miejscu.'],
-    rady: ['Kliknij prawym przyciskiem i otwórz link w zwykłej przeglądarce.'],
+    rady: ['Kliknij link prawym przyciskiem i wybierz „Otwórz link w nowej karcie”.'],
     ponawiaj: false
   };
 } else if (n === -300 || n === -6) {

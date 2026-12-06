@@ -470,6 +470,7 @@ body.ciagnie-kreske, body.ciagnie-kreske * { cursor: row-resize !important; }
 .nawigacja button,
 #pobrane,
 #menu,
+.dodatek-przycisk,
 #motyw {
   width: 28px;
   height: 28px;
@@ -484,11 +485,13 @@ body.ciagnie-kreske, body.ciagnie-kreske * { cursor: row-resize !important; }
 .nawigacja button:hover:not(:disabled),
 #pobrane:hover,
 #menu:hover,
+.dodatek-przycisk:hover,
 #motyw:hover { background: var(--hover); color: var(--tekst); }
 
 .nawigacja button:active:not(:disabled),
 #pobrane:active,
 #menu:active,
+.dodatek-przycisk:active,
 #motyw:active { background: var(--wcisniety); }
 
 .nawigacja button:disabled { opacity: 0.35; }
@@ -631,10 +634,17 @@ body.ciagnie-kreske, body.ciagnie-kreske * { cursor: row-resize !important; }
 #gora #tlumacz,
 #gora #przypnij,
 #gora #pobrane,
+#gora #dodatki-pasek,
 #gora #menu {
   -webkit-app-region: no-drag;
   pointer-events: auto;
 }
+
+/* przyciski wtyczek obok pobranych; włączona wtyczka (np. wysoki kontrast) ma kolor LivePL */
+#dodatki-pasek { display: flex; gap: 2px; flex: none; }
+#dodatki-pasek:empty { display: none; }
+.dodatek-przycisk.aktywny { color: var(--turkus); }
+.dodatek-przycisk:focus-visible { outline: 2px solid var(--turkus); outline-offset: 1px; }
 
 #gora #adres-forma { flex: 0 0 260px; }
 #gora #adres-forma:focus-within { flex: 1 1 auto; }

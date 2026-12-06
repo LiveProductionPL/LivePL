@@ -21,14 +21,22 @@ const panelEl = document.getElementById('panel');
 let D = null;
 let ekran = null;
 let nr = -1;
+// okienko wtyczki: która wtyczka i dokąd prowadzi „Wstecz” (null: okienko otwarte przyciskiem wtyczki na pasku)
+let wybranyDodatek = null;
+let dodatekWstecz = null;
+let podstronaDodatku = null; // podstrona okienka wtyczki (np. „Czytanie na głos”)
+let zaproszenieId = null; // wtyczka z katalogu, którą proponujemy zainstalować (np. Dostępność z menu ⋮)
 
-const podajWysokosc = () => P.wysokosc(Math.ceil(panelEl.getBoundingClientRect().height));
+// pełna wysokość treści (scrollHeight + ramka 2 px): LivePL i tak przytnie okienko do wysokości okna, a wtedy #panel się przewija
+const podajWysokosc = () => P.wysokosc(Math.ceil(panelEl.scrollHeight + 2));
 
 P.na((dane) => {
   const nowyPanel = dane.nr !== nr;
   if (nowyPanel) {
     nr = dane.nr;
     ekran = dane.rodzaj;
+    podstronaDodatku = null;
+    if (ekran === 'dodatek') { wybranyDodatek = dane.panelDodatku; dodatekWstecz = null; }
   }
   D = dane;
   rysuj();
@@ -119,7 +127,7 @@ function naglowek(tytul, wstecz) {
     b.type = 'button';
     b.title = 'Wstecz';
     b.appendChild(ikonaEl('wstecz'));
-    b.addEventListener('click', () => { ekran = wstecz; rysuj(); });
+    b.addEventListener('click', () => { if (typeof wstecz === 'function') wstecz(); else ekran = wstecz; rysuj(); });
     n.appendChild(b);
   }
   n.appendChild(el('span', '', tytul));
@@ -154,7 +162,6 @@ function ekranMenu() {
   s.append(minus, wart, plus);
   w.appendChild(s);
   f.appendChild(w);
-  f.appendChild(poz('zewnetrzna', 'Otwórz w zwykłej przeglądarce', { akcja: 'zewnetrzna', wylaczona: !D.zewnetrzny }));
   f.appendChild(poz('kopiuj', 'Kopiuj adres strony', { akcja: 'kopiuj', wylaczona: !D.adres }));
   f.appendChild(poz('pinezka', 'Dodaj stronę do paska', { akcja: 'przypnij', wylaczona: !D.moznaPrzypiac }));
   f.appendChild(kreska());
@@ -162,6 +169,10 @@ function ekranMenu() {
   f.appendChild(poz('pobrane', 'Pobrane pliki', { skrot: 'Ctrl+J', dalej: true, klik: () => { ekran = 'pobrane'; rysuj(); } }));
   if (NA_WINDOWS) f.appendChild(poz('klodka', 'Certyfikaty', { dalej: true, klik: () => { ekran = 'certyfikaty'; rysuj(); P.akcja('cert-win-odswiez'); } }));
   f.appendChild(poz('ustawienia', 'Ustawienia', { dalej: true, klik: () => { ekran = 'ustawienia'; rysuj(); } }));
+  // Dostępność (WCAG) od razu w menu, także zanim ktoś zainstaluje wtyczkę: łatwo ją znaleźć osobie słabowidzącej
+  if ((D.paneleDodatkow || {}).dostepnosc || ((D.katalog || {}).dodatki || []).some(d => d.id === 'dostepnosc')) {
+    f.appendChild(poz('dostepnosc', 'Dostępność', { skrot: (D.paneleDodatkow || {}).dostepnosc ? 'Ctrl+Shift+D' : '', dalej: true, klik: () => otworzDodatek('dostepnosc', 'menu') }));
+  }
   f.appendChild(poz('kod', 'Narzędzia programisty', { skrot: 'F12', akcja: 'narzedzia', wylaczona: !D.adres }));
   f.appendChild(poz('info', 'O programie', { dalej: true, klik: () => { ekran = 'o-programie'; rysuj(); } }));
   f.appendChild(kreska());
@@ -236,6 +247,9 @@ function ekranWtyczki() {
     if (d.id === 'rozszerzenia-chrome' && D.rozszerzenia) {
       f.appendChild(poz('plus', 'Rozszerzenia Chrome', { dalej: true, klik: () => { ekran = 'rozszerzenia'; rysuj(); } }));
     }
+    if ((D.paneleDodatkow || {})[d.id]) {
+      f.appendChild(poz('ustawienia', 'Ustawienia „' + d.nazwa + '”', { dalej: true, klik: () => { wybranyDodatek = d.id; dodatekWstecz = 'wtyczki'; ekran = 'dodatek'; rysuj(); } }));
+    }
     f.appendChild(poz('kosz', 'Usuń wtyczkę „' + d.nazwa + '”', { akcja: 'dodatek-usun', arg: d.id, czerwona: true }));
   }
   // nasze wtyczki do zainstalowania jednym kliknięciem (src/katalog-dodatkow.js)
@@ -260,6 +274,119 @@ function ekranWtyczki() {
   f.appendChild(kreska());
   f.appendChild(poz('przywroc', 'Sprawdź nowe wtyczki', { akcja: 'wtyczki-sprawdz' }));
   if (W.sprawdzono) f.appendChild(el('div', 'opis slaby-maly', 'Sprawdzono: ' + new Date(W.sprawdzono).toLocaleString('pl-PL')));
+  return f;
+}
+
+// okienko wtyczki, a gdy jej jeszcze nie ma: pytanie, czy ją zainstalować (wtyczka z naszego katalogu)
+function otworzDodatek(id, wstecz) {
+  dodatekWstecz = wstecz;
+  podstronaDodatku = null;
+  if ((D.paneleDodatkow || {})[id]) { wybranyDodatek = id; ekran = 'dodatek'; } else { zaproszenieId = id; ekran = 'zaproszenie'; }
+  rysuj();
+}
+
+function ekranZaproszenie() {
+  const id = zaproszenieId;
+  // po instalacji od razu okienko wtyczki
+  if ((D.paneleDodatkow || {})[id]) { wybranyDodatek = id; ekran = 'dodatek'; return ekranDodatek(); }
+  const K = D.katalog || { dodatki: [] };
+  const d = K.dodatki.find(x => x.id === id);
+  const f = document.createDocumentFragment();
+  f.appendChild(naglowek(d ? d.nazwa : 'Wtyczka', dodatekWstecz));
+  if (!d) { f.appendChild(el('div', 'opis', 'Tej wtyczki nie ma dla tego komputera.')); return f; }
+  if (d.opis) f.appendChild(el('div', 'opis', d.opis));
+  f.appendChild(el('div', 'opis', `Zainstalować wtyczkę „${d.nazwa}”? Jest od Live Production, bezpłatna i nieobowiązkowa. Usuniesz ją w każdej chwili w Ustawienia → Wtyczki.`));
+  if (K.instaluje === id) f.appendChild(el('div', 'opis sekcja', `Instaluję „${d.nazwa}”…`));
+  else {
+    f.appendChild(poz('pobrane', 'Zainstaluj', { akcja: 'dodatek-zainstaluj', arg: id }));
+    f.appendChild(poz('zamknij', 'Nie teraz', { akcja: 'zamknij-panel' }));
+  }
+  return f;
+}
+
+// okienko wtyczki (.livepl-dodatek), np. Dostępność: co pokazać, mówi wtyczka (src/main.js → panelDodatku),
+// a wygląd i obsługa klawiaturą są wspólne dla całego LivePL
+function ekranDodatek() {
+  const glowna = (D.paneleDodatkow || {})[wybranyDodatek];
+  if (!glowna) { ekran = 'wtyczki'; return ekranWtyczki(); } // wtyczka usunięta
+  // podstrona (np. „Czytanie na głos”) ma własny nagłówek, „Wstecz” wraca do głównego okienka wtyczki
+  const pod = podstronaDodatku && glowna.podstrony[podstronaDodatku];
+  if (!pod) podstronaDodatku = null;
+  const p = pod ? { ...pod, id: glowna.id } : glowna;
+  const f = document.createDocumentFragment();
+  f.appendChild(naglowek(p.tytul, pod ? () => { podstronaDodatku = null; } : dodatekWstecz));
+  if (p.opis) f.appendChild(el('div', 'opis', p.opis));
+  const akcja = (id, wartosc) => P.akcja('dodatek-akcja', { dodatek: p.id, poz: id, wartosc });
+  const tekstZPodpisem = (x) => {
+    const t = el('span', 'tekst');
+    if (x.opis) t.append(el('span', '', x.nazwa), el('small', 'podpis-pozycji', x.opis));
+    else t.textContent = x.nazwa;
+    return t;
+  };
+  for (const x of p.pozycje) {
+    if (x.typ === 'kreska') f.appendChild(kreska());
+    else if (x.typ === 'naglowek') f.appendChild(el('div', 'opis sekcja', x.nazwa));
+    else if (x.typ === 'opis') f.appendChild(el('div', 'opis slaby-maly', x.nazwa || x.opis));
+    else if (x.typ === 'podstrona') {
+      const b = el('button', 'poz' + (x.opis ? ' poz-wysoka' : ''));
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.appendChild(ikonaEl(x.ikona || 'ustawienia'));
+      b.appendChild(tekstZPodpisem(x));
+      b.appendChild(ikonaEl('dalej', 'dalej-ik'));
+      b.addEventListener('click', () => { podstronaDodatku = x.id; rysuj(); });
+      f.appendChild(b);
+    } else if (x.typ === 'przelacznik') {
+      const b = el('button', 'poz' + (x.opis ? ' poz-wysoka' : ''));
+      b.type = 'button';
+      b.setAttribute('role', 'menuitemcheckbox');
+      b.setAttribute('aria-checked', String(x.wl));
+      b.disabled = x.wylaczona;
+      const pole = el('span', 'pole' + (x.wl ? ' wl' : ''));
+      pole.appendChild(ikonaEl('znacznik'));
+      b.append(pole, tekstZPodpisem(x));
+      b.addEventListener('click', () => { x.wl = !x.wl; akcja(x.id, x.wl); rysuj(); });
+      f.appendChild(b);
+    } else if (x.typ === 'wybor') {
+      if (x.nazwa) f.appendChild(el('div', 'opis sekcja', x.nazwa));
+      for (const o of x.opcje) {
+        const wl = String(x.wartosc) === o.w;
+        const b = el('button', 'poz');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitemradio');
+        b.setAttribute('aria-checked', String(wl));
+        const pole = el('span', 'pole okragle' + (wl ? ' wl' : ''));
+        pole.appendChild(ikonaEl('znacznik'));
+        b.append(pole, el('span', 'tekst', o.nazwa));
+        b.addEventListener('click', () => { if (wl) return; x.wartosc = o.w; akcja(x.id, o.w); rysuj(); });
+        f.appendChild(b);
+      }
+    } else if (x.typ === 'krok') {
+      // jak „Powiększenie” w menu: − wartość +, klik w wartość wraca do domyślnej
+      const w = el('div', 'wiersz');
+      w.append(ikonaEl(x.ikona || 'plus'), el('span', 'tekst', x.nazwa));
+      const s = el('div', 'sterowanie');
+      const przycisk = (klasa, tytul, tresc, wartosc) => {
+        const b = el('button', klasa);
+        b.type = 'button';
+        b.title = tytul;
+        b.setAttribute('aria-label', `${x.nazwa}: ${tytul}`);
+        if (typeof tresc === 'string') b.textContent = tresc; else b.appendChild(tresc);
+        b.addEventListener('click', () => akcja(x.id, wartosc));
+        return b;
+      };
+      s.append(
+        przycisk('maly', 'mniej', ikonaEl('minus'), -1),
+        przycisk('wartosc', `teraz ${x.napis || x.wartosc}, kliknij, żeby wrócić do domyślnego`, x.napis || String(x.wartosc ?? ''), 0),
+        przycisk('maly', 'więcej', ikonaEl('plus'), 1)
+      );
+      w.appendChild(s);
+      f.appendChild(w);
+    } else if (x.typ === 'przycisk') {
+      f.appendChild(poz(x.ikona || null, x.nazwa, { czerwona: x.czerwona, wylaczona: x.wylaczona, klik: () => akcja(x.id, x.wartosc) }));
+      if (x.opis) f.appendChild(el('div', 'opis slaby-maly', x.opis));
+    }
+  }
   return f;
 }
 
@@ -846,7 +973,6 @@ function ekranKarta() {
   const k = D.karta;
   if (!k) return f;
   f.appendChild(poz('odswiez', 'Odśwież', { akcja: 'karta-odswiez', arg: k.id }));
-  f.appendChild(poz('zewnetrzna', 'Otwórz w zwykłej przeglądarce', { akcja: 'karta-zewnetrzna', arg: k.id, wylaczona: !/^https?:/i.test(k.adres || '') }));
   f.appendChild(poz('kopiuj', 'Kopiuj adres', { akcja: 'karta-kopiuj', arg: k.id, wylaczona: !k.adres || k.nowa }));
   f.appendChild(poz('pinezka', 'Dodaj do paska', { akcja: 'karta-przypnij', arg: k.id, wylaczona: !k.przypinalna }));
   f.appendChild(kreska());
@@ -1392,7 +1518,6 @@ function ekranProgram() {
   const p = D.programMenu;
   if (!p) return f;
   f.appendChild(el('div', 'opis', p.nazwa));
-  f.appendChild(poz('zewnetrzna', 'Otwórz w zwykłej przeglądarce', { akcja: 'program-zewnetrzna', arg: p.id }));
   f.appendChild(poz('kopiuj', 'Kopiuj adres', { akcja: 'program-kopiuj', arg: p.id }));
   f.appendChild(poz('olowek', p.podpis ? `Podpis pod ikoną: „${p.podpis}”` : 'Dodaj podpis pod ikoną', { dalej: true, klik: () => { ekran = 'podpis-ikony'; rysuj(); } }));
   if (p.wlasny) {
@@ -1553,9 +1678,43 @@ function rysuj() {
     ai: ekranAI,
     tlumacz: ekranTlumacz,
     'tlumacz-ustawienia': ekranTlumaczUstawienia,
-    tlumaczenie: ekranTlumaczenie
+    tlumaczenie: ekranTlumaczenie,
+    dodatek: ekranDodatek,
+    zaproszenie: ekranZaproszenie
   };
+  // obsługa klawiaturą (WCAG 2.1.1, 2.4.3): po przerysowaniu fokus wraca na tę samą pozycję tego samego ekranu,
+  // inaczej Enter na przełączniku zrzucałby go na początek okienka
+  const kluczEkranu = () => ekran + '/' + (podstronaDodatku || '');
+  const przed = kluczEkranu();
+  const ktory = fokusowalne().indexOf(document.activeElement);
   panelEl.replaceChildren((ekrany[ekran] || ekranMenu)());
+  const lista = fokusowalne();
+  if (ktory >= 0 && przed === kluczEkranu()) {
+    const cel = lista[Math.min(ktory, lista.length - 1)];
+    if (cel) cel.focus({ preventScroll: true });
+  } else if (ktory >= 0 && lista.length) {
+    // nowy ekran otwarty klawiaturą: fokus na pierwszej pozycji (po „Wstecz”, jeśli jest)
+    (lista[1] && lista[0].closest('.naglowek') ? lista[1] : lista[0]).focus();
+  }
 }
+
+const fokusowalne = () => [...panelEl.querySelectorAll('button:not(:disabled), input:not(:disabled), select, textarea, a[href]')];
+
+// strzałki ↑ ↓, Home i End przechodzą po pozycjach menu (jak w menu systemu)
+document.addEventListener('keydown', (e) => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  const lista = fokusowalne();
+  if (!lista.length) return;
+  e.preventDefault();
+  const i = lista.indexOf(document.activeElement);
+  let n;
+  if (e.key === 'Home') n = 0;
+  else if (e.key === 'End') n = lista.length - 1;
+  else if (i < 0) n = e.key === 'ArrowDown' ? 0 : lista.length - 1;
+  else n = (i + (e.key === 'ArrowDown' ? 1 : -1) + lista.length) % lista.length;
+  lista[n].focus();
+});
 
 document.addEventListener('contextmenu', (e) => e.preventDefault());

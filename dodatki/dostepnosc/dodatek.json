@@ -1,0 +1,8 @@
+{
+  "nazwa": "Dostępność",
+  "wersja": "1.0.0",
+  "opis": "Ułatwienia dla osób słabowidzących i z niepełnosprawnościami (WCAG 2.1): powiększenie, wysoki kontrast, czytelny tekst, duży kursor, linijka i czytanie na głos.",
+  "minLivePL": "0.1.29",
+  "plik": "LivePL-Dostepnosc",
+  "glowny": "dostepnosc.js"
+}

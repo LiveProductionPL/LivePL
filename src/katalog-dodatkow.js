@@ -26,6 +26,13 @@ const WBUDOWANY = [
     wersja: '1.0.0',
     plik: 'https://app.livepl.eu/pobierz/LivePL-Rozszerzenia-Chrome-1.0.0.livepl-dodatek',
     systemy: ['win32']
+  },
+  {
+    id: 'dostepnosc',
+    nazwa: 'Dostępność',
+    opis: 'Dla osób słabowidzących i z niepełnosprawnościami (WCAG 2.1): powiększenie, wysoki kontrast, czytelny tekst, duży kursor, linijka i czytanie na głos.',
+    wersja: '1.0.0',
+    plik: 'https://app.livepl.eu/pobierz/LivePL-Dostepnosc-1.0.0.livepl-dodatek'
   }
 ];
 

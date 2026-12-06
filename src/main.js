@@ -956,6 +956,7 @@ async function zainstalujDodatek(sciezka, { bezPytania = false } = {}) {
     dodajWiadomosc(r.poRestarcie
       ? `Wtyczka ${r.nazwa} ${p.wersja} zadziała po ponownym uruchomieniu LivePL.`
       : `Wgrano wtyczkę: ${r.nazwa}. Jest w menu ⋮ → Ustawienia → Wtyczki.`);
+    wyslijStan(); // przycisk wtyczki na pasku
   } catch (e) {
     await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się wgrać wtyczki', detail: e.message || String(e), noLink: true });
   }
@@ -991,6 +992,131 @@ function katalogDoPanelu() {
   };
 }
 
+// ---------------------------------------------------------------- okienka i przyciski dodatków
+// Dodatek (.livepl-dodatek) może mieć własne okienko w panelu LivePL, przycisk na górnym pasku obok pobranych,
+// skrót klawiszowy i pozycje w menu pod prawym przyciskiem. Wygląd rysuje LivePL (ui/panel.js, ekran „dodatek”),
+// dodatek podaje tylko opis: panel() → { tytul, opis, pozycje: [...] }, a kliknięcia dostaje w akcja(id, wartosc, { karta }).
+// Pierwszy taki dodatek: Dostępność (WCAG 2.1, Karol 6.12: „wtyczka WCAG, żeby osoby z niepełnosprawnościami mogły obsługiwać”).
+
+const TYPY_POZYCJI = ['przelacznik', 'wybor', 'krok', 'przycisk', 'opis', 'naglowek', 'kreska', 'podstrona'];
+const tekstD = (t, n) => (t == null ? '' : String(t).slice(0, n));
+
+function wywolajDodatek(id, fn, ...arg) {
+  const m = dodatki.modul(id);
+  if (!m || typeof m[fn] !== 'function') return undefined;
+  try { return m[fn](...arg); } catch (e) { console.error(`dodatek ${id}.${fn}:`, e); return undefined; }
+}
+
+function wlasnoscDodatku(id, nazwa) {
+  const m = dodatki.modul(id);
+  if (!m || m[nazwa] == null) return null;
+  try { return typeof m[nazwa] === 'function' ? m[nazwa]() : m[nazwa]; } catch { return null; }
+}
+
+// opis okienka dodatku sprawdzony i przycięty (dodatek jest podpisany, ale panel i tak przyjmuje tylko znane pola)
+function panelDodatku(id) {
+  const p = wywolajDodatek(id, 'panel');
+  if (!p || typeof p !== 'object') return null;
+  // podstrony: { id: { tytul, opis, pozycje } }, otwierane pozycją { typ: 'podstrona', id }
+  const podstrony = {};
+  for (const [k, s] of Object.entries(p.podstrony && typeof p.podstrony === 'object' ? p.podstrony : {}).slice(0, 8)) {
+    if (/^[a-z0-9-]{1,30}$/i.test(k) && s && typeof s === 'object') {
+      podstrony[k] = { tytul: tekstD(s.tytul, 60) || k, opis: tekstD(s.opis, 400), pozycje: pozycjePanelu(s.pozycje) };
+    }
+  }
+  return { id, tytul: tekstD(p.tytul, 60) || id, opis: tekstD(p.opis, 400), pozycje: pozycjePanelu(p.pozycje), podstrony };
+}
+
+function pozycjePanelu(lista) {
+  return (Array.isArray(lista) ? lista : []).slice(0, 60)
+    .filter(x => x && TYPY_POZYCJI.includes(x.typ))
+    .map(x => ({
+      typ: x.typ,
+      id: tekstD(x.id, 40),
+      nazwa: tekstD(x.nazwa, 120),
+      opis: tekstD(x.opis, 300),
+      ikona: tekstD(x.ikona, 30),
+      wl: !!x.wl,
+      czerwona: !!x.czerwona,
+      wylaczona: !!x.wylaczona,
+      wartosc: typeof x.wartosc === 'number' || typeof x.wartosc === 'string' ? x.wartosc : null,
+      napis: tekstD(x.napis, 20),
+      opcje: Array.isArray(x.opcje) ? x.opcje.slice(0, 12).map(o => ({ w: tekstD(o && o.w, 40), nazwa: tekstD(o && o.nazwa, 80) })) : []
+    }));
+}
+
+function paneleDodatkow() {
+  const w = {};
+  for (const d of dodatki.stan()) {
+    const p = panelDodatku(d.id);
+    if (p) w[d.id] = p;
+  }
+  return w;
+}
+
+// przyciski dodatków na górnym pasku (obok pobranych)
+function przyciskiDodatkow() {
+  const w = [];
+  for (const d of dodatki.stan()) {
+    const p = wlasnoscDodatku(d.id, 'przycisk');
+    if (!p || typeof p !== 'object') continue;
+    const s = wlasnoscDodatku(d.id, 'skrot');
+    w.push({
+      id: d.id, ikona: tekstD(p.ikona, 30) || 'ustawienia', tytul: tekstD(p.tytul, 80) || d.nazwa, aktywny: !!p.aktywny,
+      skrot: s && typeof s.kod === 'string' ? opisSkrotu(s) : ''
+    });
+  }
+  return w;
+}
+
+const czyKodKlawisza = (k) => /^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$/.test(k);
+const opisSkrotu = (s) => [s.ctrl && 'Ctrl', s.shift && 'Shift', s.alt && 'Alt', s.kod.replace(/^(Key|Digit)/, '')].filter(Boolean).join('+');
+
+// skrót klawiszowy dodatku otwiera jego okienko pod przyciskiem na pasku; zwraca true, gdy skrót był dodatku
+function skrotDodatku(w) {
+  const ctrl = !!(w.control || w.meta);
+  for (const d of dodatki.stan()) {
+    const s = wlasnoscDodatku(d.id, 'skrot');
+    if (!s || !czyKodKlawisza(s.kod) || !(s.ctrl || s.alt)) continue; // sam klawisz bez Ctrl/Alt zabierałby litery stronom
+    if (s.kod === w.code && !!s.ctrl === ctrl && !!s.shift === !!w.shift && !!s.alt === !!w.alt) {
+      win.webContents.focus();
+      wyslij('dodatek-otworz', d.id);
+      return true;
+    }
+  }
+  return false;
+}
+
+// karta: strona, której dotyczy akcja (z menu pod prawym przyciskiem); bez niej aktywna karta
+async function akcjaDodatku(arg, karta) {
+  if (!arg || typeof arg !== 'object') return;
+  const id = String(arg.dodatek || '');
+  const k = karty.get(aktywnaId);
+  try {
+    await wywolajDodatek(id, 'akcja', tekstD(arg.poz, 40), arg.wartosc, { karta: karta || (k && !k.nowa ? k.wc : null) });
+  } catch (e) {
+    // np. „Najpierw zaznacz myszką tekst na stronie.” jako wiadomość na pasku, z nazwą wtyczki
+    const d = dodatki.stan().find(x => x.id === id);
+    dodajWiadomosc(`${d ? d.nazwa : 'Wtyczka'}: ${e.message || String(e)}`);
+  }
+  wyslijStan();
+}
+
+// pozycje dodatków w menu pod prawym przyciskiem (np. „Przeczytaj na głos” przy zaznaczonym tekście)
+function menuDodatkow(p, wc) {
+  const t = [];
+  const kontekst = { zaznaczenie: tekstD(p.selectionText, 20000), edycja: !!p.isEditable, link: tekstD(p.linkURL, 2000) };
+  for (const d of dodatki.stan()) {
+    const lista = wywolajDodatek(d.id, 'menu', kontekst);
+    if (!Array.isArray(lista)) continue;
+    for (const x of lista.slice(0, 4)) {
+      if (!x || !x.nazwa) continue;
+      t.push({ label: tekstD(x.nazwa, 60), click: () => akcjaDodatku({ dodatek: d.id, poz: x.id, wartosc: x.wartosc }, wc) });
+    }
+  }
+  return t;
+}
+
 async function dodatekZPliku() {
   const w = await dialog.showOpenDialog(win, {
     title: 'Plik wtyczki LivePL', properties: ['openFile'],
@@ -1013,7 +1139,7 @@ async function usunDodatek(id) {
   if (response !== 0) return;
   dodatki.usun(id);
   dodajWiadomosc(`Usunięto wtyczkę: ${d.nazwa}.`);
-  if (panelStan) wyslijDoPanelu();
+  wyslijStan(); // znika też przycisk wtyczki z paska
 }
 
 function zamknij(id) {
@@ -1038,15 +1164,56 @@ function zamknij(id) {
   wyslijStan();
 }
 
+// ---------------------------------------------------------------- skala LivePL (pasek, menu, okienka)
+// Wtyczka Dostępność powiększa też sam LivePL (Karol 6.12: „Większy sam LivePL”): pasek i okienka dostają powiększenie
+// stron Chromium (setZoomFactor), a karty i okienka układamy według tej samej skali. Bez wtyczki zawsze 1.
+let skalaUI = 1;
+let skalaOdDodatku = false;
+const sk = (v) => Math.round((Number(v) || 0) * skalaUI);
+const szerPanelu = () => sk(SZER_PANELU);
+
+function zastosujSkaleUI() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.setZoomFactor(skalaUI);
+  if (panel) panel.webContents.setZoomFactor(skalaUI);
+  if (!MAC) {
+    const k = kolory();
+    try { win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) }); } catch { /* bez paska okna */ }
+  }
+  ulozWidoki();
+  ulozPanel();
+}
+
+function ustawSkaleUI(f, odDodatku = true) {
+  if (odDodatku) skalaOdDodatku = true;
+  const nowa = Math.max(1, Math.min(2, Math.round((Number(f) || 1) * 100) / 100));
+  if (Math.abs(nowa - skalaUI) < 0.001) return;
+  // otwarte okienko przesuwa się razem z przyciskiem, pod którym stoi
+  // (pasek boczny i górny liczą się od lewej i od góry, przyciski po prawej od prawej krawędzi, dolny pasek od dołu)
+  const k = panelStan && panelStan.kotwica;
+  if (k && win && !win.isDestroyed()) {
+    const [w, h] = win.getContentSize();
+    const r = nowa / skalaUI;
+    if (typeof k.prawo === 'number') k.prawo = Math.round(w - (w - k.prawo) * r);
+    if (typeof k.lewo === 'number') k.lewo = Math.round(k.lewo * r);
+    if (typeof k.gora === 'number') k.gora = Math.round(k.gora * r);
+    if (typeof k.dol === 'number') k.dol = Math.round(h - (h - k.dol) * r);
+  }
+  skalaUI = nowa;
+  ustawienia.skalaUI = nowa;
+  zapiszUstawienia();
+  zastosujSkaleUI();
+}
+
 function ulozWidoki() {
   if (!win || win.isDestroyed() || win.isMinimized()) return;
   const [w, h] = win.getContentSize();
   if (!w || !h) return;
   const zwykle = {
-    x: PASEK_BOCZNY,
-    y: PASEK_GORNY,
-    width: Math.max(0, w - PASEK_BOCZNY - MARGINES_PRAWY),
-    height: Math.max(0, h - PASEK_GORNY - PASEK_DOLNY)
+    x: sk(PASEK_BOCZNY),
+    y: sk(PASEK_GORNY),
+    width: Math.max(0, w - sk(PASEK_BOCZNY) - sk(MARGINES_PRAWY)),
+    height: Math.max(0, h - sk(PASEK_GORNY) - sk(PASEK_DOLNY))
   };
   for (const k of karty.values()) {
     const pelny = pelnyEkran === k.id;
@@ -1409,6 +1576,7 @@ function stan() {
     aktualizacjaGotowa: ['gotowa', 'dostepna'].includes(aktualizacje.stan().stan),
     motyw: ustawienia.motyw,
     motywNoc: nocMotywuTekst(),
+    dodatkiPasek: przyciskiDodatkow(),
     wysokoscProgramow: poprawnaWysokoscProgramow(ustawienia.wysokoscProgramow),
     wiadomosci: wiadomosci.slice(0, 8).map(w => ({
       id: w.id,
@@ -1687,6 +1855,7 @@ function skrot(e, w) {
   else if (ctrl && kod === 'KeyJ') otworzFolderPobranych();
   else if ((ctrl && w.shift && kod === 'KeyI') || kod === 'F12') { if (k) k.wc.openDevTools({ mode: 'detach' }); }
   else if (kod === 'F11') win.setFullScreen(!win.isFullScreen());
+  else if (skrotDodatku(w)) { /* okienko dodatku */ }
   else ok = false;
 
   if (ok) e.preventDefault();
@@ -1738,7 +1907,6 @@ function menuKontekstowe(wc, p, k, okno) {
       t.push({ label: 'Kopiuj adres e-mail', click: () => clipboard.writeText(decodeURIComponent(p.linkURL.replace(/^mailto:/i, '').split('?')[0])) });
     } else {
       t.push({ label: 'Otwórz link w nowej karcie', click: () => nowaKarta(p.linkURL, { po }) });
-      t.push({ label: 'Otwórz w zwykłej przeglądarce', click: () => shell.openExternal(p.linkURL) });
       t.push({ label: 'Kopiuj adres linku', click: () => clipboard.writeText(p.linkURL) });
       t.push({ label: 'Pobierz plik z linku', click: () => wc.downloadURL(p.linkURL) });
     }
@@ -1786,6 +1954,8 @@ function menuKontekstowe(wc, p, k, okno) {
     }
   }
 
+  const zDodatkow = menuDodatkow(p, wc);
+  if (zDodatkow.length) { sep(); t.push(...zDodatkow); }
   sep();
   t.push({ label: 'Zbadaj element', click: () => wc.inspectElement(p.x, p.y) });
 
@@ -2239,7 +2409,10 @@ function utworzPanel() {
       schowajPanel(true);
     }
   });
-  panel.webContents.on('did-finish-load', wyslijDoPanelu);
+  panel.webContents.on('did-finish-load', () => {
+    if (skalaUI !== 1) panel.webContents.setZoomFactor(skalaUI);
+    wyslijDoPanelu();
+  });
   panel.webContents.loadFile(path.join(UI, 'panel.html'));
 }
 
@@ -2311,6 +2484,8 @@ function danePanelu() {
     rozszerzenia: rozszerzenia() ? rozszerzenia().stan() : null, // null: dodatek nie jest zainstalowany
     dodatki: dodatki.stan(),
     katalog: katalogDoPanelu(),
+    panelDodatku: panelStan.dodatekId || null,
+    paneleDodatkow: paneleDodatkow(),
     folderPobranych: folderPobranych(),
     folderDanych: app.getPath('userData'),
     pobrane: pobrane.slice(0, 12).map(p => ({ id: p.id, nazwa: p.nazwa, stan: p.stan, procent: p.procent || 0 })),
@@ -2346,16 +2521,17 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
 function ulozPanel() {
   if (!panel || !panelStan || !win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
-  const wys = Math.max(48, Math.min(panelStan.wys || 320, h - 16));
+  const wys = Math.max(48, Math.min(sk(panelStan.wys || 320), h - 16));
+  const SZER = szerPanelu();
   const k = panelStan.kotwica;
   let x;
   let y;
   if (k.prawo !== undefined) {
     // nad przyciskiem (dol) albo pod nim (gora), wyrównany do jego prawej krawędzi
-    x = k.prawo - SZER_PANELU;
+    x = k.prawo - SZER;
     y = k.dol !== undefined ? k.dol - wys - 6 : k.gora;
   } else if (k.srodek) {
-    x = (w - SZER_PANELU) / 2;
+    x = (w - SZER) / 2;
     y = (h - wys) / 2;
   } else if (k.dol !== undefined) {
     x = k.lewo;
@@ -2364,9 +2540,9 @@ function ulozPanel() {
     x = k.lewo;
     y = k.gora;
   }
-  x = Math.max(8, Math.min(x, w - SZER_PANELU - 8));
+  x = Math.max(8, Math.min(x, w - SZER - 8));
   y = Math.max(8, Math.min(y, h - wys - 8));
-  panel.setBounds({ x: Math.round(x), y: Math.round(y), width: SZER_PANELU, height: Math.round(wys) });
+  panel.setBounds({ x: Math.round(x), y: Math.round(y), width: SZER, height: Math.round(wys) });
 }
 
 function schowajPanel(oddajFokus) {
@@ -2434,7 +2610,7 @@ function otworzOknoLicencji() {
 const ZOSTAW_OTWARTY = ['cert-osobisty-odswiez', 'zaufanie-odswiez', 'strona-dodaj', 'strona-nazwa', 'strona-usun',
   'haslo-usun', 'haslo-nigdy-usun', 'hasla-wlacz', 'hasla-odswiez', 'cert-win-odswiez', 'cert-win-kopiuj',
   'urzadzenie-zarejestruj', 'urzadzenie-sprawdz', 'zoom-', 'zoom+', 'zoom0', 'tlo', 'autostart', 'pobrany-anuluj', 'aktualizacje-sprawdz', 'aktualizacje-pobierz', 'auto-aktualizacje',
-  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj'];
+  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj', 'dodatek-akcja'];
 
 function akcjaPanelu(nazwa, arg) {
   if (nazwa === 'zgoda-zawsze' || nazwa === 'zgoda-teraz' || nazwa === 'zgoda-nie') {
@@ -2661,6 +2837,7 @@ function akcjaPanelu(nazwa, arg) {
       katalogDodatkow.odswiez().then(() => { if (panelStan) wyslijDoPanelu(); });
       break;
     case 'dodatek-zainstaluj': zainstalujZKatalogu(String(arg || '')); break;
+    case 'dodatek-akcja': akcjaDodatku(arg).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
     case 'rozszerzenie-dodaj': dodajRozszerzenie(arg === 'folder'); break;
     case 'rozszerzenie-przelacz': if (rozszerzenia()) rozszerzenia().przelacz(String(arg || '')).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
     case 'dodatek-z-pliku': dodatekZPliku(); break;
@@ -2961,6 +3138,8 @@ function utworzOkno() {
   if (o && o.zmaksymalizowane) win.maximize();
 
   win.loadFile(path.join(UI, 'powloka.html'));
+  skalaUI = Math.max(1, Math.min(2, Number(ustawienia.skalaUI) || 1));
+  if (skalaUI !== 1) win.webContents.once('did-finish-load', zastosujSkaleUI);
   win.once('ready-to-show', () => {
     if (!STARTUJ_W_TLE) win.show();
   });
@@ -3030,7 +3209,7 @@ function utworzOkno() {
   nativeTheme.on('updated', () => {
     const k = kolory();
     if (!win || win.isDestroyed()) return;
-    if (!MAC) win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: WYSOKOSC_PRZYCISKOW_OKNA });
+    if (!MAC) win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) });
     win.setBackgroundColor(k.tlo);
     ikonyWedlugTrybu();
     wyslijStan(); // obrazki programów w wersji dziennej albo nocnej
@@ -3057,9 +3236,10 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
     case 'szukaj': szukaj(a[0], a[1]); break;
     case 'szukaj-koniec': zakonczSzukanie(); break;
     case 'powiekszenie': zmienPowiekszenie(k, a[0]); break;
-    case 'menu': pokazPanel('menu', { prawo: a[0], gora: a[1] + 6 }); break;
-    case 'menu-karty': pokazPanel('karta', { lewo: a[1], gora: a[2] }, { kartaId: a[0] }); break;
-    case 'menu-programu': pokazPanel('program', { lewo: a[1], gora: a[2] }, { programId: a[0] }); break;
+    // współrzędne przycisków przychodzą w pikselach paska; przy powiększonym LivePL (skalaUI) przeliczamy je na okno
+    case 'menu': pokazPanel('menu', { prawo: sk(a[0]), gora: sk(a[1]) + 6 }); break;
+    case 'menu-karty': pokazPanel('karta', { lewo: sk(a[1]), gora: sk(a[2]) }, { kartaId: a[0] }); break;
+    case 'menu-programu': pokazPanel('program', { lewo: sk(a[1]), gora: sk(a[2]) }, { programId: a[0] }); break;
     case 'przesun-karte': przesunKarte(a[0], a[1]); break;
     case 'kolejnosc-programow': ustawKolejnoscProgramow(a[0]); break;
     case 'wysokosc-programow':
@@ -3067,13 +3247,16 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
       zapiszUstawienia();
       wyslijStan();
       break;
-    case 'pobrane': pokazPanel('pobrane', { prawo: a[0], gora: a[1] + 6 }); break;
-    case 'ssl': pokazPanel('ssl', { lewo: a[0], dol: a[1] }); break;
-    case 'ai': pokazPanel('ai', { prawo: a[0], dol: a[1] }); break;
+    case 'pobrane': pokazPanel('pobrane', { prawo: sk(a[0]), gora: sk(a[1]) + 6 }); break;
+    case 'dodatek-panel':
+      if (dodatki.modul(String(a[0] || ''))) pokazPanel('dodatek', { prawo: sk(a[1]), gora: sk(a[2]) + 6 }, { dodatekId: String(a[0]) });
+      break;
+    case 'ssl': pokazPanel('ssl', { lewo: sk(a[0]), dol: sk(a[1]) }); break;
+    case 'ai': pokazPanel('ai', { prawo: sk(a[0]), dol: sk(a[1]) }); break;
     case 'ai-zatrzymaj': dostepAI.ustawPoziom('wylaczony'); break;
     // przycisk tłumacza przy adresie: kliknięcie tłumaczy albo pokazuje oryginał, strzałka otwiera opcje
     case 'tlumacz': tlumacz.przelacz(k); break;
-    case 'tlumacz-opcje': pokazPanel('tlumacz', { prawo: a[0], gora: a[1] + 6 }); break;
+    case 'tlumacz-opcje': pokazPanel('tlumacz', { prawo: sk(a[0]), gora: sk(a[1]) + 6 }); break;
     case 'pobrane-otworz': {
       const p = pobrane.find(x => x.id === a[0]);
       if (p) shell.openPath(p.sciezka);
@@ -3137,7 +3320,7 @@ ipcMain.on('hasla:proba', (e, d) => {
     if (!karty.has(k.id) || !k.oczekujaceHaslo || k.oczekujaceHaslo.haslo !== haslo) return;
     if (aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) return;
     const b = k.widok.getBounds();
-    pokazPanel('haslo', { lewo: b.x + b.width - SZER_PANELU - 12, gora: b.y + 12 },
+    pokazPanel('haslo', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 },
       { haslo: { kartaId: k.id, host: new URL(origin).host, login, rodzaj } });
   }, 1200);
 });
@@ -3588,7 +3771,10 @@ app.whenReady().then(() => {
   uprawnienia(ses);
   urzadzeniaStron(ses);
   // zainstalowane dodatki LivePL (np. Rozszerzenia Chrome): tylko te, które ktoś sam dograł, z poprawnym podpisem
-  dodatki.start({ sesja: ses }).then(() => { if (panelStan) wyslijDoPanelu(); });
+  dodatki.start({ sesja: ses, livepl: { skalaInterfejsu: (f) => ustawSkaleUI(f) } }).then(() => {
+    if (!skalaOdDodatku && skalaUI !== 1) ustawSkaleUI(1, false); // wtyczki już nie ma: LivePL w zwykłym rozmiarze
+    wyslijStan();
+  });
   obslugaPobierania(ses);
   naszeCA.wlacz(ses);
   // błąd certyfikatu: domyślnie blokada; wejście mimo to tylko po świadomej decyzji na stronie błędu

@@ -26,6 +26,10 @@ window.IKONY = {
   uwaga: '<path d="M12 4.2 2.9 19.5h18.2z"/><path d="M12 10v4.2M12 16.9h.01"/>',
   kamera: '<rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3z"/>',
   mikrofon: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+  // wtyczki: Dostępność (postać z rozłożonymi rękami), czytanie na głos, rozmiar liter
+  dostepnosc: '<circle cx="12" cy="4.9" r="1.7"/><path d="M5 8.4c2.4.8 4.7 1.1 7 1.1s4.6-.3 7-1.1M12 9.5v4.6M12 14.1l-3.3 6.1M12 14.1l3.3 6.1"/>',
+  glosnik: '<path d="M4.5 9.5h3.2L12 5.5v13l-4.3-4H4.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  litery: '<path d="M3.5 18 8 6l4.5 12M5.2 13.8h5.6"/><path d="M14 18l3.2-8.4L20.5 18M15.1 15.4h4.2"/>',
   miejsce: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   muzyka: '<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
   usb: '<path d="M12 3v14M12 3l-2.2 2.8M12 3l2.2 2.8M12 12.5l-4-2.3V8M12 14.5l4-2.3V10"/><circle cx="12" cy="18.5" r="2"/><circle cx="8" cy="7" r="1.2"/><rect x="15" y="8" width="2" height="2"/>',

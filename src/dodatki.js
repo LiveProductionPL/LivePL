@@ -25,6 +25,7 @@ const ROZSZERZENIE = '.livepl-dodatek';
 const MAKS = 5 * 1024 * 1024;
 
 let sesja = null;
+let pomocnik = Object.freeze({}); // funkcje LivePL dla dodatków, np. skalaInterfejsu(f) (wtyczka Dostępność)
 const zainstalowane = new Map(); // id → { opis, modul, blad, poRestarcie }
 
 const katalog = () => path.join(app.getPath('userData'), 'dodatki');
@@ -58,7 +59,7 @@ async function uruchom(d) {
   m.paths = module.paths;
   m._compile(d.kod, nazwa);
   const modul = m.exports || {};
-  if (typeof modul.start === 'function') await modul.start(sesja);
+  if (typeof modul.start === 'function') await modul.start(sesja, pomocnik);
   return modul;
 }
 
@@ -132,6 +133,7 @@ function stan() {
 
 async function start(opcje = {}) {
   sesja = opcje.sesja || null;
+  pomocnik = Object.freeze({ ...(opcje.livepl || {}) });
   let pliki = [];
   try { pliki = fs.readdirSync(katalog()).filter(czyPlikDodatku); } catch { /* brak dodatków */ }
   for (const plik of pliki.sort()) {

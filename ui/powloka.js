@@ -771,6 +771,32 @@ $('#pobrane').addEventListener('click', (e) => {
   api.wyslij('pobrane', ...podPrzyciskiem(e.currentTarget));
 });
 
+// przyciski wtyczek (.livepl-dodatek) obok pobranych, np. Dostępność; klik otwiera okienko wtyczki
+function rysujDodatki() {
+  const lista = S.dodatkiPasek || [];
+  const pasek = $('#dodatki-pasek');
+  const klucz = JSON.stringify(lista);
+  if (pasek.dataset.klucz === klucz) return;
+  pasek.dataset.klucz = klucz;
+  pasek.replaceChildren(...lista.map(d => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dodatek-przycisk' + (d.aktywny ? ' aktywny' : '');
+    b.dataset.id = d.id;
+    b.title = d.tytul + (d.skrot ? ` (${d.skrot})` : '');
+    b.setAttribute('aria-label', d.tytul);
+    b.innerHTML = ikona(d.ikona);
+    b.addEventListener('click', (e) => api.wyslij('dodatek-panel', d.id, ...podPrzyciskiem(e.currentTarget)));
+    return b;
+  }));
+}
+
+// skrót klawiszowy wtyczki: okienko pod jej przyciskiem
+api.na('dodatek-otworz', (id) => {
+  const b = [...document.querySelectorAll('#dodatki-pasek .dodatek-przycisk')].find(x => x.dataset.id === id);
+  if (b) api.wyslij('dodatek-panel', id, ...podPrzyciskiem(b));
+});
+
 // ---------------------------------------------------------------- szukanie na stronie
 
 const dol = $('#dol');
@@ -904,6 +930,7 @@ api.na('stan', (s) => {
   rysujDol();
   rysujNakladke();
   rysujMotyw();
+  rysujDodatki();
 });
 
 document.addEventListener('contextmenu', (e) => {
