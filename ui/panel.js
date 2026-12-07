@@ -1214,6 +1214,53 @@ function ekranZgoda() {
   return f;
 }
 
+// strażnik (src/main.js, ostrzez): strona po cichu włożyła do schowka polecenie systemowe albo pokazuje
+// fałszywą weryfikację „nie jestem robotem” z instrukcją Win+R. Enter nie zamyka karty przez przypadek.
+const NAGLOWKI_OSTRZEZEN = {
+  'schowek-zablokowany': 'LivePL zablokowało polecenie ze strony',
+  'schowek-uwaga': 'Uważaj na skopiowane polecenie',
+  weryfikacja: 'Ta strona może być oszustwem',
+  hosting: 'Uważaj na tę weryfikację'
+};
+function ekranOstrzezenie() {
+  const f = document.createDocumentFragment();
+  const o = D.ostrzezenie;
+  if (!o) return f;
+  const n = el('div', 'ssl-naglowek zly');
+  n.append(ikonaEl('uwaga'), el('span', '', NAGLOWKI_OSTRZEZEN[o.rodzaj] || 'Uwaga'));
+  f.appendChild(n);
+  const gdzie = NA_MACU ? 'Terminala' : NA_LINUXIE ? 'terminala' : 'okna Uruchom (Win+R), PowerShella ani wiersza poleceń';
+  const opis = {
+    'schowek-zablokowany': `Strona ${o.host} po cichu włożyła do schowka polecenie systemowe. LivePL wyczyściło schowek.`,
+    'schowek-uwaga': `Polecenie skopiowane ze strony ${o.host} ${o.opis || 'może uruchomić program'}. Wklej je tylko wtedy, gdy wiesz, co robi, i ufasz tej stronie.`,
+    weryfikacja: `Strona ${o.host} każe nacisnąć klawisze i wkleić polecenie. Tak wygląda atak na komputer.`,
+    hosting: `Strona ${o.host} stoi na darmowym hostingu (${o.hosting}) i pokazuje weryfikację „nie jestem robotem”. Oszuści często tak robią.`
+  }[o.rodzaj];
+  if (opis) f.appendChild(el('div', 'opis', opis));
+  f.appendChild(el('div', 'opis', `Prawdziwe zabezpieczenia nigdy nie każą wklejać poleceń do ${gdzie}.`));
+  if (o.polecenie) {
+    const pp = el('div', 'polecenie-podglad', o.polecenie.length > 300 ? o.polecenie.slice(0, 300) + '…' : o.polecenie);
+    pp.setAttribute('aria-label', 'Polecenie ze strony');
+    f.appendChild(pp);
+  }
+  const p = el('div', 'przyciski');
+  if (o.rodzaj === 'schowek-uwaga') {
+    const w = el('button', 'przycisk czerwony', 'Wyczyść schowek'); w.type = 'button';
+    w.addEventListener('click', () => P.akcja('ostrzezenie-wyczysc'));
+    p.appendChild(w);
+  } else if (o.zwykla) {
+    const z = el('button', 'przycisk czerwony', 'Zamknij kartę'); z.type = 'button';
+    z.addEventListener('click', () => P.akcja('ostrzezenie-zamknij'));
+    p.appendChild(z);
+  }
+  const ok = el('button', 'przycisk tekstowy', 'Rozumiem'); ok.type = 'button';
+  ok.addEventListener('click', () => P.akcja('ostrzezenie-ok'));
+  p.appendChild(ok);
+  f.appendChild(p);
+  setTimeout(() => ok.focus(), 50);
+  return f;
+}
+
 // strona chce połączyć się z urządzeniem (USB, HID, port COM, Bluetooth): wybór z listy
 let wybraneUrzadzenie = '';
 function ekranUrzadzenie() {
@@ -1724,6 +1771,7 @@ function rysuj() {
     ustawienia: ekranUstawienia,
     wtyczki: ekranWtyczki,
     zgoda: ekranZgoda,
+    ostrzezenie: ekranOstrzezenie,
     urzadzenie: ekranUrzadzenie,
     uprawnienia: ekranUprawnienia,
     powiadomienia: ekranUprawnienia,

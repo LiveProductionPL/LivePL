@@ -457,3 +457,18 @@ select.pole-tekstu option { background: var(--tlo, #fff); color: var(--tekst); }
   .ow-tresc { flex-basis: calc(100% - 34px); }
   .ow-akcje { margin-left: 34px; flex-wrap: wrap; }
 }
+
+/* strażnik: polecenie, które strona włożyła do schowka (do obejrzenia, bez zaznaczania i kopiowania) */
+.polecenie-podglad {
+  margin: 0 10px 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ramka);
+  font: 11px/1.45 "Cascadia Mono", Consolas, monospace;
+  color: var(--slaby);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 98px;
+  overflow: hidden;
+  user-select: none;
+}

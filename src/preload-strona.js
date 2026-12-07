@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('__livepl', {
   pokaz: () => ipcRenderer.send('strona:pokaz'),
   powiadomienie: (tytul, tresc) => ipcRenderer.send('strona:powiadomienie', String(tytul || '').slice(0, 200), String(tresc || '').slice(0, 300)),
   mediaZgoda: () => ipcRenderer.invoke('strona:media-zgoda'),
-  odznaka: (n) => ipcRenderer.send('strona:odznaka', Number.isInteger(n) ? n : 0)
+  odznaka: (n) => ipcRenderer.send('strona:odznaka', Number.isInteger(n) ? n : 0),
+  schowek: () => ipcRenderer.send('strona:schowek')
 });
 
 // strona nowej karty LivePL (plik ui/nowa.html): dodawanie strony na pasek
@@ -202,3 +203,68 @@ webFrame.executeJavaScript(`(() => {
     };
   }
 })();`).catch(() => {});
+
+// ---------------------------------------------------------------- strażnik (src/main.js, src/straznik.js)
+// Strona coś kopiuje do schowka: LivePL sprawdza, czy to nie polecenie systemowe (fałszywe „nie jesteś robotem”
+// każe potem wkleić je do Win+R). Zdarzenia copy/cut widać też tutaj, w odizolowanym świecie LivePL.
+window.addEventListener('copy', () => ipcRenderer.send('strona:schowek'), true);
+window.addEventListener('cut', () => ipcRenderer.send('strona:schowek'), true);
+webFrame.executeJavaScript(`(() => {
+  const C = window.Clipboard && Clipboard.prototype;
+  if (!C || C.__livepl) return;
+  Object.defineProperty(C, '__livepl', { value: true });
+  for (const m of ['writeText', 'write']) {
+    const f = C[m];
+    if (typeof f !== 'function') continue;
+    C[m] = function (...a) {
+      const p = f.apply(this, a);
+      const sygnal = () => { try { window.__livepl.schowek(); } catch (e) {} };
+      Promise.resolve(p).then(sygnal, sygnal);
+      return p;
+    };
+  }
+})();`).catch(() => {});
+
+// Fałszywa weryfikacja: strona każe nacisnąć Win+R (na Macu otworzyć Terminal), wkleić i nacisnąć Enter, a obok
+// jest mowa o robocie, captcha albo weryfikacji. Trzy rzeczy blisko siebie (do 600 znaków), żeby zwykła pomoc
+// („naciśnij Win+R i wpisz %appdata%”) nie dawała ostrzeżenia. Sprawdzane po wczytaniu i po kliknięciach
+// (okienko z instrukcją zwykle wyskakuje po kliknięciu „Nie jestem robotem”).
+(function weryfikacje() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const WINR = /(\bwin(dows)?\s*(key|klawisz|button|logo)?\s*["'“”„⊞]*\s*[+＋]\s*["'“”„]*\s*r\b|⊞\s*(win)?\s*[+＋]?\s*["'“”„]*r\b|klawisz(e|a|em)?\s+(z\s+logo\s+)?windows\s*(i|oraz|\+|＋)\s*["'“”„]*r\b|windows\s+(key|button)\s*(and|\+|＋)\s*["'“”„]*r\b)/gi;
+  const TERMINAL = /((cmd|command|⌘)\s*[+＋]\s*(space|spacja)|otw[óo]rz\s+terminal|open\s+(the\s+)?terminal|launch\s+terminal)/gi;
+  const WKLEJ = /((ctrl|control|strg|cmd|command|⌘)\s*[+＋]\s*["'“”„]*v\b|wklej|\bpaste\b|einf[üu]gen|coller|incolla|pegar|вставьте)/i;
+  const WERYF = /(robot|captcha|verif|weryfik|human|człowiek|czlowiek|cloudflare|ray\s*id|ddos|\bbot\b)/i;
+  const ROBOT = /(nie\s+jeste[mśs]\s+robotem|i'?\s*a?m\s+not\s+a\s+robot|i\s+am\s+not\s+a\s+robot|verify\s+(that\s+)?you\s+are\s+(a\s+)?human|confirm\s+(that\s+)?you\s+are\s+(a\s+)?human|potwierd[źz],?\s+(że|ze)\s+jeste[śs]\s+cz[łl]owiekiem|human\s+verification|captcha\s+verification|weryfikacja\s+(cz[łl]owieka|captcha|bezpiecze[ńn]stwa))/i;
+  const blisko = (t, wzor) => {
+    wzor.lastIndex = 0;
+    let m;
+    while ((m = wzor.exec(t))) {
+      const okno = t.slice(Math.max(0, m.index - 600), m.index + 600);
+      if (WKLEJ.test(okno) && WERYF.test(okno)) return true;
+      if (wzor.lastIndex === m.index) wzor.lastIndex++;
+    }
+    return false;
+  };
+  let wyslano = '';
+  let ostatnio = 0;
+  function sprawdz() {
+    if (wyslano === 'winr' || !document.body) return;
+    const teraz = Date.now();
+    if (teraz - ostatnio < 600) return;
+    ostatnio = teraz;
+    let t = '';
+    try { t = String(document.body.innerText || '').slice(0, 400000); } catch { return; }
+    if (blisko(t, WINR) || blisko(t, TERMINAL)) {
+      wyslano = 'winr';
+      ipcRenderer.send('strona:weryfikacja', 'winr');
+    } else if (!wyslano && ROBOT.test(t)) {
+      wyslano = 'hosting';
+      ipcRenderer.send('strona:weryfikacja', 'hosting');
+    }
+  }
+  const pozniej = (ms) => setTimeout(sprawdz, ms);
+  window.addEventListener('DOMContentLoaded', () => { pozniej(800); pozniej(4000); }, { once: true });
+  window.addEventListener('load', () => pozniej(1600), { once: true });
+  document.addEventListener('click', () => { pozniej(900); pozniej(3000); }, true);
+})();

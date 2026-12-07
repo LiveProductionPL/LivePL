@@ -790,6 +790,8 @@ function aktywuj(id) {
     k.wc.focus();
   }
   wyslijStan();
+  // ostrzeżenie strażnika z tej karty, gdy była w tle
+  if (czekajaceOstrzezenie && czekajaceOstrzezenie.kartaId === id) setTimeout(pokazCzekajaceOstrzezenie, 120);
 }
 
 function adresAktywnej() {
@@ -2015,10 +2017,10 @@ function menuKontekstowe(wc, p, k, okno) {
     const mail = /^mailto:/i.test(p.linkURL);
     if (mail) {
       t.push({ label: 'Napisz wiadomość', click: () => napiszMail(p.linkURL) });
-      t.push({ label: 'Kopiuj adres e-mail', click: () => clipboard.writeText(decodeURIComponent(p.linkURL.replace(/^mailto:/i, '').split('?')[0])) });
+      t.push({ label: 'Kopiuj adres e-mail', click: () => kopiujDoSchowka(decodeURIComponent(p.linkURL.replace(/^mailto:/i, '').split('?')[0])) });
     } else {
       t.push({ label: 'Otwórz link w nowej karcie', click: () => nowaKarta(p.linkURL, { po }) });
-      t.push({ label: 'Kopiuj adres linku', click: () => clipboard.writeText(p.linkURL) });
+      t.push({ label: 'Kopiuj adres linku', click: () => kopiujDoSchowka(p.linkURL) });
       t.push({ label: 'Pobierz plik z linku', click: () => wc.downloadURL(p.linkURL) });
     }
     sep();
@@ -2386,6 +2388,7 @@ function bluetoothKarty(k) {
 function uprawnienia(ses) {
   ses.setPermissionRequestHandler((wc, uprawnienie, cb, szczegoly) => {
     const url = (szczegoly && szczegoly.requestingUrl) || (wc && wc.getURL()) || '';
+    if (uprawnienie === 'clipboard-sanitized-write') schowekOdStrony(wc); // strażnik schowka
     if (ZAWSZE.includes(uprawnienie)) return cb(true);
     if (nasza(url)) return cb(DLA_NASZYCH.includes(uprawnienie));
     const klucze = kluczeZgody(uprawnienie, szczegoly);
@@ -2412,6 +2415,7 @@ function uprawnienia(ses) {
   });
 
   ses.setPermissionCheckHandler((wc, uprawnienie, origin, szczegoly) => {
+    if (uprawnienie === 'clipboard-sanitized-write') schowekOdStrony(wc); // strażnik schowka
     if (ZAWSZE.includes(uprawnienie)) return true;
     if (['hid', 'serial', 'usb'].includes(uprawnienie)) return true;
     if (nasza(origin)) return true;
@@ -2577,6 +2581,7 @@ function danePanelu() {
     zaufanieTrwa: trwaZaufanie,
     haslo: panelStan.haslo || null,
     zgoda: panelStan.zgoda || null,
+    ostrzezenie: panelStan.ostrzezenie || null,
     haslaWybor: panelStan.haslaWybor || null,
     hasla: panelStan.rodzaj === 'menu' || panelStan.rodzaj === 'hasla'
       ? { wlaczone: ustawienia.hasla !== false, dostepne: hasla.dostepne(), ...(() => { try { return hasla.lista(); } catch { return { wpisy: [], nigdy: [] }; } })() }
@@ -2729,6 +2734,7 @@ const ZOSTAW_OTWARTY = ['cert-osobisty-odswiez', 'zaufanie-odswiez', 'strona-dod
   'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj', 'dodatek-akcja'];
 
 function akcjaPanelu(nazwa, arg) {
+  if (nazwa.startsWith('ostrzezenie-')) { akcjaOstrzezenia(nazwa); return; }
   if (nazwa === 'zgoda-zawsze' || nazwa === 'zgoda-teraz' || nazwa === 'zgoda-nie') {
     rozstrzygnijZgode(nazwa.slice(6));
     schowajPanel(true);
@@ -2756,7 +2762,7 @@ function akcjaPanelu(nazwa, arg) {
   if (nazwa === 'tlumacz-kopiuj') {
     const w = panelStan && panelStan.tlumaczenie && panelStan.tlumaczenie.wynik;
     schowajPanel(true);
-    if (w) { clipboard.writeText(w); dodajWiadomosc('Skopiowano tłumaczenie'); }
+    if (w) { kopiujDoSchowka(w); dodajWiadomosc('Skopiowano tłumaczenie'); }
     return;
   }
   if (nazwa.startsWith('tlumacz-')) {
@@ -2782,7 +2788,7 @@ function akcjaPanelu(nazwa, arg) {
     }
     case 'kopiuj': {
       const a = adresAktywnej();
-      if (a) { clipboard.writeText(a); dodajWiadomosc('Skopiowano adres strony'); }
+      if (a) { kopiujDoSchowka(a); dodajWiadomosc('Skopiowano adres strony'); }
       break;
     }
     case 'narzedzia': if (k) k.wc.openDevTools({ mode: 'detach' }); break;
@@ -2796,8 +2802,8 @@ function akcjaPanelu(nazwa, arg) {
       dodajWiadomosc((w.ok ? 'Podłączono LivePL do Claude. ' : '') + w.tekst, {}, 30 * 1000);
       break;
     }
-    case 'ai-kopiuj-code': clipboard.writeText(dostepAI.polecenieClaudeCode()); dodajWiadomosc('Skopiowano polecenie dla Claude Code: wklej je w terminalu'); break;
-    case 'ai-kopiuj-mcp': clipboard.writeText(dostepAI.tekstKonfiguracji()); dodajWiadomosc('Skopiowano ustawienia MCP: wklej je w ustawieniach swojego AI'); break;
+    case 'ai-kopiuj-code': kopiujDoSchowka(dostepAI.polecenieClaudeCode()); dodajWiadomosc('Skopiowano polecenie dla Claude Code: wklej je w terminalu'); break;
+    case 'ai-kopiuj-mcp': kopiujDoSchowka(dostepAI.tekstKonfiguracji()); dodajWiadomosc('Skopiowano ustawienia MCP: wklej je w ustawieniach swojego AI'); break;
     case 'licencje': otworzOknoLicencji(); break;
     // ustawienia → Wyjątki certyfikatów (też okienko kłódki na stronie otwartej mimo błędu)
     case 'wyjatek-usun':
@@ -2863,7 +2869,7 @@ function akcjaPanelu(nazwa, arg) {
       break;
     }
     case 'cert-win-kopiuj':
-      if (typeof arg === 'string') { clipboard.writeText(arg); dodajWiadomosc('Skopiowano odcisk certyfikatu'); }
+      if (typeof arg === 'string') { kopiujDoSchowka(arg); dodajWiadomosc('Skopiowano odcisk certyfikatu'); }
       break;
     case 'cert-win-menedzer':
       shell.openPath(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'certmgr.msc'));
@@ -2922,7 +2928,7 @@ function akcjaPanelu(nazwa, arg) {
     }
     case 'program-kopiuj': {
       const p = programy.find(x => x.id === arg);
-      if (p) { clipboard.writeText(p.adres); dodajWiadomosc('Skopiowano adres strony'); }
+      if (p) { kopiujDoSchowka(p.adres); dodajWiadomosc('Skopiowano adres strony'); }
       break;
     }
     case 'aktualizacje-sprawdz': aktualizacje.sprawdz(); break;
@@ -2997,7 +3003,7 @@ function akcjaPanelu(nazwa, arg) {
     }
     case 'karta-kopiuj': {
       const a = kp ? (kp.blad ? kp.blad.url : kp.adres) : '';
-      if (a) { clipboard.writeText(a); dodajWiadomosc('Skopiowano adres strony'); }
+      if (a) { kopiujDoSchowka(a); dodajWiadomosc('Skopiowano adres strony'); }
       break;
     }
     case 'karta-zamknij': if (kp) zamknij(kp.id); break;
@@ -3271,7 +3277,14 @@ function utworzOkno() {
     win.on(z, ulozWidoki);
   }
   win.on('resize', () => schowajPanel(false));
-  win.on('blur', () => { if (!process.env.LIVEPL_PANEL_TEST) schowajPanel(false); });
+  win.on('blur', () => {
+    if (!process.env.LIVEPL_PANEL_TEST) schowajPanel(false);
+    // strażnik schowka: wyjście z LivePL (np. do okna Uruchom), a schowek zmienił się w LivePL i nikt go nie sprawdził
+    const k = karty.get(aktywnaId);
+    if (k && !k.nowa) {
+      skrotSchowka().then((s) => { if (s !== null && s !== schowekPrzyWejsciu) sprawdzSchowek(k.wc, { przyWyjsciu: true }); });
+    }
+  });
   win.on('leave-full-screen', () => {
     const k = pelnyEkran && karty.get(pelnyEkran);
     pelnyEkran = null;
@@ -3287,6 +3300,8 @@ function utworzOkno() {
     const k = karty.get(aktywnaId);
     if (k && k.miga) { k.miga = false; wyslijStan(); }
     if (k && !k.nowa && !win.webContents.isFocused()) k.wc.focus();
+    skrotSchowka().then((s) => { schowekPrzyWejsciu = s; });
+    pokazCzekajaceOstrzezenie();
     pokazCzekajacaAktualizacje();
   });
 
@@ -3510,9 +3525,9 @@ function akcjaHasla(nazwa, arg) {
     case 'haslo-kopiuj': {
       const w = hasla.wpis(arg);
       if (!w) return;
-      clipboard.writeText(w.haslo);
+      kopiujDoSchowka(w.haslo);
       dodajWiadomosc('Skopiowano hasło. Schowek wyczyści się za 30 sekund');
-      setTimeout(() => { if (clipboard.readText() === w.haslo) clipboard.clear(); }, 30000);
+      setTimeout(async () => { if ((await czytajSchowek()) === w.haslo) clipboard.clear(); }, 30000);
       return;
     }
     case 'haslo-usun': hasla.usun(arg); break;
@@ -3651,6 +3666,178 @@ ipcMain.handle('strona:media-zgoda', (e) => {
   const host = hostZ(url);
   const k = kartaDla(e.sender);
   return nasza(url) || zgoda(host, 'kamera', k) === true || zgoda(host, 'mikrofon', k) === true;
+});
+
+// ---------------------------------------------------------------- strażnik schowka i fałszywych weryfikacji
+// Karol, 7.12.2026 („Tak, zrób” na pomysł Connect LP po ataku ClickFix): fałszywa strona „czy nie jesteś
+// robotem” sama włożyła do schowka polecenie PowerShella i kazała wkleić je do okna Uruchom (Win+R).
+// LivePL sprawdza tekst, który strona włoży do schowka (rozpoznawanie: src/straznik.js):
+// - polecenie, którego nie widać na stronie (skopiowane po cichu), albo dowolne polecenie ze strony, która
+//   każe nacisnąć Win+R i wkleić: LivePL czyści schowek i ostrzega;
+// - widoczne polecenie, które pobiera i uruchamia program (np. instalacja z dokumentacji): ostrzeżenie
+//   z przyciskiem „Wyczyść schowek”, schowek zostaje;
+// - zwykłe widoczne polecenie (zaznaczone i skopiowane przez użytkownika): nic.
+// Sygnały: zdarzenia copy/cut i navigator.clipboard (preload-strona.js), zgoda clipboard-sanitized-write,
+// a na końcu wyjście z okna LivePL (np. Win+R), gdy schowek zmienił się w LivePL i nikt go jeszcze nie sprawdził.
+const straznik = require('./straznik');
+const skrotTekstu = (t) => require('crypto').createHash('sha256').update(String(t)).digest('hex');
+let wlasnySchowek = '';        // skrót tekstu, który do schowka włożyło samo LivePL (adres linku, hasło …)
+let sprawdzony = null;         // { skrot, kartaId, czas }: ostatnio sprawdzony tekst (jeden zapis daje kilka sygnałów)
+let schowekPrzyWejsciu = null; // skrót schowka w chwili wejścia do okna LivePL
+let czekajaceOstrzezenie = null; // { kartaId, dane }: karta w tle albo okno bez fokusu
+
+function kopiujDoSchowka(tekst) {
+  const t = String(tekst ?? '');
+  wlasnySchowek = skrotTekstu(t);
+  clipboard.writeText(t);
+}
+
+// w Electronie 45 clipboard.readText() zwraca obietnicę (await działa też ze zwykłym tekstem)
+async function czytajSchowek() {
+  try { return String((await clipboard.readText()) ?? ''); } catch { return null; }
+}
+
+async function skrotSchowka() {
+  const t = await czytajSchowek();
+  return t === null ? null : skrotTekstu(t);
+}
+
+function schowekOdStrony(wc) {
+  const k = wc && !wc.isDestroyed() ? kartaDla(wc) : null;
+  if (!k) return;
+  k.zapisDoSchowka = Date.now();
+  // navigator.clipboard kończy zapis chwilę po wywołaniu: dwa sprawdzenia
+  setTimeout(() => sprawdzSchowek(wc), 80);
+  setTimeout(() => sprawdzSchowek(wc), 700);
+}
+
+// Czy tekst ze schowka widać na stronie (zaznaczony fragment, blok kodu, pole, w którym ktoś pisze).
+// Liczone w osobnym, odizolowanym świecie: strona nie podmieni tam innerText ani getComputedStyle.
+const SWIAT_STRAZNIKA = 1077;
+async function czyWidocznyNaStronie(wc, tekst) {
+  const kod = `(() => {
+    const n = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+    const t = n(${JSON.stringify(String(tekst).slice(0, 4000))}).slice(0, 300);
+    if (!t) return false;
+    if (document.body && n(document.body.innerText).includes(t)) return true;
+    const a = document.activeElement;
+    if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && n(a.value).includes(t)) {
+      const r = a.getBoundingClientRect();
+      const s = getComputedStyle(a);
+      return r.width >= 40 && r.height >= 14 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth &&
+        s.visibility !== 'hidden' && Number(s.opacity) > 0.2;
+    }
+    return false;
+  })()`;
+  try {
+    const w = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(SWIAT_STRAZNIKA, [{ code: kod }]),
+      new Promise((r) => setTimeout(() => r(false), 500))
+    ]);
+    return w === true;
+  } catch { return false; }
+}
+
+async function sprawdzSchowek(wc, { przyWyjsciu = false } = {}) {
+  if (!wc || wc.isDestroyed()) return;
+  const k = kartaDla(wc);
+  if (!k || k.nowa) return;
+  const url = wc.getURL();
+  if (!/^https?:/i.test(url) || nasza(url)) return;
+  const tekst = await czytajSchowek();
+  if (!tekst) return;
+  const skrot = skrotTekstu(tekst);
+  if (skrot === wlasnySchowek) return;
+  // ten sam tekst z tej samej karty przed chwilą (kilka sygnałów jednego zapisu); przy wyjściu z okna: już oceniony
+  if (sprawdzony && sprawdzony.skrot === skrot && (przyWyjsciu || (sprawdzony.kartaId === k.id && Date.now() - sprawdzony.czas < 5000))) return;
+  sprawdzony = { skrot, kartaId: k.id, czas: Date.now() };
+  const ocena = straznik.ocenPolecenie(tekst);
+  if (!ocena) return;
+  const host = hostZ(url);
+  const widoczny = k.podejrzana === host ? false : await czyWidocznyNaStronie(wc, tekst);
+  if (ocena.poziom === 'polecenie' && widoczny) return;
+  const blokuj = !widoczny;
+  if (blokuj) {
+    if ((await skrotSchowka()) === skrot) { try { await clipboard.clear(); } catch { /* schowek zajęty */ } }
+    sprawdzony = null; // strona może włożyć to samo jeszcze raz: znów wyczyścimy
+  }
+  ostrzez(k, { rodzaj: blokuj ? 'schowek-zablokowany' : 'schowek-uwaga', host, polecenie: tekst.slice(0, 400), opis: straznik.opisPowodu(ocena.powod) }, przyWyjsciu);
+}
+
+const NA_PASEK_OSTRZEZENIE = {
+  'schowek-zablokowany': (o) => `Uwaga: ${o.host} po cichu skopiowała polecenie systemowe. LivePL wyczyściło schowek`,
+  'schowek-uwaga': (o) => `${o.host}: skopiowane polecenie ${o.opis}`,
+  weryfikacja: (o) => `Uwaga: ${o.host} każe wkleić polecenie do Win+R. To oszustwo`,
+  hosting: (o) => `${o.host}: weryfikacja na darmowym hostingu, uważaj`
+};
+
+// Ostrzeżenie w okienku przy stronie (jak pytanie o kamerę) i na pasku wiadomości. Weryfikacje: raz na kartę
+// i stronę. Schowek: okienko najwyżej co 15 s (strona może wkładać polecenie w kółko, czyścimy po cichu).
+function ostrzez(k, dane, przyWyjsciu = false) {
+  const teraz = Date.now();
+  const klucz = dane.rodzaj + '|' + dane.host;
+  k.ostrzezenia = k.ostrzezenia || new Map();
+  const bylo = k.ostrzezenia.get(klucz);
+  if (bylo && (!dane.rodzaj.startsWith('schowek') || teraz - bylo < 15000)) return;
+  k.ostrzezenia.set(klucz, teraz);
+  dodajWiadomosc(NA_PASEK_OSTRZEZENIE[dane.rodzaj](dane), { kartaId: k.id });
+  if (przyWyjsciu && dane.rodzaj === 'schowek-zablokowany') {
+    // użytkownik jest już w oknie Uruchom albo w PowerShellu: powiadomienie systemu
+    try {
+      const { Notification } = require('electron');
+      if (Notification.isSupported()) {
+        new Notification({
+          title: 'LivePL wyczyściło schowek',
+          body: `Strona ${dane.host} włożyła do schowka polecenie systemowe. Niczego nie wklejaj do Win+R ani PowerShella.`
+        }).show();
+      }
+    } catch { /* bez powiadomienia */ }
+  }
+  czekajaceOstrzezenie = { kartaId: k.id, dane };
+  pokazCzekajaceOstrzezenie();
+}
+
+function pokazCzekajaceOstrzezenie() {
+  const c = czekajaceOstrzezenie;
+  if (!c || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) return;
+  if (c.kartaId !== aktywnaId) return; // pokaże się przy otwarciu tej karty
+  czekajaceOstrzezenie = null;
+  const k = karty.get(c.kartaId);
+  if (!k) return;
+  const b = k.widok.getBounds();
+  pokazPanel('ostrzezenie', { lewo: b.x + 12, gora: b.y + 12 }, { ostrzezenie: { ...c.dane, kartaId: k.id, zwykla: !k.program } });
+}
+
+function akcjaOstrzezenia(nazwa) {
+  const o = panelStan && panelStan.ostrzezenie;
+  schowajPanel(true);
+  if (nazwa === 'ostrzezenie-wyczysc') {
+    try { clipboard.clear(); } catch { /* schowek zajęty */ }
+    dodajWiadomosc('Wyczyszczono schowek');
+  } else if (nazwa === 'ostrzezenie-zamknij' && o && karty.has(o.kartaId)) {
+    zamknij(o.kartaId);
+  }
+}
+
+ipcMain.on('strona:schowek', (e) => schowekOdStrony(e.sender));
+
+// strona pokazuje instrukcję „Win+R, Ctrl+V, Enter” przy weryfikacji ('winr') albo „nie jestem robotem”
+// ('hosting': ostrzegamy tylko na darmowych hostingach, src/straznik.js)
+ipcMain.on('strona:weryfikacja', (e, rodzaj) => {
+  const k = kartaDla(e.sender);
+  if (!k || k.nowa) return;
+  const url = e.sender.getURL();
+  if (!/^https?:/i.test(url) || nasza(url)) return;
+  const host = hostZ(url);
+  if (rodzaj === 'winr') {
+    k.podejrzana = host;
+    ostrzez(k, { rodzaj: 'weryfikacja', host });
+    // strona mogła już włożyć polecenie do schowka: sprawdzamy jeszcze raz, teraz jako podejrzaną
+    if (Date.now() - (k.zapisDoSchowka || 0) < 60000) { sprawdzony = null; schowekOdStrony(e.sender); }
+  } else if (rodzaj === 'hosting') {
+    const hosting = straznik.darmowyHosting(host);
+    if (hosting) ostrzez(k, { rodzaj: 'hosting', host, hosting });
+  }
 });
 
 // powiadomienie strony (np. nowa wiadomość w poczcie, na Facebooku) trafia też na pasek wiadomości, a ikona
