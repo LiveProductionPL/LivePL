@@ -16,7 +16,7 @@ struct PozycjaNowosci: Identifiable, Hashable {
 extension Magazyn {
     /// Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana dla 2.7.
     func nowosciTejWersji(ipad: Bool) -> (tytul: String, pozycje: [PozycjaNowosci]) {
-        let wersja = Wersja.biezaca
+        let wersja = Magazyn.wersjaNowosci
         if let s = nowosciZSerwera, s.s("version") == wersja {
             let j = Jezyk.biezacy
             let tytul = (s.slownik("title")[j] as? String) ?? (s.slownik("title")["pl"] as? String) ?? ""
@@ -50,9 +50,12 @@ extension Magazyn {
 
     /// Po pierwszym wczytaniu ustawień: karta raz na wersję i tylko po aktualizacji (nie przy pierwszej instalacji).
     /// Bez pozycji (funkcje jeszcze wyłączone w panelu) karta czeka, aż redakcja je włączy.
+    /// Wersja karty nowości bez poprawek (2.7.1 → 2.7): poprawka nie pokazuje drugi raz tych samych nowości.
+    static var wersjaNowosci: String { Wersja.biezaca.split(separator: ".").prefix(2).joined(separator: ".") }
+
     func sprawdzNowosci(ipad: Bool) {
         let d = UserDefaults.standard
-        let wersja = Wersja.biezaca
+        let wersja = Magazyn.wersjaNowosci
         let test = d.bool(forKey: "nowosci")
         if !test {
             // zrzuty i testy (-ekran …) bez karty; pierwsza instalacja: tylko zapamiętanie wersji
