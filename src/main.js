@@ -746,9 +746,11 @@ function otworzStroneNowejKarty(k) {
 function aktywuj(id) {
   const k = karty.get(id);
   if (!k) return;
+  let opuszczona = null;
   if (aktywnaId && aktywnaId !== id) {
     const poprzednia = karty.get(aktywnaId);
     if (poprzednia) {
+      opuszczona = poprzednia;
       poprzednia.ostatnio = Date.now();
       poprzednia.widok.setVisible(false);
       if (poprzednia.szukanie) {
@@ -759,6 +761,12 @@ function aktywuj(id) {
     }
   }
   aktywnaId = id;
+  // opuszczona karta dalej ma nieprzeczytane (liczba na ikonie): wraca na pasek jako czekające, bez migania.
+  // Dotyczy też kart, które były otwarte, kiedy strona się wczytała (zwykłe karty z dołu paska; Karol, 7.12:
+  // „dolne ikony też powinny być wliczane”)
+  if (opuszczona && (opuszczona.licznik || 0) > 0 && !opuszczona.nowa && !opuszczona.blad) {
+    licznikNaPasku(opuszczona, opuszczona.licznik, true);
+  }
   k.ostatnio = Date.now();
   k.miga = false;
   k.widok.setVisible(true);
@@ -1668,7 +1676,7 @@ function stan() {
     }),
     ai: dostepAI.stan(),
     aktywna,
-    nieprzeczytane: programyStan.reduce((s, p) => s + (p.licznik || 0), 0),
+    nieprzeczytane: sumaNieprzeczytanych(),
     pobieranie: {
       trwa: trwa.length,
       procent: trwa.length ? Math.round(trwa.reduce((s, p) => s + (p.procent || 0), 0) / trwa.length) : null,
@@ -3081,10 +3089,17 @@ let ostatniTooltip = '';
 let ostatniaLiczbaLinux = -1;
 let ostatnieMenuZasobnika = '';
 
+// nieprzeczytane razem (pasek zadań, zasobnik, Dock): programy z paska i zwykłe karty pod nimi
+// (Karol, 7.12: „dolne ikony też powinny być wliczane … a nie tylko górne dodane”)
+function sumaNieprzeczytanych() {
+  const licz = (id) => (karty.get(id) || {}).licznik || 0;
+  return programy.reduce((s, p) => s + licz(p.id), 0) + dodatkowe.reduce((s, id) => s + licz(id), 0);
+}
+
 function odswiezZasobnik() {
   if (MAC) return odswiezDock();
   if (!tray) return;
-  const suma = programy.reduce((s, p) => s + ((karty.get(p.id) || {}).licznik || 0), 0);
+  const suma = sumaNieprzeczytanych();
   // Linux: liczba na ikonie w doku (Ubuntu, KDE; działa przez wpis livepl.desktop)
   if (LINUX && suma !== ostatniaLiczbaLinux) {
     ostatniaLiczbaLinux = suma;
@@ -3115,7 +3130,7 @@ function odswiezZasobnik() {
 let ostatniDock = '';
 function odswiezDock() {
   if (!app.dock) return;
-  const suma = programy.reduce((s, p) => s + ((karty.get(p.id) || {}).licznik || 0), 0);
+  const suma = sumaNieprzeczytanych();
   const klucz = suma + '#' + aktywnaId + '#' + programy.filter(widoczny).map(p => p.id + ':' + ((karty.get(p.id) || {}).licznik || 0)).join('|');
   if (klucz === ostatniDock) return;
   ostatniDock = klucz;
