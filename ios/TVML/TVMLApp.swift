@@ -37,10 +37,15 @@ struct Glowny: View {
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
     @AppStorage(Jezyk.kluczWyboru) private var wyborJezyka = "system"
+    /// iPad (Karol 7.12.2026: „kiepska organizacja przestrzenią na iPad”): na szerokim ekranie zakładki są w banerze,
+    /// a systemowy pasek zakładek iPadOS (osobny rząd pośrodku pod banerem) jest ukryty. iPhone i Split View bez zmian.
+    @Environment(\.horizontalSizeClass) private var klasa
+    @State private var szerokoscEkranu: CGFloat = 0
+    private var zakladkiWBanerze: Bool { UkladIPada.szeroki(klasa, szerokoscEkranu) && m.zakladki.count > 1 }
 
     var body: some View {
         VStack(spacing: 0) {
-            Baner()
+            Baner(zakladkiWBanerze: zakladkiWBanerze)
             if let p = m.podglad { PasekPodgladu(p: p) }
             TabView(selection: $m.zakladka) {
                 ForEach(m.zakladki) { z in
@@ -48,9 +53,10 @@ struct Glowny: View {
                         tresc(z)
                             .kolumna()
                             .toolbar(.hidden, for: .navigationBar)
-                            .navigationDestination(for: Artykul.self) { ArtykulWidok(poczatkowy: $0).kolumna() }
-                            .navigationDestination(for: Gmina.self) { ListaGminy(gmina: $0).kolumna() }
-                            .navigationDestination(for: EkranWiecej.self) { EkranWiecejWidok(ekran: $0) }
+                            .pasekZakladek(ukryty: zakladkiWBanerze)
+                            .navigationDestination(for: Artykul.self) { ArtykulWidok(poczatkowy: $0).kolumna().pasekZakladek(ukryty: zakladkiWBanerze) }
+                            .navigationDestination(for: Gmina.self) { ListaGminy(gmina: $0).kolumna().pasekZakladek(ukryty: zakladkiWBanerze) }
+                            .navigationDestination(for: EkranWiecej.self) { EkranWiecejWidok(ekran: $0).pasekZakladek(ukryty: zakladkiWBanerze) }
                     }
                     // ikona z panelu (iconUrl, TVML 2.4), a do czasu jej pobrania albo bez niej ikona systemowa
                     .tabItem { Label { Text(z.tytul) } icon: { ikona(z) } }
@@ -59,6 +65,7 @@ struct Glowny: View {
             }
             .tint(m.motyw.akcent)
         }
+        .mierzSzerokosc($szerokoscEkranu)
         // zmiana języka w „Więcej” buduje ekrany od nowa (bez restartu); otwarte ekrany zostają w Magazynie
         .id(m.jezyk)
         .background(Barwy.tlo)
@@ -254,9 +261,66 @@ extension Magazyn {
     }
 }
 
+extension View {
+    /// Ukrywa systemowy pasek zakładek, gdy zakładki są w banerze (iPad); inaczej zostaje jak był.
+    func pasekZakladek(ukryty: Bool) -> some View {
+        toolbar(ukryty ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+/// Zakładki aplikacji w banerze na szerokim iPadzie: ikona i nazwa, wybrana na białej „pigułce”.
+/// Gdy brakuje miejsca (iPad 11" w pionie, dużo zakładek), same nazwy, a w ostateczności same ikony.
+/// Ponowne dotknięcie wybranej zakładki wraca na jej pierwszy ekran, jak w systemowym pasku.
+struct ZakladkiBanera: View {
+    @EnvironmentObject private var m: Magazyn
+    let kolorWybranej: Color
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            rzad(ikony: true, nazwy: true)
+            rzad(ikony: false, nazwy: true)
+            rzad(ikony: true, nazwy: false)
+        }
+    }
+
+    private func rzad(ikony: Bool, nazwy: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(m.zakladki) { z in
+                let wybrana = m.zakladka == z.id
+                Button {
+                    if wybrana { m.sciezki[z.id] = NavigationPath() } else { m.zakladka = z.id }
+                } label: {
+                    HStack(spacing: 6) {
+                        if ikony { ikona(z).frame(width: 18, height: 18) }
+                        if nazwy { Text(z.tytul).lineLimit(1).fixedSize() }
+                    }
+                    .font(.system(size: 15, weight: wybrana ? .bold : .semibold))
+                    .foregroundStyle(wybrana ? kolorWybranej : .white)
+                    .padding(.horizontal, nazwy ? 14 : 11).frame(height: 36)
+                    .background(wybrana ? Color.white : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(z.tytul)
+                .accessibilityAddTraits(wybrana ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+    }
+
+    @ViewBuilder private func ikona(_ z: ZakladkaApp) -> some View {
+        if let u = z.ikonaUrl, let obraz = m.ikonyZakladek[u] {
+            Image(uiImage: obraz).renderingMode(.template).resizable().scaledToFit()
+        } else {
+            Image(systemName: z.ikona).resizable().scaledToFit()
+        }
+    }
+}
+
 /// Baner nad każdym ekranem: pasek życzeń z panelu, logo z ozdobą, pogoda, szukaj i pasek „NA ŻYWO”.
 struct Baner: View {
     @EnvironmentObject private var m: Magazyn
+    /// iPad na szerokim ekranie: zakładki aplikacji w banerze, między logo a pogodą
+    var zakladkiWBanerze = false
     @State private var szukaj = false
     @AppStorage(Jezyk.kluczWyboru) private var wyborJezyka = "system"
 
@@ -280,11 +344,15 @@ struct Baner: View {
                 Button { m.naStart() } label: {
                     Image(motyw.logo)
                         .resizable().scaledToFit()
-                        .frame(height: 40)
+                        .frame(height: zakladkiWBanerze ? 46 : 40)
                         .overlay(alignment: .topTrailing) { OzdobaLogo(motyw: motyw) }
                 }
                 .accessibilityLabel(Napisy.t("app.homeLogo", "Telewizja TVML, strona główna"))
-                Spacer()
+                Spacer(minLength: 12)
+                if zakladkiWBanerze {
+                    ZakladkiBanera(kolorWybranej: motyw.naglowek.first ?? .black)
+                    Spacer(minLength: 12)
+                }
                 Button { m.pokaz(.pogoda) } label: {
                     HStack(spacing: 6) {
                         // ikony pogody wszędzie z jednego zestawu strony (Karol 25.11: „ikony pogody zawsze muszą być zjednolicone”)
