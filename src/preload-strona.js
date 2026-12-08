@@ -61,9 +61,28 @@ if ((location.protocol === 'https:' && location.hostname === 'cert.livepl.eu') |
     return wynik;
   }
 
+  // rodzaj pola hasła: logowanie, obecne (przy zmianie hasła) albo nowe (rejestracja, zmiana hasła, powtórzenie)
+  const OBECNE = /current|old|old[-_ ]?pass|stare|obecne|aktualne|bieżące|biezace/i;
+  const NOWE = /new|nowe|confirm|repeat|retype|again|powt|potwierd|register|rejestr|sign[-_ ]?up|create|password2|haslo2/i;
+  function rodzajPola(el) {
+    const ac = String(el.autocomplete || '').toLowerCase();
+    if (ac.includes('new-password')) return 'nowe';
+    if (ac.includes('current-password')) return 'obecne';
+    const etykieta = el.labels && el.labels[0] ? el.labels[0].textContent : '';
+    const opis = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), etykieta].join(' ');
+    if (OBECNE.test(opis)) return 'obecne';
+    if (NOWE.test(opis)) return 'nowe';
+    const wFormie = polaHasla().filter(p => (p.form || null) === (el.form || null));
+    if (wFormie.length >= 3) return wFormie.indexOf(el) === 0 ? 'obecne' : 'nowe';
+    if (wFormie.length === 2) return 'nowe';
+    return 'logowanie';
+  }
+
   let ostatnio = '';
   function zglos() {
-    const haslo = polaHasla().find(p => p.value);
+    // przy zmianie hasła i rejestracji liczy się nowe hasło, a nie obecne
+    const zWartoscia = polaHasla().filter(p => p.value);
+    const haslo = zWartoscia.find(p => rodzajPola(p) === 'nowe') || zWartoscia[0];
     if (!haslo) return;
     const login = poleLoginu(haslo);
     const dane = { login: login ? login.value.trim() : '', haslo: haslo.value };
@@ -91,6 +110,13 @@ if ((location.protocol === 'https:' && location.hostname === 'cert.livepl.eu') |
     const el = e.target;
     if (!(el instanceof HTMLInputElement) || pokazano.has(el)) return;
     const czyHaslo = el.type === 'password';
+    // pole nowego hasła: LivePL proponuje silne hasło (albo pokazuje trwającą zmianę hasła)
+    if (czyHaslo && rodzajPola(el) === 'nowe') {
+      pokazano.add(el);
+      const r = el.getBoundingClientRect();
+      ipcRenderer.send('hasla:nowe-pole', { x: r.left, y: r.bottom });
+      return;
+    }
     const haslo = czyHaslo ? el : polaHasla()[0];
     if (!haslo || (!czyHaslo && poleLoginu(haslo) !== el)) return;
     if (konta === null) {
@@ -116,6 +142,32 @@ if ((location.protocol === 'https:' && location.hostname === 'cert.livepl.eu') |
     ustaw(poleLoginu(haslo), dane.login || '');
     ustaw(haslo, dane.haslo || '');
     haslo.focus();
+  });
+
+  // silne hasło z LivePL: do wszystkich pól nowego hasła w formularzu (nowe i powtórzone)
+  ipcRenderer.on('hasla:wpisz-nowe', (e, nowe) => {
+    if (typeof nowe !== 'string' || !nowe) return;
+    const aktywne = document.activeElement;
+    const forma = aktywne && aktywne.form ? aktywne.form : null;
+    const pola = polaHasla().filter(p => rodzajPola(p) === 'nowe' && (!forma || p.form === forma));
+    for (const p of pola) ustaw(p, nowe);
+    if (pola[0]) pola[0].focus();
+  });
+
+  // zmiana hasła: obecne hasło do pola obecnego, nowe do pól nowego; LivePL dostaje tylko liczbę wypełnionych pól
+  ipcRenderer.on('hasla:zmien', (e, dane) => {
+    if (!dane || typeof dane.nowe !== 'string') return;
+    let obecne = 0;
+    let nowe = 0;
+    const pola = polaHasla();
+    for (const p of pola) {
+      const r = rodzajPola(p);
+      if (r === 'nowe') { ustaw(p, dane.nowe); nowe++; } else if (dane.stare) { ustaw(p, dane.stare); obecne++; }
+    }
+    // sama strona logowania (przed zmianą hasła): wpisujemy też login, jak przy zwykłym wypełnianiu
+    const logowanie = !nowe && obecne > 0;
+    if (logowanie && dane.login) ustaw(poleLoginu(pola[0]), dane.login);
+    ipcRenderer.send('hasla:zmien-wynik', { obecne, nowe, logowanie });
   });
 })();
 

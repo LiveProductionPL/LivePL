@@ -1345,21 +1345,265 @@ function ekranHaslaWybor() {
   return f;
 }
 
+// ---------------------------------------------------------------- bezpieczeństwo haseł
+// Projekt: Figma, plik z grafikami LivePL, strona „Bezpieczeństwo haseł” (8.12.2026). Zwykłe wiersze i kreski jak w reszcie
+// panelu; czerwone są tylko ikona i przycisk przy haśle z wycieku oraz krótkie dopiski przy hasłach do zmiany.
+
+const HELLO = NA_MACU ? 'Touch ID' : 'Windows Hello';
+const DOPISKI_HASEL = { wycieki: 'w wyciekach', strony: 'do zmiany', powtorzone: 'powtórzone', slabe: 'słabe hasło' };
+let pokazPominieteHasla = false;
+
+// 1 hasło, 2–4 hasła, 5+ haseł (12–14 haseł)
+function odmiana(n, jeden, kilka, wiele) {
+  if (n === 1) return jeden;
+  const d = n % 10;
+  const s = n % 100;
+  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? kilka : wiele;
+}
+
+// „dziś 21:40”, „wczoraj 21:40” albo data
+function kiedy(t) {
+  const d = new Date(t);
+  const godzina = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  const dzien = (x) => new Date(x).toDateString();
+  if (dzien(t) === dzien(Date.now())) return 'dziś ' + godzina;
+  if (dzien(t) === dzien(Date.now() - 864e5)) return 'wczoraj ' + godzina;
+  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' ' + godzina;
+}
+
+function pozWysoka(nazwaIkony, tekst, podpis, klik, opcje = {}) {
+  const b = el('button', 'poz poz-wysoka');
+  b.type = 'button';
+  b.setAttribute('role', 'menuitem');
+  b.appendChild(ikonaEl(nazwaIkony));
+  const t = el('span', 'tekst');
+  t.append(el('span', '', tekst), el('span', 'podpis-pozycji' + (opcje.zly ? ' zly' : ''), podpis));
+  b.appendChild(t);
+  if (opcje.dalej) b.appendChild(ikonaEl('dalej', 'dalej-ik'));
+  b.addEventListener('click', klik);
+  return b;
+}
+
+function zaznaczenieWysokie(tekst, podpis, wlaczone, akcja, przelacz, wylaczone) {
+  const b = el('button', 'poz poz-wysoka');
+  b.type = 'button';
+  b.setAttribute('role', 'menuitemcheckbox');
+  b.setAttribute('aria-checked', String(!!wlaczone));
+  if (wylaczone) b.disabled = true;
+  const pole = el('span', 'pole' + (wlaczone ? ' wl' : ''));
+  pole.appendChild(ikonaEl('znacznik'));
+  const t = el('span', 'tekst');
+  t.append(el('span', '', tekst), el('span', 'podpis-pozycji', podpis));
+  b.append(pole, t);
+  b.addEventListener('click', () => { przelacz(); P.akcja(akcja); rysuj(); });
+  return b;
+}
+
+const dataWycieku = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function wierszSprawdzania(ikona, zly, tytul, login, opis, akcje, pominiety) {
+  const r = el('div', 'ow-wiersz' + (pominiety ? ' pominiety' : ''));
+  r.setAttribute('role', 'listitem');
+  const ik = ikonaEl(ikona);
+  if (zly && !pominiety) ik.classList.add('zly');
+  const t = el('div', 'ow-tresc');
+  const n = el('div', 'ow-nazwa');
+  n.appendChild(el('b', '', tytul));
+  if (login) n.appendChild(el('span', '', login));
+  t.append(n, el('div', 'ow-opis', opis));
+  const ak = el('div', 'ow-akcje');
+  for (const [tekst, klasa, klik] of akcje) ak.appendChild(przyciskOkna(tekst, klik, klasa));
+  r.append(ik, t, ak);
+  return r;
+}
+
+// okno „Sprawdzanie haseł” na środku LivePL (jak okno wtyczek): najgroźniejsze na górze
+function ekranHaslaSprawdzanie() {
+  const f = el('div', 'okno-wtyczek');
+  const a = D.haslaAnaliza || { wycieki: [], strony: [], powtorzone: [], slabe: [], pominiete: 0, doZmiany: 0, liczbaHasel: 0 };
+  const n = el('div', 'ow-glowa');
+  const tytul = el('div', 'ow-tytul');
+  const stan = a.trwa
+    ? `Sprawdzam… ${a.trwa.zrobione} z ${a.trwa.wszystkie}`
+    : [`${a.liczbaHasel} ${odmiana(a.liczbaHasel, 'zapisane hasło', 'zapisane hasła', 'zapisanych haseł')}`,
+      a.sprawdzono ? 'sprawdzono ' + kiedy(a.sprawdzono) : 'jeszcze nie sprawdzono',
+      a.doZmiany ? `${a.doZmiany} do zmiany` : ''].filter(Boolean).join(' · ');
+  tytul.append(el('b', '', 'Sprawdzanie haseł'), el('small', '', stan));
+  const x = el('button', 'maly');
+  x.type = 'button';
+  x.title = 'Zamknij (Esc)';
+  x.setAttribute('aria-label', 'Zamknij');
+  x.appendChild(ikonaEl('zamknij'));
+  x.addEventListener('click', () => P.akcja('zamknij-panel'));
+  n.append(tytul, x);
+  f.append(n, el('div', 'ow-lista'));
+
+  const widac = (r) => pokazPominieteHasla || !r.pominiety;
+  const pomin = (arg, pominiety) => pominiety
+    ? [['Przywróć', 'tekstowy', () => P.akcja('hasla-przywroc', arg)]]
+    : [['Pomiń', 'tekstowy', () => P.akcja('hasla-pomin', arg)]];
+  const sekcja = (tytulSekcji, wiersze) => {
+    if (!wiersze.length) return;
+    f.appendChild(el('div', 'sekcja-okna', tytulSekcji));
+    const lista = el('div', 'ow-lista');
+    lista.setAttribute('role', 'list');
+    lista.append(...wiersze);
+    f.appendChild(lista);
+  };
+  const wyc = a.wycieki.filter(widac);
+  sekcja(`Hasła z wycieków · ${wyc.length}`, wyc.map(r => wierszSprawdzania('uwaga', true, r.host, r.login,
+    `To hasło jest w znanych wyciekach danych ${r.liczba.toLocaleString('pl-PL')} ${odmiana(r.liczba, 'raz', 'razy', 'razy')}. Ktoś może go użyć.`,
+    [...(r.pominiety ? [] : [['Zmień hasło', 'czerwony', () => P.akcja('hasla-zmien', [r.id])]]), ...pomin({ id: r.id, klucz: r.klucz }, r.pominiety)], r.pominiety)));
+  const str = a.strony.filter(widac);
+  sekcja(`Strony z wyciekiem · ${str.length}`, str.map(r => wierszSprawdzania('klucz', false, r.host, r.login,
+    `Ta strona miała wyciek danych ${dataWycieku(r.data)}. Twoje hasło jest starsze, więc mogło wyciec razem z innymi.`,
+    [...(r.pominiety ? [] : [['Zmień hasło', '', () => P.akcja('hasla-zmien', [r.id])]]), ...pomin({ id: r.id, klucz: r.klucz }, r.pominiety)], r.pominiety)));
+  const pow = a.powtorzone.filter(widac);
+  const stron = pow.reduce((s, r) => s + r.hosty.length, 0);
+  sekcja(`Powtórzone hasła · ${stron} ${odmiana(stron, 'strona', 'strony', 'stron')}`, pow.map(r => wierszSprawdzania('karty', false,
+    `To samo hasło na ${r.hosty.length} ${odmiana(r.hosty.length, 'stronie', 'stronach', 'stronach')}`, '',
+    `${r.hosty.join(', ')}. Jeden wyciek otwiera ${r.hosty.length === 2 ? 'oba konta' : 'wszystkie te konta'}.`,
+    [...(r.pominiety ? [] : [['Zmień po kolei', '', () => P.akcja('hasla-zmien', r.ids)]]), ...pomin({ ids: r.ids, klucz: r.klucz }, r.pominiety)], r.pominiety)));
+  const sl = a.slabe.filter(widac);
+  sekcja(`Słabe hasła · ${sl.length}`, sl.map(r => wierszSprawdzania('klucz', false, r.host, r.login, r.powod,
+    [...(r.pominiety ? [] : [['Zmień hasło', '', () => P.akcja('hasla-zmien', [r.id])]]), ...pomin({ id: r.id, klucz: r.klucz }, r.pominiety)], r.pominiety)));
+
+  if (!wyc.length && !str.length && !pow.length && !sl.length) {
+    const tekst = a.trwa ? 'Sprawdzam zapisane hasła…'
+      : !a.liczbaHasel ? 'Nie ma jeszcze zapisanych haseł. Po zalogowaniu na stronie LivePL zapyta, czy je zapamiętać.'
+        : a.sprawdzono ? 'Nie ma haseł do zmiany. Żadne zapisane hasło nie jest w znanych wyciekach, nie powtarza się i nie jest słabe.'
+          : 'Kliknij „Sprawdź teraz”, żeby sprawdzić zapisane hasła.';
+    const r = el('div', 'ow-wiersz');
+    r.append(ikonaEl('tarcza'), el('div', 'ow-opis', tekst));
+    f.appendChild(r);
+  }
+  if (a.blad) f.appendChild(el('div', 'opis zly', 'Nie udało się sprawdzić wszystkiego: ' + a.blad));
+
+  const stopka = el('div', 'ow-stopka');
+  const ponownie = przyciskOkna(a.sprawdzono ? 'Sprawdź ponownie' : 'Sprawdź teraz', () => P.akcja('hasla-sprawdz'));
+  if (a.trwa) ponownie.disabled = true;
+  stopka.appendChild(ponownie);
+  if (a.pominiete) {
+    stopka.appendChild(przyciskOkna(pokazPominieteHasla ? 'Ukryj pominięte' : `Pokaż pominięte (${a.pominiete})`,
+      () => { pokazPominieteHasla = !pokazPominieteHasla; rysuj(); }, 'tekstowy'));
+  }
+  f.appendChild(stopka);
+  // licencja CC BY 4.0 listy wycieków: widoczny podpis źródła z linkiem
+  const zrodlo = el('div', 'zrodlo-danych');
+  const link = el('button', 'link', 'Have I Been Pwned (haveibeenpwned.com)');
+  link.type = 'button';
+  link.addEventListener('click', () => P.akcja('hasla-hibp'));
+  zrodlo.append('Dane o wyciekach: ', link, '. Do sprawdzenia LivePL wysyła tylko 5 pierwszych znaków skrótu hasła. Samo hasło nie opuszcza komputera.');
+  f.appendChild(zrodlo);
+  return f;
+}
+
+// zmiana hasła na stronie (po „Zmień hasło” w oknie sprawdzania) i „Hasło zmienione” po zapisie
+function ekranHaslaZmiana() {
+  const f = document.createDocumentFragment();
+  const z = D.zmiana;
+  if (!z) return f;
+  if (z.gotowe) {
+    const n = el('div', 'ssl-naglowek ok');
+    n.append(ikonaEl('klucz'), el('span', '', 'Hasło zmienione'));
+    f.appendChild(n);
+    f.appendChild(el('div', 'opis', `Nowe hasło do ${z.host} jest zapisane w LivePL.` + (z.nastepny ? ` Następne do zmiany: ${z.nastepny} (${z.nr} z ${z.z}).` : '')));
+    const p = el('div', 'przyciski');
+    if (z.nastepny) {
+      p.append(przyciskOkna('Następne hasło', () => P.akcja('hasla-zmiana-dalej'), 'czerwony'),
+        przyciskOkna('Koniec', () => P.akcja('hasla-zmiana-koniec'), 'tekstowy'));
+    } else {
+      p.appendChild(przyciskOkna('Gotowe', () => P.akcja('zamknij-panel'), 'czerwony'));
+    }
+    f.appendChild(p);
+    return f;
+  }
+  const n = el('div', 'ssl-naglowek zwykly');
+  n.append(ikonaEl('klucz'), el('span', '', 'Zmiana hasła'));
+  f.appendChild(n);
+  if (z.z > 1) f.appendChild(el('div', 'krok', `Hasło ${z.nr} z ${z.z} do zmiany`));
+  for (const [a, b, k] of [['Strona', z.host], ['Login', z.login || '(bez loginu)'], ['Nowe hasło', z.nowe, 'mono']]) {
+    const l = el('div', 'linia' + (k ? ' ' + k : ''));
+    l.append(el('span', '', a + ': '), el('b', '', b));
+    f.appendChild(l);
+  }
+  f.appendChild(poz('odswiez', 'Wylosuj inne hasło', { akcja: 'hasla-zmiana-losuj', arg: z.kartaId }));
+  if (z.uwaga) f.appendChild(el('div', 'opis zly', z.uwaga));
+  f.appendChild(el('div', 'opis', 'LivePL wpisze obecne i nowe hasło w formularz tej strony. Potem kliknij „Zapisz” na stronie, a LivePL zapyta o zapisanie nowego hasła.'
+    + (z.wprost ? '' : ' Ta strona nie podaje adresu zmiany hasła: zwykle jest w ustawieniach konta.')));
+  const p = el('div', 'przyciski');
+  const wpisz = przyciskOkna('Wpisz hasła', () => P.akcja('hasla-zmiana-wpisz', z.kartaId), 'czerwony');
+  p.append(wpisz, przyciskOkna('Anuluj', () => P.akcja('hasla-zmiana-anuluj', z.kartaId), 'tekstowy'));
+  f.appendChild(p);
+  setTimeout(() => wpisz.focus(), 50);
+  return f;
+}
+
+// po zalogowaniu hasłem, które jest w znanych wyciekach
+function ekranHasloWyciek() {
+  const f = document.createDocumentFragment();
+  const w = D.wyciek;
+  if (!w) return f;
+  const n = el('div', 'ssl-naglowek zly');
+  n.append(ikonaEl('uwaga'), el('span', '', 'To hasło jest w wyciekach'));
+  f.appendChild(n);
+  f.appendChild(el('div', 'opis', `Hasło, którym logujesz się na ${w.host}, jest w znanych wyciekach danych. Ktoś może go użyć, żeby wejść na to konto.`));
+  const p = el('div', 'przyciski');
+  const zmien = przyciskOkna('Zmień hasło', () => P.akcja('haslo-wyciek-zmien', { origin: w.origin, login: w.login }), 'czerwony');
+  p.append(zmien, przyciskOkna('Później', () => P.akcja('zamknij-panel'), 'tekstowy'));
+  f.appendChild(p);
+  setTimeout(() => zmien.focus(), 50);
+  return f;
+}
+
+// pole nowego hasła (zakładanie konta): silne hasło od LivePL
+function ekranHaslaGenerator() {
+  const f = document.createDocumentFragment();
+  const g = D.generator;
+  if (!g) return f;
+  f.appendChild(el('div', 'opis', 'Nowe hasło na ' + g.host));
+  f.appendChild(pozWysoka('klucz', 'Użyj silnego hasła', '20 znaków · LivePL zapamięta je dla tej strony', () => P.akcja('hasla-generator-uzyj', g.kartaId)));
+  f.appendChild(kreska());
+  f.appendChild(poz('ustawienia', 'Zarządzaj hasłami', { dalej: true, klik: () => { ekran = 'hasla'; rysuj(); P.akcja('hasla-odswiez'); } }));
+  return f;
+}
+
 // ustawienia → hasła
 function ekranHasla() {
   const f = document.createDocumentFragment();
   const h = D.hasla || { wpisy: [], nigdy: [], wlaczone: true, dostepne: true };
+  const a = D.haslaAnaliza || { problemy: {}, doZmiany: 0 };
   f.appendChild(naglowek('Hasła', 'ustawienia'));
   f.appendChild(zaznaczenie('Proponuj zapamiętywanie haseł', h.wlaczone, 'hasla-wlacz', () => { h.wlaczone = !h.wlaczone; }));
+  f.appendChild(zaznaczenie('Ostrzegaj o hasłach z wycieków', h.wycieki, 'hasla-wycieki', () => { h.wycieki = !h.wycieki; }));
+  if (!NA_LINUXIE) {
+    const nie = h.helloDostepne === false;
+    f.appendChild(zaznaczenieWysokie(`Chroń hasła przez ${HELLO}`,
+      nie ? (NA_MACU ? 'Touch ID nie jest włączone na tym Macu' : 'Windows Hello nie jest włączone na tym komputerze')
+        : `${NA_MACU ? 'Odcisk palca' : 'PIN albo odcisk palca'} przed skopiowaniem hasła`,
+      h.hello && !nie, 'hasla-hello', () => { h.hello = !h.hello; }, nie));
+  }
   if (!h.dostepne) f.appendChild(el('div', 'opis zly', `${BEZ_SZYFROWANIA}, więc LivePL nie zapisze haseł.`));
   if (!h.wpisy.length) {
     f.appendChild(el('div', 'opis', 'Nie ma jeszcze zapisanych haseł. Po zalogowaniu na stronie LivePL zapyta, czy je zapamiętać.'));
+  } else {
+    f.appendChild(kreska());
+    let podpis = 'Wycieki, słabe i powtórzone hasła';
+    let zly = false;
+    if (a.trwa) podpis = `Sprawdzam… ${a.trwa.zrobione} z ${a.trwa.wszystkie}`;
+    else if (a.doZmiany) { podpis = `${a.doZmiany} ${odmiana(a.doZmiany, 'hasło', 'hasła', 'haseł')} do zmiany` + (a.sprawdzono ? ' · ' + kiedy(a.sprawdzono) : ''); zly = true; }
+    else if (a.sprawdzono) podpis = 'Nie ma haseł do zmiany · ' + kiedy(a.sprawdzono);
+    f.appendChild(pozWysoka('tarcza', 'Sprawdź hasła', podpis, () => P.akcja('hasla-sprawdz-okno'), { zly, dalej: true }));
+    f.appendChild(kreska());
   }
   for (const w of h.wpisy) {
     const r = el('div', 'wiersz strona-wiersz');
     const ik = el('span', 'ikonka-wiersza'); ik.appendChild(ikonaEl('klucz'));
     const opis = el('div', 'strona-opis');
-    opis.append(el('b', 'haslo-host', w.host), el('div', 'strona-adres', w.login || '(bez loginu)'));
+    const adres = el('div', 'strona-adres', w.login || '(bez loginu)');
+    const problem = DOPISKI_HASEL[a.problemy[w.id]];
+    if (problem) adres.append(' · ', el('span', 'czerwony-dopisek', problem));
+    opis.append(el('b', 'haslo-host', w.host), adres);
     const kopiuj = el('button', 'maly'); kopiuj.type = 'button'; kopiuj.title = 'Kopiuj hasło (schowek wyczyści się za 30 s)';
     kopiuj.appendChild(ikonaEl('kopiuj'));
     kopiuj.addEventListener('click', () => P.akcja('haslo-kopiuj', w.id));
@@ -1793,6 +2037,10 @@ function rysuj() {
     'certyfikat-win': ekranCertyfikatWin,
     'hasla-wybor': ekranHaslaWybor,
     hasla: ekranHasla,
+    'hasla-sprawdzanie': ekranHaslaSprawdzanie,
+    'hasla-zmiana': ekranHaslaZmiana,
+    'haslo-wyciek': ekranHasloWyciek,
+    'hasla-generator': ekranHaslaGenerator,
     wyjatki: ekranWyjatki,
     dns: ekranDns,
     podpis: ekranPodpis,

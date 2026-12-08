@@ -472,3 +472,19 @@ select.pole-tekstu option { background: var(--tlo, #fff); color: var(--tekst); }
   overflow: hidden;
   user-select: none;
 }
+
+/* bezpieczeństwo haseł (projekt w Figmie: plik z grafikami LivePL, strona „Bezpieczeństwo haseł”) */
+.ow-tytul small { display: block; margin-top: 2px; color: var(--slaby); font-size: 12px; }
+.sekcja-okna { padding: 14px 6px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--slaby); }
+.okno-wtyczek .sekcja-okna + .ow-lista { border-top: 0; }
+.ow-wiersz > .ik.zly { color: var(--czerwony-tekst); }
+.ow-wiersz.pominiety { opacity: 0.6; }
+.ow-wiersz > .ik + .ow-opis { flex: 1; margin-top: 1px; }
+.zrodlo-danych { padding: 8px 6px 6px; color: var(--bardzo-slaby); font-size: 11px; line-height: 1.45; }
+.zrodlo-danych .link { color: var(--slaby); text-decoration: underline; font-size: inherit; }
+.zrodlo-danych .link:hover { color: var(--tekst); }
+.podpis-pozycji.zly, .czerwony-dopisek { color: var(--czerwony-tekst); }
+.linia.mono b { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; letter-spacing: 0.02em; user-select: text; }
+.ssl-naglowek.zwykly { color: var(--tekst); }
+.krok { padding: 0 10px 8px; font-size: 11.5px; color: var(--slaby); }
+.poz.poz-wysoka:disabled .podpis-pozycji { color: var(--slaby); }

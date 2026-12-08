@@ -6,7 +6,7 @@
 
 const {
   app, BrowserWindow, WebContentsView, ipcMain, Menu, Tray, nativeImage,
-  nativeTheme, session, shell, dialog, clipboard, desktopCapturer, webContents, protocol
+  nativeTheme, session, shell, dialog, clipboard, desktopCapturer, webContents, protocol, net
 } = require('electron');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
@@ -22,6 +22,8 @@ const certOsobisty = require('./certyfikat-osobisty');
 const yubikey = require('./yubikey');
 const zaufanie = require('./zaufanie');
 const hasla = require('./hasla');
+const wycieki = require('./wycieki'); // bezpieczeństwo haseł: wycieki, słabe i powtórzone
+const weryfikacja = require('./weryfikacja'); // Windows Hello / Touch ID przed skopiowaniem hasła
 const certWin = require('./certyfikaty-windows');
 const urzadzenie = require('./urzadzenie');
 const dostepAI = require('./dostep-ai');
@@ -2584,8 +2586,16 @@ function danePanelu() {
     ostrzezenie: panelStan.ostrzezenie || null,
     haslaWybor: panelStan.haslaWybor || null,
     hasla: panelStan.rodzaj === 'menu' || panelStan.rodzaj === 'hasla'
-      ? { wlaczone: ustawienia.hasla !== false, dostepne: hasla.dostepne(), ...(() => { try { return hasla.lista(); } catch { return { wpisy: [], nigdy: [] }; } })() }
+      ? {
+        wlaczone: ustawienia.hasla !== false, dostepne: hasla.dostepne(),
+        wycieki: ustawienia.haslaWycieki !== false, hello: ustawienia.haslaHello !== false, helloDostepne,
+        ...(() => { try { return hasla.lista(); } catch { return { wpisy: [], nigdy: [] }; } })()
+      }
       : null,
+    haslaAnaliza: ['menu', 'hasla', 'hasla-sprawdzanie'].includes(panelStan.rodzaj) ? analizaHasel() : null,
+    zmiana: panelStan.zmiana || null,
+    wyciek: panelStan.wyciek || null,
+    generator: panelStan.generator || null,
     programMenu: (() => {
       const p = panelStan.programId ? programy.find(x => x.id === panelStan.programId) : null;
       return p ? {
@@ -2636,7 +2646,7 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
 
 // okno wtyczek na środku: około 1/3 szerokości okna LivePL, nie węższe niż 560 px (Karol, 6.12:
 // „okno 1/3 wielkości ekranu i tak były ikony i przycisk instaluj z jakimś opisem co to daje”)
-const oknoSzerokie = (rodzaj) => rodzaj === 'wtyczki';
+const oknoSzerokie = (rodzaj) => rodzaj === 'wtyczki' || rodzaj === 'hasla-sprawdzanie';
 
 function ulozPanel() {
   if (!panel || !panelStan || !win || win.isDestroyed()) return;
@@ -2731,7 +2741,8 @@ function otworzOknoLicencji() {
 const ZOSTAW_OTWARTY = ['cert-osobisty-odswiez', 'zaufanie-odswiez', 'strona-dodaj', 'strona-nazwa', 'strona-usun',
   'haslo-usun', 'haslo-nigdy-usun', 'hasla-wlacz', 'hasla-odswiez', 'cert-win-odswiez', 'cert-win-kopiuj',
   'urzadzenie-zarejestruj', 'urzadzenie-sprawdz', 'zoom-', 'zoom+', 'zoom0', 'tlo', 'autostart', 'pobrany-anuluj', 'aktualizacje-sprawdz', 'aktualizacje-pobierz', 'auto-aktualizacje',
-  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj', 'dodatek-akcja'];
+  'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj', 'dodatek-akcja',
+  'hasla-wycieki', 'hasla-hello', 'hasla-sprawdz', 'hasla-pomin', 'hasla-przywroc', 'hasla-zmiana-wpisz', 'hasla-zmiana-losuj'];
 
 function akcjaPanelu(nazwa, arg) {
   if (nazwa.startsWith('ostrzezenie-')) { akcjaOstrzezenia(nazwa); return; }
@@ -2840,6 +2851,10 @@ function akcjaPanelu(nazwa, arg) {
       break;
     case 'haslo-zapisz': case 'haslo-nigdy': case 'haslo-nie': case 'haslo-wypelnij': case 'haslo-kopiuj':
     case 'haslo-usun': case 'haslo-nigdy-usun': case 'hasla-wlacz': case 'hasla-odswiez':
+    case 'hasla-wycieki': case 'hasla-hello': case 'hasla-sprawdz-okno': case 'hasla-sprawdz': case 'hasla-pomin':
+    case 'hasla-przywroc': case 'hasla-zmien': case 'hasla-hibp': case 'hasla-generator-uzyj': case 'hasla-zmiana-wpisz':
+    case 'hasla-zmiana-losuj': case 'hasla-zmiana-anuluj': case 'hasla-zmiana-dalej': case 'hasla-zmiana-koniec':
+    case 'haslo-wyciek-zmien':
       akcjaHasla(nazwa, arg);
       break;
     case 'urzadzenie-zarejestruj': zarejestrujUrzadzenie({ zaufanie: !!(arg && arg.zaufanie) }); break;
@@ -3461,19 +3476,46 @@ ipcMain.on('hasla:proba', (e, d) => {
   const login = String((d && d.login) || '').slice(0, 200);
   const haslo = String((d && d.haslo) || '');
   if (!haslo || haslo.length > 500) return;
+  // zmiana hasła z okna „Sprawdzanie haseł”: strona dostała nowe hasło, pytamy o aktualizację zapisanego
+  const z = k.zmianaHasla;
+  if (z && haslo === z.nowe) {
+    const w = hasla.wpis(z.id);
+    if (!w) return;
+    k.oczekujaceHaslo = { origin: w.origin, login: w.login, haslo, rodzaj: 'aktualizacja', zmiana: true, czas: Date.now() };
+    pokazPytanieOHaslo(k, haslo, new URL(w.origin).host, w.login, 'aktualizacja');
+    return;
+  }
+  // silne hasło z LivePL przy zakładaniu konta: zapisujemy od razu, bez pytania
+  if (k.wygenerowane && k.wygenerowane.haslo === haslo && k.wygenerowane.origin === origin) {
+    k.wygenerowane = null;
+    try {
+      hasla.dodaj(origin, login, haslo);
+      dodajWiadomosc(`Zapamiętano nowe hasło dla ${new URL(origin).host}`);
+    } catch (err) {
+      dodajWiadomosc('Nie udało się zapisać hasła: ' + err.message);
+    }
+    return;
+  }
+  if (ustawienia.haslaWycieki !== false) sprawdzPrzyLogowaniu(k, origin, login, haslo).catch(() => {});
   const rodzaj = hasla.ocen(origin, login, haslo);
   if (!rodzaj) return;
-  k.oczekujaceHaslo = { origin, login, haslo, rodzaj };
+  k.oczekujaceHaslo = { origin, login, haslo, rodzaj, czas: Date.now() };
+  pokazPytanieOHaslo(k, haslo, new URL(origin).host, login, rodzaj);
+});
+
+function pokazPytanieOHaslo(k, haslo, host, login, rodzaj) {
   setTimeout(() => {
     if (!karty.has(k.id) || !k.oczekujaceHaslo || k.oczekujaceHaslo.haslo !== haslo) return;
     if (aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) return;
     const b = k.widok.getBounds();
     pokazPanel('haslo', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 },
-      { haslo: { kartaId: k.id, host: new URL(origin).host, login, rodzaj } });
+      { haslo: { kartaId: k.id, host, login, rodzaj } });
   }, 1200);
-});
+}
 
 ipcMain.handle('hasla:konta', (e) => {
+  const kz = kartaDla(e.sender);
+  if (kz && kz.zmianaHasla && zrodloKarty(e)) return 1; // przy zmianie hasła okienko zmiany po kliknięciu w pole
   const origin = zrodloKarty(e);
   if (!origin || ustawienia.hasla === false) return 0;
   return hasla.konta(origin).length;
@@ -3483,6 +3525,7 @@ ipcMain.on('hasla:pole', (e, r) => {
   const k = kartaDla(e.sender);
   const origin = zrodloKarty(e);
   if (!k || !origin || aktywnaId !== k.id || ustawienia.hasla === false) return;
+  if (k.zmianaHasla) { pokazZmiane(k, kotwicaPola(k, r)); return; }
   const konta = hasla.konta(origin);
   if (!konta.length) return;
   const b = k.widok.getBounds();
@@ -3501,7 +3544,12 @@ function akcjaHasla(nazwa, arg) {
       if (!p) return;
       k.oczekujaceHaslo = null;
       try {
-        if (nazwa === 'haslo-zapisz') {
+        if (nazwa === 'haslo-zapisz' && p.zmiana) {
+          hasla.dodaj(p.origin, p.login, p.haslo);
+          k.zmianaHasla = null;
+          dodajWiadomosc(`Zmieniono hasło dla ${new URL(p.origin).host}`);
+          setTimeout(() => poZmianieHasla(k, new URL(p.origin).host), 300);
+        } else if (nazwa === 'haslo-zapisz') {
           hasla.dodaj(p.origin, p.login, p.haslo);
           dodajWiadomosc(`Zapamiętano hasło dla ${new URL(p.origin).host}`);
         } else if (nazwa === 'haslo-nigdy') {
@@ -3511,6 +3559,7 @@ function akcjaHasla(nazwa, arg) {
       } catch (err) {
         dodajWiadomosc('Nie udało się zapisać hasła: ' + err.message);
       }
+      setTimeout(() => pokazWyciekGdyMozna(k), 300);
       return;
     }
     case 'haslo-wypelnij': {
@@ -3525,18 +3574,333 @@ function akcjaHasla(nazwa, arg) {
     case 'haslo-kopiuj': {
       const w = hasla.wpis(arg);
       if (!w) return;
-      kopiujDoSchowka(w.haslo);
-      dodajWiadomosc('Skopiowano hasło. Schowek wyczyści się za 30 sekund');
-      setTimeout(async () => { if ((await czytajSchowek()) === w.haslo) clipboard.clear(); }, 30000);
+      (async () => {
+        // „Chroń hasła przez Windows Hello”: PIN albo odcisk palca przed skopiowaniem (Mac: Touch ID)
+        if (ustawienia.haslaHello !== false && await weryfikacja.dostepna()) {
+          const ok = await weryfikacja.potwierdz(`LivePL: kopiowanie hasła do ${new URL(w.origin).host}`);
+          if (!ok) { dodajWiadomosc(`Nie skopiowano hasła: brak potwierdzenia ${NAZWA_HELLO}`); return; }
+        }
+        kopiujDoSchowka(w.haslo);
+        dodajWiadomosc('Skopiowano hasło. Schowek wyczyści się za 30 sekund');
+        setTimeout(async () => { if ((await czytajSchowek()) === w.haslo) clipboard.clear(); }, 30000);
+      })();
       return;
     }
     case 'haslo-usun': hasla.usun(arg); break;
     case 'haslo-nigdy-usun': hasla.usunNigdy(arg); break;
     case 'hasla-wlacz': ustawienia.hasla = ustawienia.hasla === false; zapiszUstawienia(); break;
+    case 'hasla-wycieki':
+      ustawienia.haslaWycieki = ustawienia.haslaWycieki === false;
+      zapiszUstawienia();
+      if (ustawienia.haslaWycieki) sprawdzHasla().catch(() => {});
+      break;
+    case 'hasla-hello': ustawienia.haslaHello = ustawienia.haslaHello === false; zapiszUstawienia(); break;
+    default: akcjaBezpieczenstwaHasel(nazwa, arg); return;
+  }
+  if (panelStan) wyslijDoPanelu();
+}
+
+// ---------------------------------------------------------------- bezpieczeństwo haseł
+// Projekt: Figma, plik z grafikami LivePL, strona „Bezpieczeństwo haseł” (8.12.2026, zaakceptowany przez Karola).
+// Wycieki z Have I Been Pwned (src/wycieki.js): do bazy idzie tylko 5 znaków skrótu hasła. Okno „Sprawdzanie haseł”,
+// zmiana hasła strona po stronie, silne hasło przy zakładaniu konta, ostrzeżenie po zalogowaniu hasłem z wycieku.
+
+const NAZWA_HELLO = process.platform === 'darwin' ? 'Touch ID' : 'Windows Hello';
+const DOBA_HASEL = 24 * 60 * 60 * 1000;
+const pobierzZSieci = (url, opcje) => net.fetch(url, { ...opcje, signal: AbortSignal.timeout(15000) });
+const plikWyciekowStron = () => path.join(app.getPath('userData'), 'wycieki-stron.json');
+
+let sprawdzanieHasel = null; // { zrobione, wszystkie } w trakcie sprawdzania
+let bladSprawdzaniaHasel = '';
+let wyciekiStron = null; // lista wycieków stron (kopia z dysku, odświeżana raz na dobę)
+let zmianaHasel = null; // { kolejka: [id], i } — „Zmień po kolei” i zmiana z okna sprawdzania
+let helloDostepne = null; // null: jeszcze nie wiadomo (sprawdzanie trwa kilka sekund)
+const ostrzezoneWycieki = new Set(); // skróty haseł, przy których już ostrzegliśmy (do końca uruchomienia)
+
+function wczytajWyciekiStron() {
+  if (wyciekiStron) return wyciekiStron;
+  try { wyciekiStron = JSON.parse(fs.readFileSync(plikWyciekowStron(), 'utf8')).wycieki || []; } catch { wyciekiStron = []; }
+  return wyciekiStron;
+}
+
+// dane do okna sprawdzania i ustawień haseł: bez haseł i skrótów
+function analizaHasel() {
+  let a = { wycieki: [], strony: [], powtorzone: [], slabe: [], pominiete: 0, doZmiany: 0, problemy: {} };
+  let liczba = 0;
+  try {
+    const wpisy = hasla.wszystkie();
+    liczba = wpisy.length;
+    a = wycieki.analiza(wpisy, wczytajWyciekiStron(), { pokazPominiete: true });
+  } catch { /* brak szyfrowania: pusta lista */ }
+  return {
+    ...a,
+    liczbaHasel: liczba,
+    sprawdzono: (() => { try { return hasla.sprawdzono(); } catch { return 0; } })(),
+    trwa: sprawdzanieHasel ? { ...sprawdzanieHasel } : null,
+    blad: bladSprawdzaniaHasel
+  };
+}
+
+let odswiezenieHasel = null;
+function odswiezHaslaWPanelu() {
+  if (odswiezenieHasel) return;
+  odswiezenieHasel = setTimeout(() => {
+    odswiezenieHasel = null;
+    if (panelStan && ['menu', 'hasla', 'hasla-sprawdzanie'].includes(panelStan.rodzaj)) wyslijDoPanelu();
+  }, 150);
+}
+
+// wszystkie zapisane hasła w bazie wycieków (po 4 naraz) i lista wycieków stron;
+// to samo hasło sprawdzone w ostatniej dobie pomijamy, chyba że „Sprawdź ponownie”
+async function sprawdzHasla({ wymus = false } = {}) {
+  if (sprawdzanieHasel || !hasla.dostepne()) return;
+  let wpisy;
+  try { wpisy = [...hasla.wszystkie()]; } catch { return; }
+  sprawdzanieHasel = { zrobione: 0, wszystkie: wpisy.length };
+  bladSprawdzaniaHasel = '';
+  odswiezHaslaWPanelu();
+  try {
+    wyciekiStron = await wycieki.listaWyciekow(pobierzZSieci, plikWyciekowStron(), { wymus });
+  } catch (e) {
+    bladSprawdzaniaHasel = e.message;
+  }
+  const kolejka = [...wpisy];
+  const pracownik = async () => {
+    for (let w = kolejka.shift(); w; w = kolejka.shift()) {
+      const skrot = wycieki.sha1(w.haslo);
+      const swiezy = w.wyciek && w.wyciek.skrot === skrot && Date.now() - (w.wyciek.sprawdzono || 0) < DOBA_HASEL;
+      if (wymus || !swiezy) {
+        try { hasla.ustawWyciek(w.id, skrot, await wycieki.ileRazy(w.haslo, pobierzZSieci, skrot)); } catch (e) { bladSprawdzaniaHasel = e.message; }
+      }
+      sprawdzanieHasel.zrobione++;
+      odswiezHaslaWPanelu();
+    }
+  };
+  await Promise.all([pracownik(), pracownik(), pracownik(), pracownik()]);
+  sprawdzanieHasel = null;
+  try { hasla.zapiszTeraz(bladSprawdzaniaHasel ? 0 : Date.now()); } catch { /* bez znaczenia */ }
+  odswiezHaslaWPanelu();
+}
+
+// sprawdzanie w tle: chwilę po starcie i raz na dobę (gdy włączone „Ostrzegaj o hasłach z wycieków”)
+function sprawdzHaslaWTle() {
+  try {
+    if (ustawienia.haslaWycieki === false || !hasla.dostepne() || !hasla.wszystkie().length) return;
+    if (Date.now() - hasla.sprawdzono() < DOBA_HASEL) return;
+  } catch { return; }
+  sprawdzHasla().catch(() => {});
+}
+
+// po zalogowaniu: czy to hasło jest w wyciekach (raz na hasło do końca uruchomienia, „Pomiń” wyłącza)
+async function sprawdzPrzyLogowaniu(k, origin, login, haslo) {
+  const skrot = wycieki.sha1(haslo);
+  if (ostrzezoneWycieki.has(skrot)) return;
+  let w = null;
+  try { w = hasla.wszystkie().find(x => x.origin === origin && x.login === login && x.haslo === haslo) || null; } catch { /* brak */ }
+  if (w && (w.pomin || []).includes('wyciek:' + skrot)) return;
+  let liczba = w && w.wyciek && w.wyciek.skrot === skrot && Date.now() - (w.wyciek.sprawdzono || 0) < DOBA_HASEL ? w.wyciek.liczba : null;
+  if (liczba === null) {
+    try { liczba = await wycieki.ileRazy(haslo, pobierzZSieci, skrot); } catch { return; }
+    if (w) { hasla.ustawWyciek(w.id, skrot, liczba); try { hasla.zapiszTeraz(); } catch { /* trudno */ } }
+  }
+  if (!liczba || ostrzezoneWycieki.has(skrot)) return;
+  ostrzezoneWycieki.add(skrot);
+  k.wyciekCzeka = { origin, login, host: new URL(origin).host, liczba };
+  pokazWyciekGdyMozna(k);
+}
+
+// ostrzeżenie czeka, aż LivePL skończy pytać o zapis hasła i karta będzie na wierzchu (najwyżej minutę)
+function pokazWyciekGdyMozna(k, proba = 0) {
+  const d = k && k.wyciekCzeka;
+  if (!d || !karty.has(k.id)) return;
+  const pytanie = panelStan && panelStan.rodzaj === 'haslo';
+  const zaChwilePytanie = k.oczekujaceHaslo && Date.now() - (k.oczekujaceHaslo.czas || 0) < 2500;
+  const niewidoczna = aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible();
+  if (pytanie || zaChwilePytanie || niewidoczna) {
+    if (proba < 40) setTimeout(() => pokazWyciekGdyMozna(k, proba + 1), 1500);
+    return;
+  }
+  k.wyciekCzeka = null;
+  const b = k.widok.getBounds();
+  pokazPanel('haslo-wyciek', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, { wyciek: { ...d, kartaId: k.id } });
+}
+
+// adres zmiany hasła: /.well-known/change-password (standard W3C), jeśli strona go obsługuje;
+// strona, która na każdy adres odpowiada 200, tego nie obsługuje, więc wtedy otwieramy stronę główną
+async function adresZmianyHasla(origin) {
+  try {
+    const [z, nie] = await Promise.all([
+      pobierzZSieci(origin + '/.well-known/change-password', { cache: 'no-store' }),
+      pobierzZSieci(origin + '/.well-known/resource-that-should-not-exist-whose-status-code-should-not-be-200', { cache: 'no-store' })
+    ]);
+    if (z.ok && !nie.ok) return { adres: origin + '/.well-known/change-password', wprost: true };
+  } catch { /* bez sieci albo strona nie odpowiada */ }
+  return { adres: origin + '/', wprost: false };
+}
+
+// ta sama witryna (np. www.sklep.pl i konto.sklep.pl): tylko wtedy wpisujemy obecne hasło
+function domenaBazowa(host) {
+  const c = String(host || '').toLowerCase().replace(/:\d+$/, '').split('.');
+  if (c.length <= 2) return c.join('.');
+  const krotka = c[c.length - 2].length <= 3 && c[c.length - 1].length === 2; // com.pl, co.uk, org.pl
+  return c.slice(krotka ? -3 : -2).join('.');
+}
+
+async function zacznijZmianeHasel(ids) {
+  const lista = (Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === 'string' && hasla.wpis(id));
+  if (!lista.length) return;
+  zmianaHasel = { kolejka: lista, i: 0 };
+  await otworzZmianeHasla();
+}
+
+async function otworzZmianeHasla() {
+  const z = zmianaHasel;
+  if (!z) return;
+  const w = hasla.wpis(z.kolejka[z.i]);
+  if (!w) { zmianaHasel = null; return; }
+  const { adres, wprost } = await adresZmianyHasla(w.origin);
+  const k = nowaKarta(adres);
+  k.zmianaHasla = { id: w.id, nowe: wycieki.noweHaslo(), nr: z.i + 1, z: z.kolejka.length, wprost, uwaga: '' };
+  k.wc.once('did-finish-load', () => setTimeout(() => pokazZmiane(k), 700));
+}
+
+function kotwicaPola(k, r) {
+  const b = k.widok.getBounds();
+  const z = k.wc.getZoomFactor();
+  return { lewo: Math.round(b.x + Number((r && r.x) || 0) * z), gora: Math.round(b.y + Number((r && r.y) || 0) * z + 4) };
+}
+
+function pokazZmiane(k, kotwica) {
+  const z = k && k.zmianaHasla;
+  const w = z && hasla.wpis(z.id);
+  if (!w || !karty.has(k.id) || aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) return;
+  const b = k.widok.getBounds();
+  pokazPanel('hasla-zmiana', kotwica || { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, {
+    zmiana: { kartaId: k.id, host: new URL(w.origin).host, login: w.login, nowe: z.nowe, nr: z.nr, z: z.z, wprost: z.wprost, uwaga: z.uwaga }
+  });
+}
+
+// po zapisaniu zmienionego hasła: następne z kolejki albo koniec
+function poZmianieHasla(k, host) {
+  const z = zmianaHasel;
+  if (!z || z.i + 1 >= z.kolejka.length) { zmianaHasel = null; return; }
+  z.i++;
+  const nastepny = hasla.wpis(z.kolejka[z.i]);
+  if (!nastepny || !win || win.isDestroyed() || !win.isVisible()) return;
+  const b = k.widok.getBounds();
+  pokazPanel('hasla-zmiana', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, {
+    zmiana: { gotowe: true, host, nastepny: new URL(nastepny.origin).host, nr: z.i + 1, z: z.kolejka.length }
+  });
+}
+
+ipcMain.on('hasla:zmien-wynik', (e, r) => {
+  const k = kartaDla(e.sender);
+  if (!k || !k.zmianaHasla || !zrodloKarty(e)) return;
+  const nowe = Number(r && r.nowe) || 0;
+  const logowanie = !!(r && r.logowanie);
+  if (nowe > 0) {
+    k.zmianaHasla.uwaga = '';
+    if (panelStan && panelStan.rodzaj === 'hasla-zmiana') schowajPanel(true);
+    dodajWiadomosc('Wpisano hasła. Kliknij „Zapisz” albo „Zmień hasło” na stronie');
+    return;
+  }
+  k.zmianaHasla.uwaga = logowanie
+    ? 'Wpisano login i obecne hasło. Zaloguj się, przejdź do zmiany hasła w ustawieniach konta i kliknij w pole nowego hasła.'
+    : 'Na tej stronie nie ma pól hasła. Zaloguj się i przejdź do zmiany hasła w ustawieniach konta, potem kliknij w pole hasła.';
+  if (logowanie && panelStan && panelStan.rodzaj === 'hasla-zmiana') schowajPanel(true);
+  else pokazZmiane(k);
+});
+
+// silne hasło przy zakładaniu konta (pole nowego hasła) albo okienko trwającej zmiany hasła
+ipcMain.on('hasla:nowe-pole', (e, r) => {
+  const k = kartaDla(e.sender);
+  const origin = zrodloKarty(e);
+  if (!k || !origin || aktywnaId !== k.id) return;
+  if (k.zmianaHasla) { pokazZmiane(k, kotwicaPola(k, r)); return; }
+  if (ustawienia.hasla === false || !hasla.dostepne() || hasla.czyNigdy(origin)) return;
+  k.propozycjaHasla = { origin, haslo: wycieki.noweHaslo() };
+  pokazPanel('hasla-generator', kotwicaPola(k, r), { generator: { kartaId: k.id, host: new URL(origin).host } });
+});
+
+function akcjaBezpieczenstwaHasel(nazwa, arg) {
+  switch (nazwa) {
+    case 'hasla-sprawdz-okno':
+      // najpierw sprawdzanie (ustawia stan od razu), potem okno: od początku pisze „Sprawdzam…”
+      try { if (Date.now() - hasla.sprawdzono() > 60 * 60 * 1000) sprawdzHasla().catch(() => {}); } catch { /* brak szyfrowania */ }
+      pokazPanel('hasla-sprawdzanie', { srodek: true }, { otworz: true });
+      return;
+    case 'hasla-sprawdz': sprawdzHasla({ wymus: true }).catch(() => {}); break;
+    case 'hasla-pomin':
+    case 'hasla-przywroc': {
+      const ids = arg && (Array.isArray(arg.ids) ? arg.ids : [arg.id]);
+      for (const id of ids || []) hasla.pomin(id, arg.klucz, nazwa === 'hasla-pomin');
+      break;
+    }
+    case 'hasla-zmien': zacznijZmianeHasel(arg).catch(() => {}); return;
+    case 'hasla-hibp': nowaKarta('https://haveibeenpwned.com/'); return;
+    case 'hasla-generator-uzyj': {
+      const k = karty.get(arg);
+      const p = k && k.propozycjaHasla;
+      if (!p || hasla.zrodlo(k.wc.getURL()) !== p.origin) return;
+      k.wygenerowane = p;
+      k.propozycjaHasla = null;
+      k.wc.send('hasla:wpisz-nowe', p.haslo);
+      k.wc.focus();
+      return;
+    }
+    case 'hasla-zmiana-wpisz': {
+      const k = karty.get(arg);
+      const z = k && k.zmianaHasla;
+      const w = z && hasla.wpis(z.id);
+      const tu = k && hasla.zrodlo(k.wc.getURL());
+      if (!w || !tu) return;
+      // obecne hasło tylko na tej samej witrynie co zapisane (strona zmiany mogła przekierować gdzie indziej)
+      const tenSam = domenaBazowa(new URL(tu).host) === domenaBazowa(new URL(w.origin).host);
+      k.wc.send('hasla:zmien', { nowe: z.nowe, stare: tenSam ? w.haslo : '', login: tenSam ? w.login : '' });
+      return;
+    }
+    case 'hasla-zmiana-losuj': {
+      const k = karty.get(arg);
+      if (k && k.zmianaHasla) { k.zmianaHasla.nowe = wycieki.noweHaslo(); pokazZmiane(k, panelStan && panelStan.kotwica); }
+      return;
+    }
+    case 'hasla-zmiana-anuluj': {
+      const k = karty.get(arg);
+      if (k) k.zmianaHasla = null;
+      zmianaHasel = null;
+      return;
+    }
+    case 'hasla-zmiana-dalej': otworzZmianeHasla().catch(() => {}); return;
+    case 'hasla-zmiana-koniec': zmianaHasel = null; return;
+    case 'hasla-odswiez':
+      if (helloDostepne === null) weryfikacja.dostepna().then((v) => { helloDostepne = v; if (panelStan) wyslijDoPanelu(); });
+      break;
+    case 'haslo-wyciek-zmien': {
+      const origin = arg && hasla.zrodlo(String(arg.origin || ''));
+      if (!origin) return;
+      let w = null;
+      try { w = hasla.wszystkie().find(x => x.origin === origin && x.login === String(arg.login || '')) || null; } catch { /* brak */ }
+      if (w) { zacznijZmianeHasel([w.id]).catch(() => {}); return; }
+      // hasło niezapisane w LivePL: otwieramy zmianę hasła, a silne hasło zaproponujemy w polu nowego hasła
+      adresZmianyHasla(origin).then(({ adres }) => {
+        nowaKarta(adres);
+        dodajWiadomosc('Zmień hasło na stronie. W polu nowego hasła LivePL zaproponuje silne hasło', {}, 30 * 1000);
+      });
+      return;
+    }
     default: break;
   }
   if (panelStan) wyslijDoPanelu();
 }
+
+app.whenReady().then(() => {
+  setTimeout(sprawdzHaslaWTle, 3 * 60 * 1000);
+  setInterval(sprawdzHaslaWTle, 60 * 60 * 1000);
+  // Windows Hello: sprawdzenie trwa kilka sekund (PowerShell), więc robimy je zawczasu, a nie przy kopiowaniu
+  setTimeout(() => {
+    weryfikacja.dostepna().then((v) => { helloDostepne = v; if (panelStan) wyslijDoPanelu(); });
+  }, 20 * 1000);
+});
 
 // ---------------------------------------------------------------- rejestracja przeglądarki (urządzenie)
 

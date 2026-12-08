@@ -16,12 +16,13 @@ let dane = null;
 
 function wczytaj() {
   if (dane) return dane;
-  dane = { wpisy: [], nigdy: [] };
+  dane = { wpisy: [], nigdy: [], sprawdzono: 0 };
   try {
     if (fs.existsSync(plik())) {
       const j = JSON.parse(safeStorage.decryptString(fs.readFileSync(plik())));
       dane.wpisy = Array.isArray(j.wpisy) ? j.wpisy : [];
       dane.nigdy = Array.isArray(j.nigdy) ? j.nigdy : [];
+      dane.sprawdzono = Number(j.sprawdzono) || 0; // ostatnie sprawdzenie wycieków (src/wycieki.js)
     }
   } catch {
     // uszkodzony albo z innego konta Windows: nie nadpisujemy go, zapisujemy obok kopię
@@ -80,6 +81,7 @@ function dodaj(origin, login, haslo) {
   const d = wczytaj();
   const istnieje = d.wpisy.find(w => w.origin === origin && w.login === login);
   if (istnieje) {
+    if (istnieje.haslo !== haslo) delete istnieje.wyciek; // wynik sprawdzenia dotyczył starego hasła
     istnieje.haslo = haslo;
     istnieje.zmieniono = Date.now();
     istnieje.uzyto = Date.now();
@@ -125,4 +127,32 @@ function lista() {
   };
 }
 
-module.exports = { zrodlo, dostepne, konta, wpis, ocen, dodaj, usun, nigdy, usunNigdy, uzyto, lista };
+// ---------------------------------------------------------------- bezpieczeństwo haseł (src/wycieki.js)
+// Tylko dla procesu głównego: pełne wpisy z hasłami nigdy nie idą do panelu ani do stron.
+
+const wszystkie = () => wczytaj().wpisy;
+
+// wynik sprawdzenia w bazie wycieków; zapis jednym razem po całym sprawdzaniu (zapiszTeraz)
+function ustawWyciek(id, skrot, liczba) {
+  const w = wpis(id);
+  if (w) w.wyciek = { skrot, liczba, sprawdzono: Date.now() };
+}
+
+// „Pomiń” w oknie sprawdzania: klucz zawiera skrót hasła albo nazwę wycieku, więc po zmianie hasła znika sam
+function pomin(id, klucz, tak = true) {
+  const w = wpis(id);
+  if (!w || typeof klucz !== 'string') return;
+  const lista = (w.pomin || []).filter(x => x !== klucz);
+  if (tak) lista.push(klucz);
+  w.pomin = lista;
+  zapisz();
+}
+
+const sprawdzono = () => wczytaj().sprawdzono || 0;
+function zapiszTeraz(kiedySprawdzono) {
+  if (kiedySprawdzono) wczytaj().sprawdzono = kiedySprawdzono;
+  zapisz();
+}
+
+module.exports = { zrodlo, dostepne, konta, wpis, ocen, dodaj, usun, nigdy, usunNigdy, uzyto, lista, czyNigdy,
+  wszystkie, ustawWyciek, pomin, sprawdzono, zapiszTeraz };
