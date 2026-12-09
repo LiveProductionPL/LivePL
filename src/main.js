@@ -693,7 +693,7 @@ function kartaProgramu(p) {
   return k;
 }
 
-function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false, tytul = '' } = {}) {
+function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false, tytul = '', ikonka = null } = {}) {
   const id = 'k' + (licznikKart++);
   const k = nowyObiektKarty(id, null, utworzWidok(null));
   karty.set(id, k);
@@ -714,6 +714,7 @@ function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false
     if (odloz) {
       k.odlozona = url;
       if (tytul) k.tytul = tytul;
+      if (ikonka) k.ikonka = ikonka; // ikonka z poprzedniego razu, zanim strona się wczyta
     } else {
       laduj(k, url);
     }
@@ -1303,6 +1304,12 @@ function ulozWidoki() {
 // i dodatkowe karty w tej samej kolejności, z aktywną kartą jak przy zamknięciu. Dodatkowe karty ładują się
 // dopiero po wejściu na nie, żeby start nie obciążał komputera. Zapis w ustawieniach (ustawienia.sesja).
 const MAKS_KART_SESJI = 30;
+// Ikonka karty też wraca (Karol, 9.12: „ikony giną jak robi się aktualizacje lub na nowo otwiera”):
+// adres ikonki albo mały obrazek data:, żeby zapis sesji został lekki.
+function ikonkaDoSesji(u) {
+  const b = bezpiecznaIkonka(u);
+  return b && !(/^data:/i.test(b) && b.length > 8192) ? b : null;
+}
 let sesjaGotowa = false; // do czasu przywrócenia nie nadpisujemy zapisu pustą listą
 let ostatniaSesja = '';
 
@@ -1323,7 +1330,10 @@ function sesjaDoZapisu() {
     const adres = k.odlozona || (k.blad && k.blad.url) || k.adres;
     if (!/^https?:\/\//i.test(adres || '')) continue;
     if (aktywnaId === id) aktywna = lista.length;
-    lista.push({ adres, tytul: String(k.tytul || '').slice(0, 200) });
+    const wpis = { adres, tytul: String(k.tytul || '').slice(0, 200) };
+    const ikonka = ikonkaDoSesji(k.ikonka);
+    if (ikonka) wpis.ikonka = ikonka;
+    lista.push(wpis);
   }
   return { karty: lista.slice(0, MAKS_KART_SESJI), aktywna };
 }
@@ -1354,7 +1364,7 @@ function przywrocSesje() {
         if (z.adres !== p.adres && !p.przyStarcie) laduj(k, z.adres);
         id = p.id;
       } else {
-        id = nowaKarta(z.adres, { aktywuj: false, odloz: true, tytul: typeof z.tytul === 'string' ? z.tytul : '' }).id;
+        id = nowaKarta(z.adres, { aktywuj: false, odloz: true, tytul: typeof z.tytul === 'string' ? z.tytul : '', ikonka: ikonkaDoSesji(z.ikonka) }).id;
       }
       if (s.aktywna === i) doAktywacji = id;
     });
