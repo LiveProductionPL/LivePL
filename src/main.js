@@ -2236,7 +2236,7 @@ function nastepnaZgoda() {
   biezacaZgoda = z;
   const b = k.widok.getBounds();
   const { rozstrzygnij, wc, odbierz, ...dane } = z;
-  pokazPanel(z.typ ? 'urzadzenie' : 'zgoda', { lewo: b.x + 12, gora: b.y + 12 }, { zgoda: dane });
+  pokazPanel(z.typ ? 'sprzet' : 'zgoda', { lewo: b.x + 12, gora: b.y + 12 }, { zgoda: dane });
 }
 
 // odpowiedź: 'zawsze' | 'teraz' | 'nie' | null (okienko zamknięte bez wyboru) albo dla urządzeń { urzadzenie, na }
@@ -2321,7 +2321,7 @@ function odswiezUrzadzenia(typ, wc, lista) {
   const z = biezacaZgoda || kolejkaZgod.find(x => x.typ === typ && x.wc === wc);
   if (!z || z.typ !== typ || z.wc !== wc) return;
   z.urzadzenia = lista.map(d => opisUrzadzenia(typ, d));
-  if (z === biezacaZgoda && panelStan && panelStan.rodzaj === 'urzadzenie') {
+  if (z === biezacaZgoda && panelStan && panelStan.rodzaj === 'sprzet') {
     panelStan.zgoda = { ...panelStan.zgoda, urzadzenia: z.urzadzenia };
     wyslijDoPanelu();
   }
@@ -2630,7 +2630,7 @@ function wyslijDoPanelu() {
 
 function pokazPanel(rodzaj, kotwica, dodatki = {}) {
   // inny panel w miejsce pytania o zgodę: strona dostaje „nie teraz” i może zapytać ponownie
-  const pytanie = rodzaj === 'zgoda' || rodzaj === 'urzadzenie';
+  const pytanie = rodzaj === 'zgoda' || rodzaj === 'sprzet';
   if (biezacaZgoda && !pytanie) rozstrzygnijZgode(null);
   // drugie kliknięcie w ten sam przycisk zamyka panel
   if (!pytanie && panelOstatni === rodzaj && Date.now() - panelZamkniety < 350 && !dodatki.kartaId && !dodatki.otworz) return;
@@ -2678,7 +2678,7 @@ function ulozPanel() {
 
 function schowajPanel(oddajFokus) {
   if (!panel || !panelStan) return;
-  if ((panelStan.rodzaj === 'zgoda' || panelStan.rodzaj === 'urzadzenie') && biezacaZgoda) rozstrzygnijZgode(null);
+  if ((panelStan.rodzaj === 'zgoda' || panelStan.rodzaj === 'sprzet') && biezacaZgoda) rozstrzygnijZgode(null);
   if (oczekujacyPodpis) {
     const p = oczekujacyPodpis;
     oczekujacyPodpis = null;

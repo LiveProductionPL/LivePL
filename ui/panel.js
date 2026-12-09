@@ -1262,8 +1262,9 @@ function ekranOstrzezenie() {
 }
 
 // strona chce połączyć się z urządzeniem (USB, HID, port COM, Bluetooth): wybór z listy
+// osobny ekran 'sprzet', bo 'urzadzenie' to rejestracja przeglądarki w urzędzie
 let wybraneUrzadzenie = '';
-function ekranUrzadzenie() {
+function ekranSprzet() {
   const f = document.createDocumentFragment();
   const z = D.zgoda;
   if (!z) return f;
@@ -2016,7 +2017,7 @@ function rysuj() {
     wtyczki: ekranWtyczki,
     zgoda: ekranZgoda,
     ostrzezenie: ekranOstrzezenie,
-    urzadzenie: ekranUrzadzenie,
+    sprzet: ekranSprzet,
     uprawnienia: ekranUprawnienia,
     powiadomienia: ekranUprawnienia,
     rozszerzenia: ekranRozszerzenia,
