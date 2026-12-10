@@ -505,6 +505,10 @@ struct SlonceIKsiezyc: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let s = slonce, let w = Self.minuty(s.wschod), let z = Self.minuty(s.zachod), z > w {
+                // Animowana droga słońca, nocą księżyc w dzisiejszej fazie — jak scena na pogoda.tvml.pl (Karol 10.12)
+                DrogaSlonca(wschod: w, zachod: z, fazaKsiezyca: ksiezyc?.faza ?? 0.5)
+            }
             if let s = slonce {
                 HStack(alignment: .top) {
                     wartosc(NapisyPogody.t("app.wx.sunrise", "Wschód", "Sunrise", "Схід"), s.wschod.isEmpty ? "–" : s.wschod)
@@ -568,6 +572,89 @@ struct SlonceIKsiezyc: View {
 }
 
 /// Tarcza księżyca z fazy 0–1 (0 nów, 0,5 pełnia): półkula północna, przybywa z prawej.
+extension SlonceIKsiezyc {
+    /// „07:49” → minuty od północy
+    static func minuty(_ t: String) -> Int? {
+        let c = t.split(separator: ":").compactMap { Int($0) }
+        guard c.count >= 2, (0..<24).contains(c[0]), (0..<60).contains(c[1]) else { return nil }
+        return c[0] * 60 + c[1]
+    }
+}
+
+/// Słońce po łuku od wschodu do zachodu (nocą księżyc wraca łukiem do rana), niebo wg pory, pigułka
+/// „Zachód za …” / „Słońce wróci za …”. Odświeżane co 30 s; przy ograniczonym ruchu bez animacji pulsu.
+struct DrogaSlonca: View {
+    let wschod: Int
+    let zachod: Int
+    let fazaKsiezyca: Double
+    @Environment(\.accessibilityReduceMotion) private var malyRuch
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { kontekst in
+            scena(teraz: kontekst.date)
+        }
+        .frame(height: 118)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func scena(teraz: Date) -> some View {
+        let k = Calendar(identifier: .gregorian)
+        var kal = k; kal.timeZone = TimeZone(identifier: "Europe/Warsaw") ?? .current
+        let c = kal.dateComponents([.hour, .minute], from: teraz)
+        let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let dzien = m >= wschod && m < zachod
+        let swit = abs(m - wschod) < 40 || abs(m - zachod) < 40
+        let t: Double = dzien ? Double(m - wschod) / Double(zachod - wschod)
+            : Double(m >= zachod ? m - zachod : m + 1440 - zachod) / Double(1440 - (zachod - wschod))
+        let ile = dzien ? zachod - m : (m >= zachod ? 1440 - m + wschod : wschod - m)
+        let niebo: [Color] = dzien ? (swit ? [Color(hex: "#f6a15a"), Color(hex: "#ffd6a0")] : [Color(hex: "#3a86d0"), Color(hex: "#a9d4f5")])
+            : (swit ? [Color(hex: "#2b2a5e"), Color(hex: "#c06a6a")] : [Color(hex: "#0b1230"), Color(hex: "#2a2f63")])
+        return GeometryReader { g in
+            let W = g.size.width, H = g.size.height
+            // łuk: P0 (lewy dół) → P1 (szczyt) → P2 (prawy dół), krzywa Béziera 2. stopnia jak na stronie
+            let p0 = CGPoint(x: W * 0.08, y: H * 0.86), p1 = CGPoint(x: W * 0.5, y: -H * 0.38), p2 = CGPoint(x: W * 0.92, y: H * 0.86)
+            let x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * p1.x + t * t * p2.x
+            let y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * p1.y + t * t * p2.y
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: niebo, startPoint: .top, endPoint: .bottom)
+                Path { p in p.move(to: p0); p.addQuadCurve(to: p2, control: p1) }
+                    .stroke(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [4, 5]))
+                // ziemia
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: H)); p.addLine(to: CGPoint(x: 0, y: H * 0.84))
+                    p.addQuadCurve(to: CGPoint(x: W * 0.5, y: H * 0.86), control: CGPoint(x: W * 0.25, y: H * 0.78))
+                    p.addQuadCurve(to: CGPoint(x: W, y: H * 0.83), control: CGPoint(x: W * 0.75, y: H * 0.93))
+                    p.addLine(to: CGPoint(x: W, y: H)); p.closeSubpath()
+                }
+                .fill(LinearGradient(colors: dzien ? [Color(hex: "#ffffff"), Color(hex: "#dfe8f7")] : [Color(hex: "#8e99b5"), Color(hex: "#5d6886")],
+                                     startPoint: .top, endPoint: .bottom))
+                Group {
+                    if dzien {
+                        ZStack {
+                            Circle().fill(Color(hex: "#ffcf3a").opacity(0.35)).frame(width: 46, height: 46)
+                            Circle().fill(Color(hex: "#ffd34d")).frame(width: 26, height: 26)
+                        }
+                    } else {
+                        ZStack {
+                            Circle().fill(Color(hex: "#f4f1d0").opacity(0.18)).frame(width: 40, height: 40)
+                            TarczaKsiezyca(faza: fazaKsiezyca).frame(width: 24, height: 24)
+                        }
+                    }
+                }
+                .position(x: x, y: y)
+                .accessibilityHidden(true)
+                Text(dzien ? NapisyPogody.t("app.wx.sunsetIn", "Zachód za {h} h {m} min", "Sunset in {h} h {m} min", "Захід через {h} год {m} хв", ["h": String(ile / 60), "m": String(ile % 60)])
+                     : NapisyPogody.t("app.wx.sunBackIn", "Słońce wróci za {h} h {m} min", "Sun returns in {h} h {m} min", "Сонце повернеться через {h} год {m} хв", ["h": String(ile / 60), "m": String(ile % 60)]))
+                    .czcionka(12, .bold).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(0.6), in: Capsule())
+                    .padding(10)
+            }
+            .animation(malyRuch ? nil : .easeInOut(duration: 1.2), value: t)
+        }
+    }
+}
+
 struct TarczaKsiezyca: View {
     let faza: Double
 

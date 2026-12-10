@@ -959,26 +959,43 @@ struct KartaPogody: View {
             Spacer(minLength: 12)
             // kolumny jak na stronie: pomiar nad prognozą dnia, na ciemnej poduszce (czytelne na ratuszu i śniegu)
             if !rozmiarTekstu.isAccessibilitySize && !prognoza.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(Array(prognoza.enumerated()), id: \.offset) { i, d in
-                        VStack(spacing: 3) {
-                            if i < pomiary.count {
-                                Text(pomiary[i].nazwa).czcionka(10).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
-                                Text(pomiary[i].wartosc).czcionka(12, .bold).lineLimit(1).minimumScaleFactor(0.7)
-                                    .padding(.bottom, 6)
+                VStack(spacing: 8) {
+                // „teraz” (wiatr / wilgotność / ciśnienie) na osobnym szerokim pasku, z odstępem od dni prognozy —
+                // jak na stronie (Karol 28.11: „złączyło się z pogodą na kolejne dni”)
+                if !pomiary.isEmpty {
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(Array(pomiary.prefix(prognoza.count).enumerated()), id: \.offset) { _, m in
+                            VStack(spacing: 1) {
+                                Text(m.nazwa).czcionka(10).opacity(0.85).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(m.wartosc).czcionka(12, .bold).lineLimit(1).minimumScaleFactor(0.7)
                             }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .shadow(color: cien, radius: 3).opacity(widac)
+                    .padding(.vertical, 6)
+                    .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(rynek ? 0 : (noc ? 0.34 : 0.40)),
+                                in: RoundedRectangle(cornerRadius: 11))
+                }
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(prognoza.enumerated()), id: \.offset) { _, d in
+                        VStack(spacing: 3) {
                             Text(d.nazwa).czcionka(13, .bold)
                             IkonaRysowana(stan: d.ikona, noc: false).frame(width: 40, height: 40).accessibilityHidden(true)
-                            Text(d.max + "C").czcionka(14, .bold)
+                            // większa temperatura na ciemnej kapsułce, jak na tvml.pl (Karol 10.12: „cyferki giną”)
+                            Text(d.max + "C").czcionka(18, .heavy).lineLimit(1).minimumScaleFactor(0.7)
+                                .padding(.horizontal, 8).padding(.vertical, 2)
+                                .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(warstwa == .scena ? 0 : 0.72), in: Capsule())
                         }
                         .shadow(color: cien, radius: 3).opacity(widac)
-                        // wąska poduszka pod kolumną jak na stronie: rgba(6,12,26,0.30) w nocy, 0.36 w dzień
+                        // wąska poduszka pod kolumną jak na stronie: rgba(6,12,26,0.52) w nocy, 0.58 w dzień (ciemniejsza od 10.12)
                         // (na Rynku z ratuszem zamiast niej wspólny pas, niżej)
                         .padding(.horizontal, 9).padding(.vertical, 8)
-                        .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(rynek ? 0 : (noc ? 0.30 : 0.36)),
+                        .background(Color(red: 6 / 255, green: 12 / 255, blue: 26 / 255).opacity(rynek ? 0 : (noc ? 0.52 : 0.58)),
                                     in: RoundedRectangle(cornerRadius: 11))
                         .frame(maxWidth: .infinity)
                     }
+                }
                 }
                 .background {
                     if rynek && warstwa != .tekst {
