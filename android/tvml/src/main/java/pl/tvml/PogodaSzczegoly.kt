@@ -1199,9 +1199,11 @@ private object KlatkiNagran {
             r.setDataSource(adres, HashMap())
             val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             ms?.takeIf { it > 0 }?.let { val s = (it + 500) / 1000; dlugosci[adres] = "%d:%02d".format(s / 60, s % 60) }
+            // klatka ze środka filmu (~40%), gdzie jest już prognoza, a nie wspólne niebo z początku
+            val us = ms?.takeIf { it > 0 }?.let { it * 400 } ?: 3_000_000L
             val k = if (android.os.Build.VERSION.SDK_INT >= 27)
-                r.getScaledFrameAtTime(3_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 360)
-            else r.getFrameAtTime(3_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 360)
+            else r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             k?.let { klatki.put(adres, it) }
             k to dlugosci[adres]
         } catch (e: Exception) {
