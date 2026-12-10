@@ -36,6 +36,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1125,40 +1126,118 @@ fun KartaTekstuPrognozy(tekst: SzczegolyPogody.TekstPrognozy) {
     }
 }
 
-/** Nagrania prognoz: plik wideo (odtwarzacz w aplikacji, pełny ekran) albo YouTube (nasz odtwarzacz). */
+/**
+ * Nagrania prognoz: plik wideo (odtwarzacz w aplikacji, pełny ekran) albo YouTube (nasz odtwarzacz).
+ * Najnowsze duże z obrazkiem, starsze jako małe podglądy w liście (Karol 10.12: „mogłyby być obrazki i mniejsze
+ * jako podgląd”). Pliki mp4 nie mają miniatury z serwera, więc obrazek to klatka z filmu (MiniaturaNagrania). Jak na iOS.
+ */
 @Composable
 fun ListaNagran(m: Magazyn, nagrania: List<SzczegolyPogody.Nagranie>, szeroki: Boolean) {
     val b = LocalBarwy.current
     var plik by remember { mutableStateOf<String?>(null) }
-    val n = if (szeroki) 2 else 1
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        nagrania.chunked(n).forEach { rzad ->
+    val odtworz = { n: SzczegolyPogody.Nagranie -> n.youtube?.let { m.film = it } ?: run { plik = n.plik } }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        nagrania.firstOrNull()?.let { n ->
+            key(n.id) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { odtworz(n) }
+                        .semantics(mergeDescendants = true) { contentDescription = tl("app.videoItem", "Film") + ": " + n.tytul },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MiniaturaNagrania(n, true, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+                    Text(etykietaDniaNagrania(n), color = b.slaby, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(n.tytul, color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+                    if (n.notka.isNotEmpty()) Text(n.notka, color = b.slaby, fontSize = 13.sp, maxLines = 3, lineHeight = 18.sp)
+                }
+            }
+        }
+        val k = if (szeroki) 2 else 1
+        nagrania.drop(1).chunked(k).forEach { rzad ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                rzad.forEach { nagranie ->
-                    key(nagranie.id) {
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { nagranie.youtube?.let { m.film = it } ?: run { plik = nagranie.plik } }
-                                .semantics(mergeDescendants = true) { contentDescription = tl("app.videoItem", "Film") + ": " + nagranie.tytul },
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                rzad.forEach { n ->
+                    key(n.id) {
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) { odtworz(n) }.padding(8.dp)
+                                .semantics(mergeDescendants = true) { contentDescription = tl("app.videoItem", "Film") + ": " + n.tytul },
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp)).background(kolor(0x1c2840)), contentAlignment = Alignment.Center) {
-                                nagranie.miniatura?.let { Obraz(it, Modifier.matchParentSize()) }
-                                Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                                    Icon(Ikony.odtworz, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
+                            MiniaturaNagrania(n, false, Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(10.dp)))
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(etykietaDniaNagrania(n), color = b.slaby, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(n.tytul, color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
-                            Text(NapisyPogody.dzien(NapisyPogody.dataDnia(nagranie.data), "EEEEdMMMMyyyy"), color = b.slaby, fontSize = 12.sp)
-                            Text(nagranie.tytul, color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
-                            if (nagranie.notka.isNotEmpty()) Text(nagranie.notka, color = b.slaby, fontSize = 13.sp, maxLines = 4, lineHeight = 18.sp)
                         }
                     }
                 }
-                repeat(n - rzad.size) { Spacer(Modifier.weight(1f)) }
+                repeat(k - rzad.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
     plik?.let { OdtwarzaczPliku(it) { plik = null } }
+}
+
+private fun etykietaDniaNagrania(n: SzczegolyPogody.Nagranie): String {
+    val d = NapisyPogody.dataDnia(n.data)?.toLocalDate()
+    val dzis = java.time.LocalDate.now(Daty.strefa)
+    return when (d) {
+        dzis -> tw("app.wx.today", "Dzisiaj", "Today", "Сьогодні")
+        dzis.minusDays(1) -> tw("app.wx.yesterday", "Wczoraj", "Yesterday", "Вчора")
+        else -> NapisyPogody.dzien(NapisyPogody.dataDnia(n.data), "EEEEdMMMMyyyy")
+    }
+}
+
+/** Klatka (3. s) i długość nagrania mp4, pamiętane w aplikacji; null = jeszcze nie ma albo błąd. */
+private object KlatkiNagran {
+    val klatki = android.util.LruCache<String, android.graphics.Bitmap>(12)
+    val dlugosci = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    suspend fun wczytaj(adres: String): Pair<android.graphics.Bitmap?, String?> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        klatki.get(adres)?.let { k -> return@withContext k to dlugosci[adres] }
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(adres, HashMap())
+            val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            ms?.takeIf { it > 0 }?.let { val s = (it + 500) / 1000; dlugosci[adres] = "%d:%02d".format(s / 60, s % 60) }
+            val k = if (android.os.Build.VERSION.SDK_INT >= 27)
+                r.getScaledFrameAtTime(3_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 360)
+            else r.getFrameAtTime(3_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            k?.let { klatki.put(adres, it) }
+            k to dlugosci[adres]
+        } catch (e: Exception) {
+            null to null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+}
+
+/** Obrazek nagrania: miniatura z serwera (YouTube) albo klatka z pliku mp4, z długością filmu w rogu. */
+@Composable
+private fun MiniaturaNagrania(n: SzczegolyPogody.Nagranie, duza: Boolean, modifier: Modifier) {
+    val dane by produceState<Pair<android.graphics.Bitmap?, String?>>(null to null, n.id) {
+        if (n.miniatura == null) n.plik?.let { value = KlatkiNagran.wczytaj(it) }
+    }
+    Box(modifier.background(kolor(0x1c2840)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        val klatka = dane.first
+        when {
+            n.miniatura != null -> Obraz(n.miniatura, Modifier.matchParentSize())
+            klatka != null -> androidx.compose.foundation.Image(
+                klatka.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        }
+        val r = if (duza) 44.dp else 30.dp
+        Box(Modifier.size(r).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+            Icon(Ikony.odtworz, null, tint = Color.White, modifier = Modifier.size(if (duza) 18.dp else 12.dp))
+        }
+        dane.second?.let { d ->
+            Text(
+                d, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+    }
 }
 
 /**
