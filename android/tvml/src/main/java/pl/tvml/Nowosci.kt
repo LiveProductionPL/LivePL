@@ -57,7 +57,7 @@ class PozycjaNowosci(val id: String, val tekst: String)
 
 /** Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana. */
 fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>> {
-    val wersja = Wersja.biezaca
+    val wersja = Wersja.nowosci
     val tytul = tn("app.whatsNew.title", "Nowości w TVML {v}", "What's new in TVML {v}", "Що нового в TVML {v}", "v" to wersja)
     nowosciZSerwera?.takeIf { it.s("version") == wersja }?.let { s ->
         val j = Jezyk.biezacy

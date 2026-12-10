@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -507,6 +508,10 @@ fun SlonceIKsiezyc(slonce: SzczegolyPogody.Slonce?, ksiezyc: SzczegolyPogody.Ksi
     val b = LocalBarwy.current
     Column(modifier.fillMaxWidth().kartaPogody(b).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         slonce?.let { s ->
+            val w = minutySlonca(s.wschod)
+            val z = minutySlonca(s.zachod)
+            // animowana droga słońca, nocą księżyc w dzisiejszej fazie — jak na pogoda.tvml.pl (Karol 10.12)
+            if (w != null && z != null && z > w) DrogaSlonca(w, z, ksiezyc?.faza ?: 0.5)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 WartoscSlonca(tw("app.wx.sunrise", "Wschód", "Sunrise", "Схід"), s.wschod.ifEmpty { "–" }, Alignment.Start)
                 Spacer(Modifier.weight(1f))
@@ -550,6 +555,77 @@ fun SlonceIKsiezyc(slonce: SzczegolyPogody.Slonce?, ksiezyc: SzczegolyPogody.Ksi
                 }
             }
         }
+    }
+}
+
+/** „07:49” → minuty od północy */
+private fun minutySlonca(t: String): Int? {
+    val c = t.split(":").mapNotNull { it.trim().toIntOrNull() }
+    if (c.size < 2 || c[0] !in 0..23 || c[1] !in 0..59) return null
+    return c[0] * 60 + c[1]
+}
+
+/**
+ * Słońce po łuku od wschodu do zachodu (nocą księżyc wraca łukiem do rana), niebo wg pory, pigułka „Zachód za …” /
+ * „Słońce wróci za …”. Odświeżane co 30 s. Jak DrogaSlonca na iOS i scenaSlonca na pogoda.tvml.pl.
+ */
+@Composable
+private fun DrogaSlonca(wschod: Int, zachod: Int, fazaKsiezyca: Double) {
+    val teraz by produceState(java.time.LocalTime.now(Daty.strefa)) {
+        while (true) { value = java.time.LocalTime.now(Daty.strefa); kotlinx.coroutines.delay(30_000) }
+    }
+    val m = teraz.hour * 60 + teraz.minute
+    val dzien = m in wschod until zachod
+    val swit = kotlin.math.abs(m - wschod) < 40 || kotlin.math.abs(m - zachod) < 40
+    val t = if (dzien) (m - wschod).toFloat() / (zachod - wschod)
+        else (if (m >= zachod) m - zachod else m + 1440 - zachod).toFloat() / (1440 - (zachod - wschod))
+    val ile = if (dzien) zachod - m else if (m >= zachod) 1440 - m + wschod else wschod - m
+    val niebo = if (dzien) (if (swit) listOf(kolor(0xf6a15a), kolor(0xffd6a0)) else listOf(kolor(0x3a86d0), kolor(0xa9d4f5)))
+        else (if (swit) listOf(kolor(0x2b2a5e), kolor(0xc06a6a)) else listOf(kolor(0x0b1230), kolor(0x2a2f63)))
+    val tekst = if (dzien) tw("app.wx.sunsetIn", "Zachód za {h} h {m} min", "Sunset in {h} h {m} min", "Захід через {h} год {m} хв", "h" to (ile / 60).toString(), "m" to (ile % 60).toString())
+        else tw("app.wx.sunBackIn", "Słońce wróci za {h} h {m} min", "Sun returns in {h} h {m} min", "Сонце повернеться через {h} год {m} хв", "h" to (ile / 60).toString(), "m" to (ile % 60).toString())
+    Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(14.dp))) {
+        Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+            val W = size.width; val H = size.height
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(niebo))
+            val p0 = Offset(W * 0.08f, H * 0.86f); val p1 = Offset(W * 0.5f, -H * 0.38f); val p2 = Offset(W * 0.92f, H * 0.86f)
+            drawPath(Path().apply { moveTo(p0.x, p0.y); quadraticTo(p1.x, p1.y, p2.x, p2.y) }, Color.White.copy(alpha = 0.35f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx()))))
+            val ziemia = Path().apply {
+                moveTo(0f, H); lineTo(0f, H * 0.84f)
+                quadraticTo(W * 0.25f, H * 0.78f, W * 0.5f, H * 0.86f)
+                quadraticTo(W * 0.75f, H * 0.93f, W, H * 0.83f)
+                lineTo(W, H); close()
+            }
+            drawPath(ziemia, androidx.compose.ui.graphics.Brush.verticalGradient(
+                if (dzien) listOf(kolor(0xffffff), kolor(0xdfe8f7)) else listOf(kolor(0x8e99b5), kolor(0x5d6886)), startY = H * 0.78f, endY = H))
+            val x = (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * p1.x + t * t * p2.x
+            val y = (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * p1.y + t * t * p2.y
+            if (dzien) {
+                drawCircle(kolor(0xffcf3a).copy(alpha = 0.35f), 23.dp.toPx(), Offset(x, y))
+                drawCircle(kolor(0xffd34d), 13.dp.toPx(), Offset(x, y))
+            } else {
+                drawCircle(kolor(0xf4f1d0).copy(alpha = 0.18f), 20.dp.toPx(), Offset(x, y))
+            }
+        }
+        if (!dzien) {
+            // księżyc w dzisiejszej fazie w tym samym miejscu łuku
+            BoxWithConstraintsKsiezyc(t, fazaKsiezyca)
+        }
+        Text(
+            tekst, Modifier.padding(10.dp).clip(RoundedCornerShape(50)).background(Color(0xFF060C1A).copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp),
+            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun BoxWithConstraintsKsiezyc(t: Float, faza: Double) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val W = maxWidth; val H = maxHeight
+        val x = W * ((1 - t) * (1 - t) * 0.08f + 2 * (1 - t) * t * 0.5f + t * t * 0.92f)
+        val y = H * ((1 - t) * (1 - t) * 0.86f + 2 * (1 - t) * t * -0.38f + t * t * 0.86f)
+        TarczaKsiezyca(faza, Modifier.offset(x - 12.dp, y - 12.dp).size(24.dp))
     }
 }
 

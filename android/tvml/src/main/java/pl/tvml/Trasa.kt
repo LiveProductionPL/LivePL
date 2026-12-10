@@ -194,6 +194,8 @@ object Trasa {
  */
 object Wersja {
     val biezaca: String = BuildConfig.VERSION_NAME.substringBefore('-')
+    /** Wersja karty nowości bez poprawek (2.7.2 → 2.7): poprawka nie pokazuje drugi raz tych samych nowości. */
+    val nowosci: String = biezaca.split('.').take(2).joinToString(".")
 
     private fun czesci(v: String) = v.trim().removePrefix("v").split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
 

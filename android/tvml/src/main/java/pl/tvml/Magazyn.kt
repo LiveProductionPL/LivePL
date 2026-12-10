@@ -279,7 +279,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
      * Bez pozycji (funkcje jeszcze wyłączone w panelu) karta czeka, aż redakcja je włączy.
      */
     private fun sprawdzNowosci() {
-        val wersja = Wersja.biezaca
+        val wersja = Wersja.nowosci
         if (!nowosciTestowe) {
             // zrzuty i testy (--es ekran …) bez karty; pierwsza instalacja: tylko zapamiętanie wersji
             if (bezNowosci) return

@@ -525,8 +525,10 @@ fun KafelPogody(m: Magazyn) {
     val tytul = tl("app.weatherLeszno", "Pogoda w Lesznie")
     val styl = TextStyle(color = Color.White, shadow = cienKarty)
     val slaby = Color(0xFFCAD6EC)
-    // poduszki czytelności jak na stronie: rgba(6,12,26,0.30) w nocy, 0.36 w dzień (na Rynku z ratuszem wspólny pas)
-    val poduszka = if (rynek) Color.Transparent else Color(0xFF060C1A).copy(alpha = if (noc) 0.30f else 0.36f)
+    // poduszki dni jak na stronie od 10.12: rgba(6,12,26,0.52) w nocy, 0.58 w dzień (na Rynku z ratuszem wspólny pas)
+    val poduszka = if (rynek) Color.Transparent else Color(0xFF060C1A).copy(alpha = if (noc) 0.52f else 0.58f)
+    // osobny pasek „teraz” (wiatr / wilgotność / ciśnienie) nad dniami prognozy, jak na stronie (Karol 28.11)
+    val poduszkaTeraz = if (rynek) Color.Transparent else Color(0xFF060C1A).copy(alpha = if (noc) 0.34f else 0.40f)
     // hudScrim strony: rgba(8,14,28) 0 → 0,44 (noc 0,34) przy 22 % → 0,48 (noc 0,38) przy 82 % → 0
     val pas = Color(0xFF080E1C)
     val pasStopnie = arrayOf(
@@ -576,6 +578,17 @@ fun KafelPogody(m: Magazyn) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                // „teraz” na osobnym szerokim pasku, z odstępem od dni prognozy (Karol 28.11 / 10.12)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(11.dp)).background(poduszkaTeraz).padding(vertical = 6.dp),
+                ) {
+                    kolumny.forEach { (etykieta, wartosc, _) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(etykieta, style = styl.copy(color = slaby, fontSize = 10.sp), maxLines = 1)
+                            Text(wartosc, style = styl.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                    }
+                }
                 // trzy kolumny na środkach w/6, w/2, 5w/6 (justify-content: space-around na stronie)
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).then(
@@ -589,19 +602,22 @@ fun KafelPogody(m: Magazyn) {
                         } else Modifier,
                     ),
                 ) {
-                    kolumny.forEach { (etykieta, wartosc, dzien) ->
+                    kolumny.forEach { (_, _, dzien) ->
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Column(
                                 Modifier.clip(RoundedCornerShape(11.dp)).background(poduszka).padding(horizontal = 8.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text(etykieta, style = styl.copy(color = slaby, fontSize = 10.sp), maxLines = 1)
-                                Text(wartosc, style = styl.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                                 if (dzien != null) {
-                                    Text(dzien.nazwa, Modifier.padding(top = 8.dp), style = styl.copy(color = slaby, fontSize = 11.5.sp), maxLines = 1)
+                                    Text(dzien.nazwa, style = styl.copy(color = slaby, fontSize = 11.5.sp), maxLines = 1)
                                     // prognoza na stronie: wariant dzienny ikony (bez nocy)
                                     IkonaPogodyStrony(dzien.ikona, false, 34.dp, Modifier.padding(vertical = 2.dp), opis = dzien.opis, temp = dzien.max)
-                                    Text(Pogoda.stopnie(dzien.max) + "C", style = styl.copy(fontSize = 12.8.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                                    // większa temperatura na ciemnej kapsułce, jak na tvml.pl (Karol 10.12: „cyferki giną”)
+                                    Text(
+                                        Pogoda.stopnie(dzien.max) + "C",
+                                        Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF060C1A).copy(alpha = 0.72f)).padding(horizontal = 8.dp, vertical = 1.dp),
+                                        style = styl.copy(fontSize = 17.sp, fontWeight = FontWeight.Black), maxLines = 1,
+                                    )
                                 }
                             }
                         }
