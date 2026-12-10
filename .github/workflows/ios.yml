@@ -84,7 +84,7 @@ jobs:
     name: TVML na iPadzie (zrzuty i przewijanie)
     if: contains(github.event.head_commit.message, '[ipad]')
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -101,6 +101,10 @@ jobs:
 
       - name: Testy na iPadzie
         run: bash ios/narzedzia/ipad-test.sh zrzuty-ipad
+
+      - name: Testy na iPadzie 11″ (mniejszy ekran)
+        if: always()
+        run: IPAD_WZOR="iPad Pro 11" bash ios/narzedzia/ipad-test.sh zrzuty-ipad/ipad-11
 
       - uses: actions/upload-artifact@v4
         if: always()
