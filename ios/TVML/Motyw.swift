@@ -346,7 +346,14 @@ struct OzdobaLogo: View {
         switch motyw.rodzaj {
         case .zima: Balwan().frame(width: 22, height: 28).offset(x: 14, y: -12)
         case .andrzejki: AndrzejkiLogo().frame(width: 26.7, height: 15.2).offset(x: 0, y: 0.6)
-        case .mikolajki, .czapeczka: CzapkaMikolaja().frame(width: 30, height: 24).rotationEffect(.degrees(14)).offset(x: 12, y: -14)
+        // czapka na rogu „TV” przy „ML”, w tym samym miejscu co na tvml.pl (logo 270×126, rondo x 198–264, y ≈ 43, obrót −9°);
+        // liczona od rozmiaru loga, więc trzyma się go także przy logo 46 pt na iPadzie (Karol 10.12: „czapka oderwała się”)
+        case .mikolajki, .czapeczka:
+            GeometryReader { g in
+                let s = g.size.width / 270
+                CzapkaMikolaja().frame(width: 82.5 * s, height: 66 * s).rotationEffect(.degrees(-9)).position(x: 236 * s, y: 22.4 * s)
+            }
+            .allowsHitTesting(false)
         // Wigilia: przelatujące sanie jak na stronie (Karol, 24.11: „Tak, teraz”); Boże Narodzenie: gwiazda
         case .wigilia: SanieLogo().frame(width: 30.5, height: 14).offset(x: 5, y: 1)
         case .swieta: Gwiazda().fill(Color(hex: "#e0b45a")).frame(width: 24, height: 24).offset(x: 14, y: -12)
