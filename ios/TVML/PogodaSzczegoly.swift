@@ -1172,39 +1172,67 @@ struct KartaTekstuPrognozy: View {
 }
 
 /// Nagrania prognoz: plik wideo (odtwarzacz systemu) albo YouTube (nasz odtwarzacz).
+/// Najnowsze duże z obrazkiem, starsze jako małe podglądy w liście (Karol 10.12: „mogłyby być obrazki i mniejsze jako podgląd”).
+/// Pliki mp4 nie mają miniatury z serwera, więc obrazek to klatka z filmu (MiniaturaNagrania).
 struct ListaNagran: View {
     let nagrania: [SzczegolyPogody.NagraniePrognozy]
     var szeroki = false
     @State private var plik: URL?
     @State private var youtube: String?
 
+    private func odtworz(_ n: SzczegolyPogody.NagraniePrognozy) {
+        if let y = n.youtube { youtube = y } else { plik = n.plik }
+    }
+
+    private func etykietaDnia(_ n: SzczegolyPogody.NagraniePrognozy) -> String {
+        let d = NapisyPogody.dataDnia(n.data)
+        var k = Calendar(identifier: .gregorian); k.timeZone = TimeZone(identifier: "Europe/Warsaw") ?? .current
+        if let d, k.isDateInToday(d) { return NapisyPogody.t("app.wx.today", "Dzisiaj", "Today", "Сьогодні") }
+        if let d, k.isDateInYesterday(d) { return NapisyPogody.t("app.wx.yesterday", "Wczoraj", "Yesterday", "Вчора") }
+        return NapisyPogody.dzien(d, "EEEE d MMMM yyyy")
+    }
+
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: szeroki ? 2 : 1), spacing: 12) {
-            ForEach(nagrania) { n in
-                Button {
-                    if let y = n.youtube { youtube = y } else { plik = n.plik }
-                } label: {
+        VStack(alignment: .leading, spacing: 12) {
+            if let n = nagrania.first {
+                Button { odtworz(n) } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        ZStack {
-                            if let u = n.miniatura {
-                                Obraz(url: u)
-                            } else {
-                                Color(hex: "#1c2840")
-                            }
-                            Image(systemName: "play.fill").font(.system(size: 18)).foregroundStyle(.white)
-                                .frame(width: 44, height: 44).background(.black.opacity(0.55), in: Circle())
-                        }
-                        .frame(height: 170).frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Text(NapisyPogody.dzien(NapisyPogody.dataDnia(n.data), "EEEE d MMMM yyyy")).czcionka(12).foregroundStyle(Barwy.slaby)
+                        MiniaturaNagrania(nagranie: n, duzaIkona: true)
+                            .aspectRatio(16 / 9, contentMode: .fit).frame(maxWidth: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Text(etykietaDnia(n)).czcionka(12, .semibold).foregroundStyle(Barwy.slaby)
                         Text(n.tytul).czcionka(15, .bold).foregroundStyle(Barwy.tekst).multilineTextAlignment(.leading)
                         if !n.notka.isEmpty {
-                            Text(n.notka).czcionka(13).foregroundStyle(Barwy.slaby).lineLimit(4).multilineTextAlignment(.leading)
+                            Text(n.notka).czcionka(13).foregroundStyle(Barwy.slaby).lineLimit(3).multilineTextAlignment(.leading)
                         }
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Napisy.t("app.videoItem", "Film") + ": " + n.tytul)
+            }
+            if nagrania.count > 1 {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: szeroki ? 2 : 1), spacing: 10) {
+                    ForEach(nagrania.dropFirst()) { n in
+                        Button { odtworz(n) } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                MiniaturaNagrania(nagranie: n, duzaIkona: false)
+                                    .frame(width: 128, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(etykietaDnia(n)).czcionka(12, .semibold).foregroundStyle(Barwy.slaby)
+                                    Text(n.tytul).czcionka(14, .bold).foregroundStyle(Barwy.tekst)
+                                        .lineLimit(3).multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(8)
+                            .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Napisy.t("app.videoItem", "Film") + ": " + n.tytul)
+                    }
+                }
             }
         }
         .fullScreenCover(item: Binding(get: { plik.map { PlikWideo(adres: $0) } }, set: { plik = $0?.adres })) { p in
@@ -1212,6 +1240,68 @@ struct ListaNagran: View {
         }
         .fullScreenCover(item: Binding(get: { youtube.map { FilmId(id: $0) } }, set: { youtube = $0?.id })) { f in
             Odtwarzacz(adres: URL(string: "https://www.youtube-nocookie.com/embed/\(f.id)?playsinline=1&rel=0")!)
+        }
+    }
+}
+
+/// Obrazek nagrania: miniatura z serwera (YouTube), a dla pliku mp4 klatka z 3. sekundy filmu, z długością w rogu.
+/// Klatki i długości pamiętane w pamięci aplikacji (bez ponownego pobierania przy przewijaniu).
+struct MiniaturaNagrania: View {
+    let nagranie: SzczegolyPogody.NagraniePrognozy
+    let duzaIkona: Bool
+    @State private var klatka: UIImage?
+    @State private var dlugosc: String?
+
+    private static let pamiec = NSCache<NSURL, UIImage>()
+    private static var dlugosci: [URL: String] = [:]
+
+    var body: some View {
+        ZStack {
+            Color(hex: "#1c2840")
+            if let u = nagranie.miniatura {
+                Obraz(url: u)
+            } else if let klatka {
+                Image(uiImage: klatka).resizable().scaledToFill()
+            } else {
+                Image(systemName: "cloud.sun.fill").font(.system(size: duzaIkona ? 34 : 20)).foregroundStyle(.white.opacity(0.25))
+            }
+            Image(systemName: "play.fill").font(.system(size: duzaIkona ? 18 : 12)).foregroundStyle(.white)
+                .frame(width: duzaIkona ? 44 : 30, height: duzaIkona ? 44 : 30).background(.black.opacity(0.55), in: Circle())
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let dlugosc {
+                Text(dlugosc).czcionka(11, .bold).foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+                    .padding(6)
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)
+        .task(id: nagranie.id) { await wczytaj() }
+    }
+
+    private func wczytaj() async {
+        guard nagranie.miniatura == nil, let u = nagranie.plik else { return }
+        if let z = Self.pamiec.object(forKey: u as NSURL) { klatka = z }
+        if let d = Self.dlugosci[u] { dlugosc = d }
+        if klatka != nil && dlugosc != nil { return }
+        let a = AVURLAsset(url: u)
+        if dlugosc == nil, let t = try? await a.load(.duration), t.isNumeric, t.seconds > 0 {
+            let s = Int(t.seconds.rounded())
+            let napis = String(format: "%d:%02d", s / 60, s % 60)
+            Self.dlugosci[u] = napis
+            dlugosc = napis
+        }
+        if klatka == nil {
+            let g = AVAssetImageGenerator(asset: a)
+            g.appliesPreferredTrackTransform = true
+            g.maximumSize = CGSize(width: 640, height: 360)
+            if let wynik = try? await g.image(at: CMTime(seconds: 3, preferredTimescale: 600)) {
+                let obraz = UIImage(cgImage: wynik.image)
+                Self.pamiec.setObject(obraz, forKey: u as NSURL)
+                klatka = obraz
+            }
         }
     }
 }
