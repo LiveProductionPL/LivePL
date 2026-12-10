@@ -643,6 +643,9 @@ function utworzWidok(program) {
       spellcheck: true,
       plugins: true,
       backgroundThrottling: !(program && program.wTle),
+      // preload także w ramkach osadzonych (iframe), tylko dla blokady listy kamer i mikrofonów: bez Node,
+      // w piaskownicy; preload-strona.js i preload-tlumacz.js w ramkach kończą się od razu
+      nodeIntegrationInSubFrames: true,
       preload: path.join(__dirname, 'preload-strona.js')
     }
   });
@@ -4036,7 +4039,9 @@ ipcMain.handle('ca-admin:podpisz', async (e, wyzwanie, odcisk) => {
 
 // strona pyta (preload-strona.js), czy ma zgodę na kamerę i mikrofon: bez niej nie wylicza urządzeń
 ipcMain.handle('strona:media-zgoda', (e) => {
-  const url = (e.senderFrame && e.senderFrame.url) || e.sender.getURL();
+  let url = (e.senderFrame && e.senderFrame.url) || e.sender.getURL();
+  // ramka about:blank albo srcdoc należy do strony, która ją utworzyła
+  if (!/^(https?|file):/i.test(url) && e.senderFrame && /^https?:/i.test(e.senderFrame.origin || '')) url = e.senderFrame.origin;
   const host = hostZ(url);
   const k = kartaDla(e.sender);
   return nasza(url) || zgoda(host, 'kamera', k) === true || zgoda(host, 'mikrofon', k) === true;

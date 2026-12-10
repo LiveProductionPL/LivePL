@@ -3,6 +3,16 @@
 // LivePL, a kliknięcie w nie pokazuje okno i przełącza na kartę, z której przyszło.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
+// Ramka osadzona w stronie (iframe) dostaje tylko blokadę listy kamer i mikrofonów (blokadaMediow niżej).
+// Karol, 10.12: ESET zgłosił „dostęp do kamery” przez LivePL na Facebooku. Messenger działa w ramce
+// www.fbsbx.com, a blokada działała dotąd tylko w głównej ramce. Ramki nie dostają window.__livepl ani reszty
+// tego pliku, tylko jedną funkcję: czy ta ramka ma zgodę na kamerę albo mikrofon.
+if (window !== window.top) {
+  contextBridge.exposeInMainWorld('__liveplMedia', () => ipcRenderer.invoke('strona:media-zgoda'));
+  webFrame.executeJavaScript(blokadaMediow('window.__liveplMedia')).catch(() => {});
+  return;
+}
+
 contextBridge.exposeInMainWorld('__livepl', {
   pokaz: () => ipcRenderer.send('strona:pokaz'),
   powiadomienie: (tytul, tresc) => ipcRenderer.send('strona:powiadomienie', String(tytul || '').slice(0, 200), String(tresc || '').slice(0, 300)),
@@ -207,8 +217,10 @@ webFrame.executeJavaScript(`(() => {
 // sterowniki kamery i mikrofonu i Norton pyta, czy LivePL.exe może ich używać (klient Karola, 27.11).
 // Bez zgody strona dostaje listę zastępczą (po jednym urządzeniu każdego rodzaju, bez nazw, jak Safari
 // i Firefox), więc dalej widzi, że może poprosić o kamerę. Prośba (getUserMedia) idzie jak dotąd przez okienko
-// LivePL; po zgodzie lista i 'devicechange' działają normalnie. Działa w głównej ramce strony.
-webFrame.executeJavaScript(`(() => {
+// LivePL; po zgodzie lista i 'devicechange' działają normalnie. Działa w głównej ramce strony i w ramkach
+// osadzonych (początek pliku). zrodloZgody: nazwa funkcji w świecie strony, która pyta LivePL o zgodę.
+function blokadaMediow(zrodloZgody) {
+  return `(() => {
   const md = navigator.mediaDevices;
   if (!md || md.__livepl) return;
   Object.defineProperty(md, '__livepl', { value: true });
@@ -218,7 +230,7 @@ webFrame.executeJavaScript(`(() => {
   const gum = md.getUserMedia ? md.getUserMedia.bind(md) : null;
   let zgoda = false;
   const maZgode = async () => {
-    if (!zgoda) { try { zgoda = (await window.__livepl.mediaZgoda()) === true; } catch (e) { zgoda = false; } }
+    if (!zgoda) { try { zgoda = (await ${zrodloZgody}()) === true; } catch (e) { zgoda = false; } }
     return zgoda;
   };
   const zastepcza = () => ['audioinput', 'videoinput', 'audiooutput'].map((kind) => {
@@ -254,7 +266,9 @@ webFrame.executeJavaScript(`(() => {
       return s;
     };
   }
-})();`).catch(() => {});
+})();`;
+}
+webFrame.executeJavaScript(blokadaMediow('window.__livepl.mediaZgoda')).catch(() => {});
 
 // ---------------------------------------------------------------- strażnik (src/main.js, src/straznik.js)
 // Strona coś kopiuje do schowka: LivePL sprawdza, czy to nie polecenie systemowe (fałszywe „nie jesteś robotem”
