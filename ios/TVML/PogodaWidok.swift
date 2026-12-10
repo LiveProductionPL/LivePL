@@ -172,12 +172,27 @@ struct PogodaWidok: View {
         .background(m.motyw.naglowek.first ?? Barwy.granat, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    /// Wiatr, wilgotność i ciśnienie.
+    /// Pomiary „teraz” jak kafelki na pogoda.tvml.pl (Karol 10.12: „brakuje odczuwalnej itp.”): wiatr, porywy, odczuwalna,
+    /// wilgotność, ciśnienie, a ze stacji TVML (szczegóły pogody) punkt rosy, opady dziś, natężenie opadu i UV.
+    /// Kafelek bez danych się nie pokazuje (poza trzema podstawowymi).
     @ViewBuilder private func pomiary(_ p: Pogoda?) -> some View {
-        HStack(spacing: 8) {
-            Pomiar(nazwa: Napisy.t("app.wind", "Wiatr"), wartosc: p?.wiatr.map { String(format: "%.1f km/h %@", $0, p?.kierunek ?? "").replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
-            Pomiar(nazwa: Napisy.t("app.humidity", "Wilgotność"), wartosc: p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–")
-            Pomiar(nazwa: Napisy.t("app.pressure", "Ciśnienie"), wartosc: p?.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–")
+        let st = m.szczegolyPogody?.stacje.first { $0.rodzaj == "tvml" && !$0.brakDanych }
+        let porywy = p?.porywy ?? st?.porywy
+        let odcz = p?.odczuwalna ?? st?.odczuwalna
+        let lista: [(String, String)?] = [
+            (Napisy.t("app.wind", "Wiatr"), p?.wiatr.map { String(format: "%.1f km/h %@", $0, p?.kierunek ?? "").replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–"),
+            porywy.map { (NapisyPogody.t("app.wx.gusts", "Porywy", "Gusts", "Пориви"), NapisyPogody.liczba($0, 0) + " km/h") },
+            odcz.map { (Napisy.t("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnie($0) + "C") },
+            (Napisy.t("app.humidity", "Wilgotność"), p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–"),
+            (Napisy.t("app.pressure", "Ciśnienie"), p?.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–"),
+            st?.punktRosy.map { (NapisyPogody.t("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnie($0) + "C") },
+            st?.opadDzien.map { (NapisyPogody.t("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні"), NapisyPogody.liczba($0, 1) + " mm") },
+            st?.natezenie.map { (NapisyPogody.t("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів"), NapisyPogody.liczba($0, 1) + " mm/h") },
+            st?.uv.map { (NapisyPogody.t("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс"), NapisyPogody.liczba($0, 0)) },
+        ]
+        let kafle = lista.compactMap { $0 }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(kafle, id: \.0) { k in Pomiar(nazwa: k.0, wartosc: k.1) }
         }
     }
 
