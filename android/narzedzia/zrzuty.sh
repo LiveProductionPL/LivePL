@@ -103,6 +103,7 @@ if [ -n "$APK_TVML" ]; then
     zrzutTvml 11-tvml-start no &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 13-tvml-pogoda no --es ekran pogoda &&
+    zrzutTvml 13b-tvml-pogoda-nagrania no --es ekran pogoda --ez pogodaZakladki true --es pogodaPrzewin zakladki --es zakladkaPogody prognozy &&
     zrzutTvml 14-tvml-wideo yes --es ekran wideo &&
     zrzutTvml 15-tvml-zima no --es motyw zima &&
     zrzutTvml 16-tvml-noc yes --es motyw wigilia
