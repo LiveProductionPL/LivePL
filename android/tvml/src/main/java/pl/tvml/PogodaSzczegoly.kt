@@ -140,7 +140,7 @@ object NapisyPogody {
     fun stopnie(v: Double?, miejsca: Int = 1): String = if (v == null) "–" else liczba(v, miejsca) + "°"
 }
 
-private fun tw(klucz: String, pl: String, en: String, uk: String, vararg zamiany: Pair<String, String>) =
+internal fun tw(klucz: String, pl: String, en: String, uk: String, vararg zamiany: Pair<String, String>) =
     NapisyPogody.t(klucz, pl, en, uk, *zamiany)
 
 /** Tekst po polsku przy innym języku aplikacji: TalkBack czyta go polskim głosem (jak w artykule). */

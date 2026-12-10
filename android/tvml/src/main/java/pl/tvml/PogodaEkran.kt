@@ -210,13 +210,34 @@ private fun DzienPogody(m: Magazyn, p: Pogoda?) {
     }
 }
 
-/** Wiatr, wilgotność i ciśnienie. */
+/**
+ * Pomiary „teraz” jak kafelki na pogoda.tvml.pl (Karol 10.12: „brakuje odczuwalnej itp.”): wiatr, porywy, odczuwalna,
+ * wilgotność, ciśnienie, a ze stacji TVML (szczegóły pogody) punkt rosy, opady dziś, natężenie opadu i UV. Jak na iOS.
+ * Kafelek bez danych się nie pokazuje (poza trzema podstawowymi); po trzy w rzędzie.
+ */
 @Composable
 private fun PomiaryPogody(p: Pogoda?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pomiar(tl("app.wind", "Wiatr"), p?.wiatr?.let { String.format(Jezyk.locale, "%.1f km/h %s", it, p.kierunek).trim() } ?: "–", Modifier.weight(1f))
-        Pomiar(tl("app.humidity", "Wilgotność"), p?.wilgotnosc?.let { "${Math.round(it)}%" } ?: "–", Modifier.weight(1f))
-        Pomiar(tl("app.pressure", "Ciśnienie"), p?.cisnienie?.let { String.format(Jezyk.locale, "%.1f hPa", it) } ?: "–", Modifier.weight(1f))
+    val m = LocalMagazyn.current
+    val st = m.szczegolyPogody?.stacje?.firstOrNull { it.rodzaj == "tvml" && !it.brakDanych }
+    val odcz = p?.odczuwalna ?: st?.odczuwalna
+    val kafle = listOfNotNull(
+        tl("app.wind", "Wiatr") to (p?.wiatr?.let { String.format(Jezyk.locale, "%.1f km/h %s", it, p.kierunek).trim() } ?: "–"),
+        st?.porywy?.let { tw("app.wx.gusts", "Porywy", "Gusts", "Пориви") to NapisyPogody.liczba(it, 0) + " km/h" },
+        odcz?.let { tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnie(it) + "C" },
+        tl("app.humidity", "Wilgotność") to (p?.wilgotnosc?.let { "${Math.round(it)}%" } ?: "–"),
+        tl("app.pressure", "Ciśnienie") to (p?.cisnienie?.let { String.format(Jezyk.locale, "%.1f hPa", it) } ?: "–"),
+        st?.punktRosy?.let { tw("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси") to NapisyPogody.stopnie(it) + "C" },
+        st?.opadDzien?.let { tw("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні") to NapisyPogody.liczba(it, 1) + " mm" },
+        st?.natezenie?.let { tw("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів") to NapisyPogody.liczba(it, 1) + " mm/h" },
+        st?.uv?.let { tw("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс") to NapisyPogody.liczba(it, 0) },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        kafle.chunked(3).forEach { rzad ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rzad.forEach { (n, w) -> Pomiar(n, w, Modifier.weight(1f)) }
+                repeat(3 - rzad.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
