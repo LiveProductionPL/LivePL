@@ -360,7 +360,8 @@ fun OzdobaLogo(motyw: Motyw, modifier: Modifier = Modifier) {
     when (motyw.rodzaj) {
         Motyw.Rodzaj.ZIMA -> Canvas(modifier.offset(x = 14.dp, y = (-12).dp).size(22.dp, 28.dp)) { balwan() }
         Motyw.Rodzaj.MIKOLAJKI, Motyw.Rodzaj.CZAPECZKA ->
-            Canvas(modifier.offset(x = 12.dp, y = (-14).dp).size(30.dp, 24.dp).rotate(14f)) { czapka() }
+            // na rogu „TV” przy „ML”, jak na tvml.pl (logo 270×126 → 86×40 dp; Karol 10.12: „czapka oderwała się”)
+            Canvas(modifier.offset(x = 2.3.dp, y = (-3.4).dp).size(26.3.dp, 21.dp).rotate(-9f)) { czapka() }
         // 24.12 jak na stronie (logo „sleigh”): złote sanie z reniferem przelatujące nad logo; 25–26.12 gwiazda
         Motyw.Rodzaj.WIGILIA -> SanieLogo(modifier)
         Motyw.Rodzaj.ANDRZEJKI -> AndrzejkiLogo(modifier)

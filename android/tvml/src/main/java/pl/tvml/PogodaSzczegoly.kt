@@ -508,10 +508,10 @@ fun SlonceIKsiezyc(slonce: SzczegolyPogody.Slonce?, ksiezyc: SzczegolyPogody.Ksi
     val b = LocalBarwy.current
     Column(modifier.fillMaxWidth().kartaPogody(b).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         slonce?.let { s ->
-            val w = minutySlonca(s.wschod)
-            val z = minutySlonca(s.zachod)
+            val mWsch = minutySlonca(s.wschod)
+            val mZach = minutySlonca(s.zachod)
             // animowana droga słońca, nocą księżyc w dzisiejszej fazie — jak na pogoda.tvml.pl (Karol 10.12)
-            if (w != null && z != null && z > w) DrogaSlonca(w, z, ksiezyc?.faza ?: 0.5)
+            if (mWsch != null && mZach != null && mZach > mWsch) DrogaSlonca(mWsch, mZach, ksiezyc?.faza ?: 0.5)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 WartoscSlonca(tw("app.wx.sunrise", "Wschód", "Sunrise", "Схід"), s.wschod.ifEmpty { "–" }, Alignment.Start)
                 Spacer(Modifier.weight(1f))
