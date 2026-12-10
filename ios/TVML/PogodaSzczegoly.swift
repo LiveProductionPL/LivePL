@@ -1287,8 +1287,10 @@ struct MiniaturaNagrania: View {
         if let d = Self.dlugosci[u] { dlugosc = d }
         if klatka != nil && dlugosc != nil { return }
         let a = AVURLAsset(url: u)
-        if dlugosc == nil, let t = try? await a.load(.duration), t.isNumeric, t.seconds > 0 {
-            let s = Int(t.seconds.rounded())
+        var sekundy = 0.0
+        if let t = try? await a.load(.duration), t.isNumeric, t.seconds > 0 { sekundy = t.seconds }
+        if dlugosc == nil, sekundy > 0 {
+            let s = Int(sekundy.rounded())
             let napis = String(format: "%d:%02d", s / 60, s % 60)
             Self.dlugosci[u] = napis
             dlugosc = napis
@@ -1297,7 +1299,9 @@ struct MiniaturaNagrania: View {
             let g = AVAssetImageGenerator(asset: a)
             g.appliesPreferredTrackTransform = true
             g.maximumSize = CGSize(width: 640, height: 360)
-            if let wynik = try? await g.image(at: CMTime(seconds: 3, preferredTimescale: 600)) {
+            // klatka ze środka filmu (~40%), gdzie jest już prognoza, a nie wspólne niebo z początku
+            let chwila = sekundy > 0 ? sekundy * 0.4 : 3
+            if let wynik = try? await g.image(at: CMTime(seconds: chwila, preferredTimescale: 600)) {
                 let obraz = UIImage(cgImage: wynik.image)
                 Self.pamiec.setObject(obraz, forKey: u as NSURL)
                 klatka = obraz
