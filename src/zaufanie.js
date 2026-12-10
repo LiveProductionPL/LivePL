@@ -54,12 +54,21 @@ async function stan() {
 
 const ostatniStan = () => ostatni;
 
+// dodanie pliku do magazynu zalogowanego użytkownika przez klasę X509Store. Import-Certificate się nie nadaje:
+// w PowerShell bez interakcji (-NonInteractive, tak go uruchamiamy) odmawia przy „Zaufanych głównych urzędach”
+// komunikatem „UI is not allowed in this operation” i Windows w ogóle nie pyta (Karol, 10.12.2026, komputer
+// w szkole). X509Store woła Windows bezpośrednio, a Windows sam pokazuje swoje okno z odciskiem.
+// Odmowa w tym oknie daje błąd 800704C7, czyli „anulowano”.
+const DODAJ = 'function Dodaj-Certyfikat($plik, $magazyn) { ' +
+  '$c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($plik); ' +
+  "$s = New-Object System.Security.Cryptography.X509Certificates.X509Store($magazyn, 'CurrentUser'); " +
+  "$s.Open('ReadWrite'); try { $s.Add($c) } finally { $s.Close() } }; ";
+
 // dla zalogowanego użytkownika: Windows sam pyta „Czy chcesz zainstalować ten certyfikat?”
 async function zainstalujDlaMnie() {
   try {
     await powershell(
-      'Import-Certificate -FilePath $env:LIVEPL_PLIK_CA1 -CertStoreLocation Cert:\\CurrentUser\\CA | Out-Null; ' +
-      'Import-Certificate -FilePath $env:LIVEPL_PLIK_ROOT -CertStoreLocation Cert:\\CurrentUser\\Root | Out-Null',
+      DODAJ + "Dodaj-Certyfikat $env:LIVEPL_PLIK_CA1 'CA'; Dodaj-Certyfikat $env:LIVEPL_PLIK_ROOT 'Root'",
       { LIVEPL_PLIK_ROOT: PLIK_ROOT, LIVEPL_PLIK_CA1: PLIK_CA1 },
       180000
     );
