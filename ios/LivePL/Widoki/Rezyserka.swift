@@ -254,6 +254,19 @@ struct KafelProgramu: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if !program.schowany {
+                if p.naPasku(program) {
+                    Button { withAnimation(.snappy) { p.ustawNaPasku(program, false) } } label: {
+                        Label("Usuń z dolnego paska", systemImage: "minus.circle")
+                    }
+                } else {
+                    Button { withAnimation(.snappy) { p.ustawNaPasku(program, true) } } label: {
+                        Label("Dodaj do dolnego paska", systemImage: "plus.circle")
+                    }
+                }
+            }
+        }
     }
 }
 

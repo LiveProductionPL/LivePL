@@ -60,6 +60,10 @@ final class Przegladarka: ObservableObject {
             zastosujMotyw()
         }
     }
+    /// Programy, które ktoś zdjął z dolnego paska (zostają na ekranie Start i w menu „Ikony na dolnym pasku”).
+    @Published var bezNaPasku: Set<String> = [] {
+        didSet { UserDefaults.standard.set(bezNaPasku.sorted(), forKey: Klucz.pasek) }
+    }
     @Published var pokazListeKart = false
     @Published var dodawanaStrona: MojaStrona?
     // okna z menu przeglądarki (MenuPrzegladarki.swift)
@@ -67,6 +71,7 @@ final class Przegladarka: ObservableObject {
     @Published var pokazUrzadzenie = false
     @Published var pokazInformacje = false
     @Published var pokazCzyszczenie = false
+    @Published var pokazDomyslna = false
     /// „Nowa karta” prosi Reżyserkę o kursor w polu adresu.
     @Published private(set) var prosbaOAdres = 0
     var obsluzonaProsbaOAdres = 0
@@ -77,6 +82,7 @@ final class Przegladarka: ObservableObject {
         static let motyw = "motyw"
         static let strony = "livepl-strony"
         static let sesja = "livepl-sesja"
+        static let pasek = "livepl-pasek-bez"
     }
 
     private struct ZapisKarty: Codable {
@@ -94,6 +100,9 @@ final class Przegladarka: ObservableObject {
            let lista = try? JSONDecoder().decode([MojaStrona].self, from: dane) {
             mojeStrony = lista
         }
+        if let bez = ustawienia.stringArray(forKey: Klucz.pasek) {
+            bezNaPasku = Set(bez)
+        }
     }
 
     // MARK: - Programy i karty
@@ -106,10 +115,18 @@ final class Przegladarka: ObservableObject {
     var widoczneProgramy: [Program] { programy.filter { !$0.schowany } }
     var pozostaleProgramy: [Program] { programy.filter { $0.schowany } }
 
-    /// Na dolnym pasku tylko główne programy. Schowane (np. Urząd) są pod „Więcej programów”,
-    /// a gdy są otwarte, wraca się do nich z listy kart.
+    /// Na dolnym pasku tylko główne programy, bez tych zdjętych z paska. Schowane (np. Urząd) są pod
+    /// „Więcej programów”, a gdy są otwarte, wraca się do nich z listy kart.
     var programyNaPasku: [Program] {
-        programy.filter { !$0.schowany }
+        programy.filter { naPasku($0) }
+    }
+
+    func naPasku(_ program: Program) -> Bool {
+        !program.schowany && !bezNaPasku.contains(program.id)
+    }
+
+    func ustawNaPasku(_ program: Program, _ tak: Bool) {
+        if tak { bezNaPasku.remove(program.id) } else { bezNaPasku.insert(program.id) }
     }
 
     var kartyProgramow: [Karta] { karty.filter { $0.programID != nil } }
@@ -150,6 +167,15 @@ final class Przegladarka: ObservableObject {
         nowa.laduj(url)
         karty.append(nowa)
         aktywnaID = nowa.id
+    }
+
+    /// Link http(s) z innej aplikacji (LivePL jako domyślna przeglądarka): od razu nowa karta pod tym adresem.
+    /// Najpierw uruchom(), żeby karty z poprzedniego uruchomienia wróciły także przy starcie z linku.
+    func otworzZInnejAplikacji(_ url: URL) {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        uruchom()
+        otworz(url)
+        zapiszSesje()
     }
 
     /// Okno otwarte przez stronę (target=_blank, window.open).
@@ -263,6 +289,8 @@ final class Przegladarka: ObservableObject {
         uruchomiona = true
         zastosujMotyw()
         przywrocSesje()
+        // do zrzutów ekranu z symulatora: okienko „Domyślna przeglądarka” (-oknoDomyslnej YES)
+        if UserDefaults.standard.bool(forKey: "oknoDomyslnej") { pokazDomyslna = true }
         // do zrzutów ekranu z symulatora: -otworz poczta albo -otworz https://…
         if let co = UserDefaults.standard.string(forKey: "otworz") {
             if let p = programy.first(where: { $0.id == co }) {

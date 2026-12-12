@@ -1,6 +1,8 @@
 # LivePL, Poczta LivePL, LivePL Connect i TVML na iPhone'a: budowa na Macach GitHuba, zrzuty z symulatora i (na życzenie) wysyłka do TestFlight.
 # TestFlight rusza tylko wtedy, gdy opis zmiany zawiera [testflight] i są ustawione sekrety Apple (ios/README.md).
 # [testflight: TVML] albo [testflight: LivePL, Poczta] wysyła tylko te aplikacje (nazwy schematów).
+# [podpis: LivePL] robi to samo (archiwum z podpisem dystrybucyjnym i eksport .ipa), ale BEZ wysyłki do Apple:
+# sprawdza, czy profil pasuje do uprawnień aplikacji, i wypisuje uprawnienia podpisanej aplikacji.
 # Zmiana musi dotykać plików z listy niżej (pusta zmiana nie uruchomi budowy). Gdy workflow trafi na main,
 # można go też uruchomić ręcznie: Actions → LivePL iOS → Run workflow (z zaznaczonym „TestFlight”).
 name: LivePL iOS
@@ -79,6 +81,36 @@ jobs:
             build.log
           retention-days: 14
 
+  # TVML na iPadzie: testy interfejsu (zrzuty w pionie i w poziomie, przewijanie Startu); tylko z [ipad] w opisie zmiany
+  ipad:
+    name: TVML na iPadzie (zrzuty i przewijanie)
+    if: contains(github.event.head_commit.message, '[ipad]')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Najnowszy Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Projekt Xcode z project.yml
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Testy na iPadzie
+        run: bash ios/narzedzia/ipad-test.sh zrzuty-ipad
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-${{ github.run_number }}
+          path: zrzuty-ipad/
+          retention-days: 14
+
   # Zrzuty do App Store osobno i równolegle (iPhone i iPad): pierwszy rozruch nowego symulatora na Macach GitHuba
   # trwa kilkanaście minut, więc razem z resztą nie mieściły się w limicie. TestFlight na nie nie czeka.
   sklep:
@@ -126,7 +158,7 @@ jobs:
   testflight:
     name: Wysyłka do TestFlight
     needs: symulator
-    if: contains(github.event.head_commit.message, '[testflight]') || contains(github.event.head_commit.message, '[testflight:') || (github.event_name == 'workflow_dispatch' && inputs.testflight)
+    if: contains(github.event.head_commit.message, '[testflight]') || contains(github.event.head_commit.message, '[testflight:') || contains(github.event.head_commit.message, '[podpis') || (github.event_name == 'workflow_dispatch' && inputs.testflight)
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -191,8 +223,12 @@ jobs:
         run: |
           set -o pipefail
           # [testflight: TVML, Poczta] = tylko te aplikacje; samo [testflight] = wszystkie
-          WYBRANE=$(printf '%s' "$OPIS_ZMIANY" | sed -n 's/.*\[testflight: *\([^]]*\)\].*/\1/p' | head -1 | tr -d ' ')
-          if [ -n "$WYBRANE" ]; then echo "Do TestFlight tylko: $WYBRANE"; fi
+          # [podpis: …] (bez [testflight]) = archiwum i eksport z podpisem, bez wysyłki do Apple
+          TRYB=wysylka
+          if printf '%s' "$OPIS_ZMIANY" | grep -q '\[podpis' && ! printf '%s' "$OPIS_ZMIANY" | grep -q '\[testflight'; then TRYB=podpis; fi
+          WYBRANE=$(printf '%s' "$OPIS_ZMIANY" | sed -E -n 's/.*\[(testflight|podpis): *([^]]*)\].*/\2/p' | head -1 | tr -d ' ')
+          if [ "$TRYB" = podpis ]; then echo "Tylko podpis, BEZ wysyłki do Apple"; fi
+          if [ -n "$WYBRANE" ]; then echo "Tylko: $WYBRANE"; fi
           mkdir -p "$RUNNER_TEMP/asc"
           KLUCZ="$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
           printf '%s' "$ASC_KEY_P8" > "$KLUCZ"
@@ -210,6 +246,27 @@ jobs:
             echo "::group::$SCHEMAT"
             xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Release               -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive"               CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=WHKQ7CW48T               CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFIL"               CURRENT_PROJECT_VERSION=${{ github.run_number }}               archive 2>&1 | tee "archive-$SCHEMAT.log" | grep -E "error:|ARCHIVE" || true
             grep -q "ARCHIVE SUCCEEDED" "archive-$SCHEMAT.log"
+            if [ "$TRYB" = podpis ]; then
+              # te same opcje eksportu, tylko .ipa zostaje na Macu GitHuba (destination export zamiast upload)
+              cp "$OPCJE" "$RUNNER_TEMP/opcje-$SCHEMAT.plist"
+              plutil -replace destination -string export "$RUNNER_TEMP/opcje-$SCHEMAT.plist"
+              xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive" \
+                -exportOptionsPlist "$RUNNER_TEMP/opcje-$SCHEMAT.plist" -exportPath "$RUNNER_TEMP/eksport-$SCHEMAT"
+              IPA=$(ls "$RUNNER_TEMP/eksport-$SCHEMAT"/*.ipa | head -1)
+              rm -rf "$RUNNER_TEMP/ipa-$SCHEMAT" && mkdir -p "$RUNNER_TEMP/ipa-$SCHEMAT"
+              unzip -q "$IPA" -d "$RUNNER_TEMP/ipa-$SCHEMAT"
+              UPR="$RUNNER_TEMP/uprawnienia-$SCHEMAT.plist"
+              codesign -d --entitlements "$UPR" --xml "$RUNNER_TEMP/ipa-$SCHEMAT"/Payload/*.app
+              echo "Uprawnienia podpisanej aplikacji $SCHEMAT:"
+              plutil -p "$UPR"
+              # LivePL: domyślna przeglądarka (uprawnienie Apple z 12.12.2026) musi być w podpisie
+              if [ "$SCHEMAT" = LivePL ] && ! grep -q "com.apple.developer.web-browser" "$UPR"; then
+                echo "::error::Podpisany LivePL nie ma com.apple.developer.web-browser"; exit 1
+              fi
+              echo "Podpis $SCHEMAT w porządku ($(basename "$IPA")), niczego nie wysłano do Apple."
+              echo "::endgroup::"
+              continue
+            fi
             xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive"               -exportOptionsPlist "$OPCJE" -exportPath "$RUNNER_TEMP/eksport-$SCHEMAT"               -authenticationKeyPath "$KLUCZ" -authenticationKeyID "$ASC_KEY_ID"               -authenticationKeyIssuerID "$ASC_ISSUER_ID"
             echo "Wysłano $SCHEMAT, budowa ${{ github.run_number }}. Po przetworzeniu przez Apple (zwykle 5–20 minut) pojawi się w TestFlight."
             echo "::endgroup::"

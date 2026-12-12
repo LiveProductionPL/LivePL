@@ -74,10 +74,28 @@ targets:
         NSMicrophoneUsageDescription: "Strona otwarta w LivePL prosi o mikrofon, np. do rozmowy albo nagrania."
         NSPhotoLibraryAddUsageDescription: "LivePL zapisze w Zdjęciach obrazek, który sam zapiszesz ze strony."
         NSLocationWhenInUseUsageDescription: "Strona otwarta w LivePL prosi o Twoją lokalizację. Dostanie ją tylko po Twojej zgodzie."
+        # Domyślna przeglądarka (warunek Apple): LivePL zgłasza linki http i https; otwiera je LivePLApp.onOpenURL.
+        # Na liście przeglądarek w Ustawieniach LivePL jest dzięki uprawnieniu com.apple.developer.web-browser
+        # (entitlements niżej). Bez niego iOS te wpisy pomija.
+        CFBundleURLTypes:
+          - CFBundleURLName: eu.livepl.przegladarka.www
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [http, https]
+        # razem z uprawnieniem: menu pokazuje „Ustaw jako domyślną przeglądarkę”
+        LivePLDomyslnaPrzegladarka: true
+    # Domyślna przeglądarka: Apple przyznało uprawnienie dla eu.livepl.przegladarka 12.12.2026 (wniosek RKTHJP69JB).
+    # Profil „LivePL App Store” (sekret APPLE_PROFIL) musi je mieć: App ID → Additional Capabilities → Default Web Browser.
+    entitlements:
+      path: Wsparcie/LivePL.entitlements
+      properties:
+        com.apple.developer.web-browser: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: eu.livepl.przegladarka
         PRODUCT_NAME: LivePL
+        # 1.0 i 1.1 są w App Store (zamknięte); 1.2: LivePL jako domyślna przeglądarka (uprawnienie Apple 12.12.2026).
+        # Poczta i Connect zostają przy 1.0.
+        MARKETING_VERSION: "1.2"
 
   # Poczta LivePL: sama poczta.livepl.eu na cały ekran, z własną ikoną i liczbą nieprzeczytanych na ikonie
   Poczta:
@@ -247,10 +265,26 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML
         PRODUCT_NAME: TVML
-        MARKETING_VERSION: "2.3"
+        MARKETING_VERSION: "2.7"
         # ikony na zimę i święta wybiera panel (Ustawienia → Wygląd), więc są w aplikacji od początku
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "IkonaZima IkonaSwieta"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+
+  # Testy interfejsu TVML na symulatorze iPada (narzedzia/ipad-test.sh, zadanie „iPad” w ios.yml po [ipad]):
+  # zrzuty w pionie i w poziomie oraz przewijanie Startu w dół i w górę. Nie trafia do archiwum ani do App Store.
+  TVMLTestyUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TVMLTestyUI
+    dependencies:
+      - target: TVML
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML.testyui
+        TEST_TARGET_NAME: TVML
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
 
 schemes:
   LivePL:
@@ -281,7 +315,12 @@ schemes:
     build:
       targets:
         TVML: all
+        TVMLTestyUI: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - TVMLTestyUI
     archive:
       config: Release

@@ -11,6 +11,8 @@ struct LivePLApp: App {
             Glowny()
                 .environmentObject(przegladarka)
                 .tint(Kolor.czerwony)
+                // linki http(s) z innych aplikacji, gdy LivePL jest domyślną przeglądarką
+                .onOpenURL { url in przegladarka.otworzZInnejAplikacji(url) }
         }
     }
 }

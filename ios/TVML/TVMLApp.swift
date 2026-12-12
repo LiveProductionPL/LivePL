@@ -29,8 +29,10 @@ struct Glowny: View {
     /// Do zrzutów ekranu: -ekran pogoda|artykul|wideo|wiecej|zakladka2 (druga zakładka z panelu)|powiadomienia|film|podglad|baner, -motyw zima|wigilia|…
     private let ekranStartowy = UserDefaults.standard.string(forKey: "ekran")
     private let motywTestowy = Motyw.zArgumentu(UserDefaults.standard.string(forKey: "motyw"))
-    /// Do zrzutu odtwarzacza (-ekran film): pierwszy film z kanału na pełnym ekranie.
-    @State private var filmTestowy: Film?
+    /// zrzut -ekran ikony: wszystkie ikony pogody z pliku testowego obok wbudowanych
+    @State private var galeriaIkon = false
+    /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
+    @State private var blokiZrzutu: [BlokTresci]?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
@@ -50,7 +52,8 @@ struct Glowny: View {
                             .navigationDestination(for: Gmina.self) { ListaGminy(gmina: $0).kolumna() }
                             .navigationDestination(for: EkranWiecej.self) { EkranWiecejWidok(ekran: $0) }
                     }
-                    .tabItem { Label(z.tytul, systemImage: z.ikona) }
+                    // ikona z panelu (iconUrl, TVML 2.4), a do czasu jej pobrania albo bez niej ikona systemowa
+                    .tabItem { Label { Text(z.tytul) } icon: { ikona(z) } }
                     .tag(z.id)
                 }
             }
@@ -61,16 +64,35 @@ struct Glowny: View {
         .background(Barwy.tlo)
         .overlay { if powiadomienia.pytanieStartowe && !m.wymaganaAktualizacja { PytanieOPowiadomienia() } }
         .overlay { if m.wymaganaAktualizacja { EkranAktualizacji() } }
+        .overlay { if galeriaIkon { GaleriaIkonPogody() } }
+        .overlay {
+            if let blokiZrzutu {
+                ScrollView {
+                    BlokiTresciWidok(bloki: blokiZrzutu, wielkosc: 18)
+                        .padding(18)
+                }
+                .background(Barwy.karta)
+            }
+        }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
-        .fullScreenCover(item: $filmTestowy) { f in
+        // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
+        .fullScreenCover(item: $m.filmDoOtwarcia) { f in
             if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
         }
+        // okno strony z adresu: formularz Alertu (tvml.pl/#alert)
+        .sheet(item: $m.oknoStrony) { s in OknoStrony(strona: s) }
         .task {
             // CI: karta pogody we wszystkich scenach do Documents/galeria (sprawdzanie czytelności)
             if GaleriaPogody.wlaczona { await GaleriaPogody.zapisz() }
             await Powiadomienia.shared.przyStarcie()
             await m.odswiez(wymus: true)
+            // push z adresem albo Universal Link sprzed pierwszego config (zakładki, gminy, subportale) otwiera się teraz
+            m.konfigGotowa = true
+            if let u = m.odlozonyAdres {
+                m.odlozonyAdres = nil
+                m.otworzAdres(u)
+            }
             if let motywTestowy { m.motyw = motywTestowy }
             // powiadomienia: przy pierwszym uruchomieniu nasze okno „Tak”/„Nie” (Powiadomienia.swift, PytanieOPowiadomienia)
             if ekranStartowy == nil { await Powiadomienia.shared.zapytajRaz(dostepne: m.tematyPush) }
@@ -81,7 +103,7 @@ struct Glowny: View {
             case "artykul": if let pierwszy = m.najnowsze.first { m.otworz(pierwszy) }
             case "zakladka2": if m.zakladki.count > 1 { m.zakladka = m.zakladki[1].id }
             case "powiadomienia": m.pokaz(.wiecej); m.otworz(EkranWiecej.powiadomienia)
-            case "film": filmTestowy = m.filmy.first
+            case "film": m.filmDoOtwarcia = m.filmy.first
             case "pytanie-push": powiadomienia.pytanieStartowe = true
             case "podglad":
                 var p = Podglad(token: Podglad.tokenZrzutu)
@@ -98,6 +120,60 @@ struct Glowny: View {
                 m.motyw = Motyw(rodzaj: .andrzejki,
                                 pasek: Motyw.Pasek(etykieta: "ANDRZEJKI", tekst: "Andrzejkowe wróżby z TVML.PL – stuknij i sprawdź, co Cię czeka!",
                                                    adres: URL(string: "https://tvml.pl/strona/andrzejki")))
+            case "ikony":
+                await IkonyPogodySerwer.shared.wczytajTestowy()
+                galeriaIkon = true
+            case "bloki25", "bloki25b":
+                // zrzut TVML 2.5: akapit, śródtytuł, tabela i galeria (57535) albo osadzenie tvml, lista (73010) i cytat (78581)
+                // (dla jednego zrzutu galeria i cytat na górze, reszta w kolejności z artykułu)
+                var b: [BlokTresci] = []
+                if ekranStartowy == "bloki25" {
+                    if let a = await m.artykul(57535) {
+                        let galeria = a.bloki.filter { x -> Bool in
+                            if case .galeria = x { return true }
+                            return false
+                        }
+                        b = galeria + a.bloki.dropFirst(4).filter { x -> Bool in
+                            if case .galeria = x { return false }
+                            return true
+                        }
+                    }
+                } else {
+                    if let a = await m.artykul(78581) {
+                        b = Array(a.bloki.filter { x -> Bool in
+                            if case .cytat = x { return true }
+                            return false
+                        }.prefix(1))
+                    }
+                    if let a = await m.artykul(73010) { b += a.bloki.dropFirst(4).prefix(4) }
+                }
+                blokiZrzutu = b
+            case "spolecznosc":
+                // zrzut TVML 2.5: blok „social” z linkami z panelu (config.social) na górze Startu
+                if let s = BlokStartu(["id": "social-zrzut", "type": "social", "title": Napisy.t("app.followUs", "Obserwuj nas")]) {
+                    m.bloki.insert(s, at: 0)
+                }
+            case "bloki24":
+                // zrzut TVML 2.4: podstrona w bloku (blok web) i kafelki z panelu (blok cards) na górze Startu
+                let obrazy = m.najnowsze.dropFirst(3).prefix(4).compactMap { $0.miniatura(600)?.absoluteString }
+                func kafel(_ t: String, _ u: String, _ i: Int, _ p: String? = nil) -> Slownik {
+                    var k: Slownik = ["title": t, "url": u]
+                    if i < obrazy.count { k["image"] = obrazy[i] }
+                    if let p { k["badge"] = p }
+                    return k
+                }
+                let lista: [Slownik] = [
+                    kafel("Andrzejkowe wróżby", "https://tvml.pl/strona/andrzejki", 0, "Nowe"),
+                    kafel("Pogoda w Lesznie", "https://tvml.pl/pogoda", 1),
+                    kafel("Kalendarz wydarzeń", "https://tvml.pl/wydarzenia", 2),
+                    kafel("Najczęściej czytane", "https://tvml.pl/lista/czytane", 3)
+                ]
+                let propsKafelkow: Slownik = ["columns": 2, "items": lista]
+                let kafelki: Slownik = ["id": "kafelki-zrzut", "type": "cards", "title": "Na skróty", "props": propsKafelkow]
+                let propsStrony: Slownik = ["url": "https://tvml.pl/strona/andrzejki", "height": 320, "autoHeight": true, "maxHeight": 900]
+                let strona: Slownik = ["id": "strona-zrzut", "type": "web", "title": "Andrzejki", "props": propsStrony]
+                // blok strony na samej górze (wysokość z app-wysokosc.js na tvml.pl), kafelki pod nim
+                for j in [kafelki, strona] { if let b = BlokStartu(j) { m.bloki.insert(b, at: 0) } }
             default: break
             }
         }
@@ -114,6 +190,12 @@ struct Glowny: View {
             Powiadomienia.shared.doOtwarcia = nil
             Task { if let a = await m.artykul(id) { m.otworz(a) } }
         }
+        // push z adresem (pole url, TVML 2.4): ta sama trasa co linki z panelu
+        .onReceive(Powiadomienia.shared.$adresDoOtwarcia) { u in
+            guard let u else { return }
+            Powiadomienia.shared.adresDoOtwarcia = nil
+            m.otworzAdresPoStarcie(u)
+        }
         .onChange(of: faza) { _, nowa in
             guard nowa == .active else { return }
             Task {
@@ -129,6 +211,11 @@ struct Glowny: View {
         .onChange(of: wyborJezyka) { _, _ in Task { await m.zmienJezyk() } }
     }
 
+    private func ikona(_ z: ZakladkaApp) -> Image {
+        if let u = z.ikonaUrl, let obraz = m.ikonyZakladek[u] { return Image(uiImage: obraz) }
+        return Image(systemName: z.ikona)
+    }
+
     @ViewBuilder private func tresc(_ z: ZakladkaApp) -> some View {
         switch z.cel {
         case .start: StartWidok()
@@ -136,6 +223,8 @@ struct Glowny: View {
         case .pogoda: PogodaWidok()
         case .wiecej: WiecejWidok()
         case .kategoria(let slug): ListaKategorii(slug: slug, tytul: z.tytul)
+        case .strona(let slug): PodstronaWidok(slug: slug, zPowrotem: false).kolumnaCzytania()
+        case .www(let u): StronaWAplikacji(adres: Trasa.wWidokuApp(u), zPowrotem: false)
         }
     }
 
@@ -286,7 +375,8 @@ struct BanerKomunikatu: View {
         .padding(.leading, 16).padding(.trailing, komunikat.pilny ? 16 : 6).padding(.vertical, 10)
         .background(tlo)
         .contentShape(Rectangle())
-        .onTapGesture { if let l = komunikat.link { otworz(l) } }
+        // link komunikatu przez trasę aplikacji (TVML 2.4): ekran w aplikacji albo przeglądarka
+        .onTapGesture { if let l = komunikat.link { m.otworzAdres(l) } }
     }
 
     private var wyglad: (Color, Color, String) {
@@ -470,10 +560,11 @@ func ikonaPogody(_ ikona: String) -> String {
 }
 
 extension View {
-    /// Na iPadzie treść w kolumnie do 760 pt, jak gazeta, zamiast rozciągniętego widoku z telefonu.
-    /// Na iPhonie (węższym) nic się nie zmienia.
+    /// Ekran na całą szerokość. Do 2.5 na iPadzie kolumna do 760 pt, co wyglądało jak powiększony telefon
+    /// (Karol 4.12.2026: „ekran na iPad musi być szerokość 100%”); teraz ekrany same układają się w kolumny
+    /// (UkladIPada.swift). Tekst do czytania: kolumnaCzytania().
     func kolumna() -> some View {
-        frame(maxWidth: 760).frame(maxWidth: .infinity).background(Barwy.tlo)
+        frame(maxWidth: .infinity).background(Barwy.tlo)
     }
 }
 

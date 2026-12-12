@@ -125,7 +125,10 @@ if (fs.existsSync(plikP12) && fs.existsSync(plikInfo)) {
 }
 
 // 3. Profil App Store (zawsze świeży, z bieżącym certyfikatem)
-const stare = (await api('GET', `/v1/profiles?filter[name]=${encodeURIComponent(NAZWA_PROFILU)}`)).data;
+// filter[name] w API Apple działa jak „zawiera”: bez dokładnego porównania odnowienie „LivePL App Store”
+// kasowało też „Poczta LivePL App Store” (12.12.2026)
+const stare = (await api('GET', `/v1/profiles?filter[name]=${encodeURIComponent(NAZWA_PROFILU)}&limit=50`)).data
+  .filter((p) => p.attributes.name === NAZWA_PROFILU);
 for (const p of stare) await api('DELETE', `/v1/profiles/${p.id}`);
 const profil = (await api('POST', '/v1/profiles', {
   data: {

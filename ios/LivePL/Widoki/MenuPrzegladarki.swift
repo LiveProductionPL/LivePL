@@ -23,7 +23,20 @@ struct MenuPrzegladarki: View {
             Label("Wygląd", systemImage: "circle.lefthalf.filled")
         }
         .pickerStyle(.menu)
+        Menu {
+            ForEach(p.widoczneProgramy) { program in
+                Toggle(program.krotkaNazwa, isOn: Binding(get: { p.naPasku(program) },
+                                                          set: { tak in withAnimation(.snappy) { p.ustawNaPasku(program, tak) } }))
+            }
+        } label: {
+            Label("Ikony na dolnym pasku", systemImage: "dock.rectangle")
+        }
         Divider()
+        if DomyslnaPrzegladarka.dostepna {
+            Button { p.pokazDomyslna = true } label: {
+                Label("Ustaw jako domyślną przeglądarkę", systemImage: "globe")
+            }
+        }
         Button { p.pokazUrzadzenie = true } label: {
             Label("Urządzenie LivePL", systemImage: "iphone")
         }
@@ -57,6 +70,13 @@ struct OknaMenuPrzegladarki: ViewModifier {
             } message: {
                 Text("LivePL ufa certyfikatom LivePL sam i niczego nie trzeba instalować. Certyfikat w iPhonie przyda się tylko innym aplikacjom, np. Poczcie Apple przy podpisanych mailach.\n\niOS pozwala go dodać tylko przez Ustawienia: Safari pobierze certyfikat, potem Ustawienia → Pobrany profil → Instaluj, a na koniec Ogólne → To urządzenie → Ustawienia zaufania certyfikatów → włącz „LivePL Root CA R1”.")
             }
+            // iOS nie pozwala aplikacji samej zostać domyślną przeglądarką: wybiera się ją w Ustawieniach
+            .alert("Domyślna przeglądarka", isPresented: $p.pokazDomyslna) {
+                Button("Otwórz Ustawienia") { DomyslnaPrzegladarka.otworzUstawienia() }
+                Button("Anuluj", role: .cancel) {}
+            } message: {
+                Text("W Ustawieniach stuknij „Domyślna przeglądarka” i wybierz LivePL. Linki z innych aplikacji, np. z poczty albo Messengera, otworzą się wtedy w LivePL.")
+            }
             .confirmationDialog("Wyczyścić dane przeglądania?", isPresented: $p.pokazCzyszczenie, titleVisibility: .visible) {
                 Button("Wyczyść i zamknij karty", role: .destructive) { p.wyczyscDane() }
                 Button("Anuluj", role: .cancel) {}
@@ -69,6 +89,24 @@ struct OknaMenuPrzegladarki: ViewModifier {
             .sheet(isPresented: $p.pokazUrzadzenie) {
                 WidokUrzadzenia()
             }
+    }
+}
+
+/// LivePL jako domyślna przeglądarka iPhone'a. Działa dopiero z uprawnieniem Apple com.apple.developer.web-browser,
+/// dlatego pozycja w menu jest tylko przy LivePLDomyslnaPrzegladarka = true w Info.plist (project.yml)
+/// albo w zrzutach z symulatora (-pokazDomyslna YES).
+enum DomyslnaPrzegladarka {
+    static var dostepna: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "LivePLDomyslnaPrzegladarka") as? Bool) == true
+            || UserDefaults.standard.bool(forKey: "pokazDomyslna")
+    }
+
+    /// Strona LivePL w Ustawieniach; z uprawnieniem Apple jest na niej „Domyślna przeglądarka”.
+    @MainActor
+    static func otworzUstawienia() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
     }
 }
 
