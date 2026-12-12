@@ -139,6 +139,9 @@ object NapisyPogody {
     }
 
     fun stopnie(v: Double?, miejsca: Int = 1): String = if (v == null) "–" else liczba(v, miejsca) + "°"
+
+    /** „1,0°C”, a bez danych samo „–” (nie „–C”). */
+    fun stopnieC(v: Double?, miejsca: Int = 1): String = if (v == null) "–" else stopnie(v, miejsca) + "C"
 }
 
 internal fun tw(klucz: String, pl: String, en: String, uk: String, vararg zamiany: Pair<String, String>) =
@@ -865,12 +868,12 @@ fun KartaObszaru(obszar: SzczegolyPogody.Obszar, modifier: Modifier = Modifier) 
         } else {
             Text(zrodlo, color = b.slaby, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(NapisyPogody.stopnie(obszar.temp) + "C", Modifier.alignByBaseline(), color = b.tekst, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Text(NapisyPogody.stopnieC(obszar.temp), Modifier.alignByBaseline(), color = b.tekst, fontSize = 30.sp, fontWeight = FontWeight.Black)
                 Text(obszar.opis, Modifier.alignByBaseline(), color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Siatka2(
                 listOf(
-                    tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnie(obszar.odczuwalna) + "C",
+                    tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnieC(obszar.odczuwalna),
                     tw("app.wx.windGusts", "Wiatr / porywy", "Wind / gusts", "Вітер / пориви") to
                         NapisyPogody.liczba(obszar.wiatr, 0) + " / " + NapisyPogody.liczba(obszar.porywy, 0) + " km/h",
                     tw("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні") to NapisyPogody.liczba(obszar.opadDzis, 1) + " mm",
@@ -1063,10 +1066,10 @@ fun KartaStacji(stacja: SzczegolyPogody.Stacja, modifier: Modifier = Modifier) {
         } else {
             Siatka2(
                 listOf(
-                    tw("app.wx.temperature", "Temperatura", "Temperature", "Температура") to NapisyPogody.stopnie(stacja.temp) + "C",
-                    tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnie(stacja.odczuwalna) + "C",
+                    tw("app.wx.temperature", "Temperatura", "Temperature", "Температура") to NapisyPogody.stopnieC(stacja.temp),
+                    tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnieC(stacja.odczuwalna),
                     tl("app.humidity", "Wilgotność") to (stacja.wilgotnosc?.let { "${Math.round(it)}%" } ?: "–"),
-                    tw("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси") to NapisyPogody.stopnie(stacja.punktRosy) + "C",
+                    tw("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси") to NapisyPogody.stopnieC(stacja.punktRosy),
                     tl("app.pressure", "Ciśnienie") to (stacja.cisnienie?.let { NapisyPogody.liczba(it, 1) + " hPa" } ?: "–"),
                     tw("app.wx.windGusts", "Wiatr / porywy", "Wind / gusts", "Вітер / пориви") to
                         NapisyPogody.liczba(stacja.wiatr, 0) + " / " + NapisyPogody.liczba(stacja.porywy, 0) + " km/h",

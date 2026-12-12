@@ -312,7 +312,7 @@ fun Pomiar(nazwa: String, wartosc: String, modifier: Modifier = Modifier, ikona:
 
 /** Pomiar Leszna z mapy (stacja albo IMGW), to samo co karta „Leszno” pod mapą. */
 fun pomiarLeszna(m: Magazyn): SzczegolyPogody.Obszar? =
-    m.szczegolyPogody?.mapa?.obszary?.firstOrNull { it.terc == "3063011" && !it.brakDanych && it.zrodlo != "meteo-tvml" }
+    m.szczegolyPogody?.mapa?.obszary?.firstOrNull { it.terc == "3063011" && !it.brakDanych && it.zrodlo == "stacja" }
 
 /** Proste ikonki kafelków pomiarów (kreska jak w ikonach systemowych): wiatr, porywy, termometr, kropla, ciśnienie, rosa, opad, ulewa, UV. */
 @Composable
