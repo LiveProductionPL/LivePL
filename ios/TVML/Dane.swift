@@ -564,7 +564,8 @@ struct Pogoda {
     }
 
     static func stopnie(_ v: Double?) -> String {
-        guard let v else { return "–" }
+        guard var v else { return "–" }
+        if (v * 10).rounded() == 0 { v = 0 }  // bez „−0,0°”
         return String(format: "%.1f°", v).replacingOccurrences(of: ".", with: Jezyk.przecinek)
     }
 }
