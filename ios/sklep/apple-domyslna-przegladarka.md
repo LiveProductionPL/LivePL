@@ -48,8 +48,10 @@ API zna tylko zwykłe typy, np. ASSOCIATED_DOMAINS). Włącza się je w portalu,
 3. W ios/project.yml: `entitlements` celu LivePL z `com.apple.developer.web-browser: true`,
    `LivePLDomyslnaPrzegladarka: true`, wersja 1.2 (zrobione 12.12.2026).
 4. Budowa z `[podpis: LivePL]`: archiwum i eksport z podpisem, bez wysyłki. Sprawdza, że podpis ma uprawnienie.
+   Zrobione 12.12.2026: budowa 145 (e6353ed), podpisany LivePL ma web-browser.
 5. Budowa z `[testflight: LivePL]`, test na iPhonie: Ustawienia → Aplikacje → LivePL → Domyślna przeglądarka → LivePL,
    potem link z innej aplikacji (np. Poczty) ma się otworzyć w nowej karcie LivePL.
-6. Wysyłka do App Review tylko po zgodzie Karola. Propozycja „Co nowego” w 1.2:
+6. Wysyłka do App Review tylko po zgodzie Karola. Karol 12.12.2026: „wypusc na produkcje juz”; 1.2 idzie razem
+   z gałęzią ios-pasek-ikony (usuwanie ikon z dolnego paska). Propozycja „Co nowego” w 1.2:
    „LivePL możesz ustawić jako domyślną przeglądarkę: Ustawienia → Aplikacje → LivePL → Domyślna przeglądarka.
    Linki z innych aplikacji otworzą się wtedy w LivePL.”
