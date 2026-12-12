@@ -23,6 +23,14 @@ struct MenuPrzegladarki: View {
             Label("Wygląd", systemImage: "circle.lefthalf.filled")
         }
         .pickerStyle(.menu)
+        Menu {
+            ForEach(p.widoczneProgramy) { program in
+                Toggle(program.krotkaNazwa, isOn: Binding(get: { p.naPasku(program) },
+                                                          set: { tak in withAnimation(.snappy) { p.ustawNaPasku(program, tak) } }))
+            }
+        } label: {
+            Label("Ikony na dolnym pasku", systemImage: "dock.rectangle")
+        }
         Divider()
         if DomyslnaPrzegladarka.dostepna {
             Button { p.pokazDomyslna = true } label: {
