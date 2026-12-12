@@ -50,7 +50,17 @@ struct WzIkona: View {
     let stan: String
     let noc: Bool
     var body: some View {
+        // TVML 2.9: widżet nie może się stale ruszać (WidgetKit), ale przy nowej pogodzie ikona płynnie przechodzi w nową
         Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().scaledToFit().accessibilityHidden(true)
+            .id(stan + (noc ? "-noc" : "-dzien"))
+            .transition(.asymmetric(insertion: .scale(scale: 0.7).combined(with: .opacity), removal: .scale(scale: 1.15).combined(with: .opacity)))
+    }
+}
+
+extension View {
+    /// TVML 2.9: liczby przy nowej pogodzie przewijają się jak w liczniku (w górę, gdy cieplej)
+    func wzLicznik(_ v: Double?) -> some View {
+        contentTransition(.numericText(value: v ?? 0))
     }
 }
 
@@ -134,7 +144,7 @@ struct WzMaly: View {
                 Spacer(minLength: 0)
                 WzIkona(stan: s.stan, noc: s.noc).frame(width: 30, height: 30).offset(y: -4)
             }
-            Text(s.tempTekst).font(.system(size: 34, weight: .bold)).foregroundStyle(b.tekst)
+            Text(s.tempTekst).font(.system(size: 34, weight: .bold)).foregroundStyle(b.tekst).wzLicznik(s.temp)
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.top, 2)
             Spacer(minLength: 2)
             if let o = s.ostrzezenie {
@@ -159,7 +169,7 @@ struct WzGodziny: View {
                 VStack(spacing: 3) {
                     Text("\(WzCzas.godzina(g.czas))").font(.system(size: 12, weight: .medium)).foregroundStyle(b.slaby)
                     WzIkona(stan: g.stan, noc: s.nocGodziny(g.czas, g.stan)).frame(width: 24, height: 22)
-                    Text(WzLiczba.temp(g.temp, s.jezyk)).font(.system(size: 12, weight: .bold)).foregroundStyle(b.tekst)
+                    Text(WzLiczba.temp(g.temp, s.jezyk)).font(.system(size: 12, weight: .bold)).foregroundStyle(b.tekst).wzLicznik(g.temp)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text(g.szansa >= 20 ? "\(g.szansa)%" : " ").font(.system(size: 10, weight: .semibold)).foregroundStyle(b.niebieski)
                 }
@@ -179,7 +189,7 @@ struct WzSredni: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 WzNaglowek(s: s, b: b, logoDoStartu: true)
-                Text(s.tempTekst).font(.system(size: 34, weight: .bold)).foregroundStyle(b.tekst)
+                Text(s.tempTekst).font(.system(size: 34, weight: .bold)).foregroundStyle(b.tekst).wzLicznik(s.temp)
                     .lineLimit(1).minimumScaleFactor(0.6).padding(.top, 2)
                 Spacer(minLength: 2)
                 Text(s.opis).font(.system(size: 13, weight: .semibold)).foregroundStyle(b.tekst).lineLimit(1).minimumScaleFactor(0.75)
@@ -214,8 +224,8 @@ struct WzDuzy: View {
                     WzIkona(stan: d.stan, noc: false).frame(width: 28, height: 24)
                     Spacer(minLength: 0)
                     Text("\(d.szansa)%").font(.system(size: 13, weight: .semibold)).foregroundStyle(b.niebieski).frame(width: 44, alignment: .trailing)
-                    Text(WzLiczba.temp(d.min, s.jezyk)).font(.system(size: 14)).foregroundStyle(b.slaby).frame(width: 50, alignment: .trailing)
-                    Text(WzLiczba.temp(d.max, s.jezyk)).font(.system(size: 14, weight: .bold)).foregroundStyle(b.tekst).frame(width: 50, alignment: .trailing)
+                    Text(WzLiczba.temp(d.min, s.jezyk)).font(.system(size: 14)).foregroundStyle(b.slaby).wzLicznik(d.min).frame(width: 50, alignment: .trailing)
+                    Text(WzLiczba.temp(d.max, s.jezyk)).font(.system(size: 14, weight: .bold)).foregroundStyle(b.tekst).wzLicznik(d.max).frame(width: 50, alignment: .trailing)
                 }
                 .frame(maxHeight: .infinity)
                 Rectangle().fill(b.ramka).frame(height: 1)
@@ -240,7 +250,7 @@ struct WzOkragly: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Text(s.tempTekst).font(.system(size: 17, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1).widgetAccentable()
+                Text(s.tempTekst).font(.system(size: 17, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1).widgetAccentable().wzLicznik(s.temp)
                 Text("\(WzLiczba.temp(s.min, s.jezyk, stopien: false))  \(WzLiczba.temp(s.max, s.jezyk, stopien: false))")
                     .font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
             }

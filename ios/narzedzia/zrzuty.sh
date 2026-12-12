@@ -110,12 +110,16 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 33-tvml-bloki25b dark -ekran bloki25b -tvml-jezyk pl
   zrzut 34-tvml-spolecznosc light -ekran spolecznosc -tvml-jezyk pl
   # TVML 2.6: zakładki pogody (weatherTabs na razie wyłączone w panelu, więc -pogoda-zakladki YES): góra, mapa gmin, zakładki
-  zrzut 35-tvml-pogoda26 light -ekran pogoda -pogoda-zakladki YES -tvml-jezyk pl
-  zrzut 36-tvml-pogoda26-mapa light -ekran pogoda -pogoda-zakladki YES -pogoda-przewin mapa -tvml-jezyk pl
-  zrzut 37-tvml-pogoda26-48h dark -ekran pogoda -pogoda-zakladki YES -pogoda-przewin zakladki -tvml-jezyk pl
-  zrzut 38-tvml-pogoda26-prognozy light -ekran pogoda -pogoda-zakladki YES -pogoda-przewin zakladki -zakladka-pogody prognozy -tvml-jezyk pl
-  zrzut 39-tvml-pogoda26-pomiary light -ekran pogoda -pogoda-zakladki YES -pogoda-przewin zakladki -zakladka-pogody pomiary -tvml-jezyk en
-  zrzut 40-tvml-pogoda26-zrodla dark -ekran pogoda -pogoda-zakladki YES -pogoda-przewin zakladki -zakladka-pogody zrodla -tvml-jezyk uk
+  # TVML 2.9: zakładki Teraz, Mapa, Godziny, 14 dni, Wideo (mapa z godzinami: -mapa-godziny-test, dopóki serwer ich nie podaje)
+  zrzut 35-tvml-pogoda29-teraz light -ekran pogoda -pogoda-zakladki YES -tvml-jezyk pl
+  zrzut 36-tvml-pogoda29-mapa light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -tvml-jezyk pl
+  zrzut 37-tvml-pogoda29-godziny dark -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka godziny -tvml-jezyk pl
+  zrzut 38-tvml-pogoda29-dni light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka dni -tvml-jezyk pl
+  zrzut 39-tvml-pogoda29-wideo light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka wideo -tvml-jezyk en
+  zrzut 40-tvml-pogoda29-teraz-uk dark -ekran pogoda -pogoda-zakladki YES -tvml-jezyk uk
+  zrzut 50-tvml-pogoda29-mapa-godziny light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 2 -tvml-jezyk pl
+  zrzut 51-tvml-pogoda29-mapa-zmierzch light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 4 -tvml-jezyk pl
+  zrzut 52-tvml-pogoda29-mapa-noc dark -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 9 -tvml-jezyk en
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

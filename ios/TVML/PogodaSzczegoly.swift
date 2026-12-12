@@ -175,6 +175,11 @@ struct SzczegolyPogody {
         let stopienOstrzezenia: Int
         /// warstwa → kolor wypełnienia z serwera (nil = szary „brak danych”)
         let kolory: [String: Color]
+        /// TVML 2.9: natężenie opadu teraz (mm/h), godziny dla gminy (map.areas[].hourly48, te same pola co hourly48;
+        /// pusto, dopóki serwer ich nie podaje) i wschód/zachód według dni (days[].date, sunrise, sunset)
+        var natezenie: Double? = nil
+        var godziny: [GodzinaPogody] = []
+        var slonce: [String: (wschod: String, zachod: String)] = [:]
     }
 
     struct Mapa {
@@ -234,11 +239,7 @@ struct SzczegolyPogody {
         dostepneMapa = dost["map"] == nil || dost.b("map")
         dostepneOstrzezenia = dost["warnings"] == nil || dost.b("warnings")
         dostepneStacje = dost["stations"] == nil || dost.b("stations")
-        godziny = j.lista("hourly48").enumerated().map { i, g in
-            GodzinaPogody(id: "\(i)-" + g.s("time"), czas: NapisyPogody.data(g.s("time")), temp: g.d("temperature"), odczuwalna: g.d("feelsLike"),
-                          opadMm: g.d("precipMm"), szansaOpadu: g.d("precipChance").map { Int($0.rounded()) }, wiatr: g.d("windKmh"),
-                          porywy: g.d("gustKmh"), stan: g.s("state"), opis: g.s("description"))
-        }
+        godziny = SzczegolyPogody.godziny(j.lista("hourly48"))
         let s = j.slownik("sun")
         slonce = s.isEmpty ? nil : Slonce(wschod: s.s("sunrise"), zachod: s.s("sunset"),
                                          dlugoscMin: s.d("dayLengthMin").map { Int($0) }, zmianaJutroMin: s.d("tomorrowChangeMin").map { Int($0) })
@@ -273,21 +274,47 @@ struct SzczegolyPogody {
                 for (id, v) in a.slownik("layers") {
                     if let s = v as? Slownik, !s.s("color").isEmpty { kolory[id] = Color(hex: s.s("color")) }
                 }
+                var slonce: [String: (wschod: String, zachod: String)] = [:]
+                for d in a.lista("days") where !d.s("date").isEmpty && !d.s("sunrise").isEmpty && !d.s("sunset").isEmpty {
+                    slonce[d.s("date")] = (d.s("sunrise"), d.s("sunset"))
+                }
                 return Obszar(terc: a.s("terc"), nazwa: a.s("name"), brakDanych: a.b("noData"), zrodlo: a.s("source"),
                               pomiar: NapisyPogody.data(a.s("observedAt")), temp: a.d("temperature"), odczuwalna: a.d("feelsLike"),
                               wiatr: a.d("windKmh"), porywy: a.d("gustKmh"), opadDzis: a.d("precipTodayMm"),
                               opis: a.s("description").replacingOccurrences(of: " - Noc", with: "").replacingOccurrences(of: " - Dzień", with: ""),
                               stan: a.s("state"), jutroMin: a.slownik("tomorrow").d("min"), jutroMax: a.slownik("tomorrow").d("max"),
-                              stopienOstrzezenia: a.i("warningLevel"), kolory: kolory)
+                              stopienOstrzezenia: a.i("warningLevel"), kolory: kolory,
+                              natezenie: a.d("precipRateMmh"), godziny: SzczegolyPogody.godziny(a.lista("hourly48")), slonce: slonce)
+            }
+            // zrzuty w CI (-mapa-godziny-test YES): godziny gmin z godzin Leszna z małym przesunięciem, dopóki serwer
+            // nie podaje map.areas[].hourly48 (tylko do sprawdzenia wyglądu odtwarzania; w aplikacji nigdy)
+            var obszaryG = obszary
+            if UserDefaults.standard.bool(forKey: "mapa-godziny-test"), obszaryG.allSatisfy({ $0.godziny.isEmpty }) {
+                let wzor = SzczegolyPogody.godziny(j.lista("hourly48"))
+                for i in obszaryG.indices {
+                    let d = Double(i % 5 - 2) * 0.4
+                    obszaryG[i].godziny = wzor.map { g in
+                        GodzinaPogody(id: g.id, czas: g.czas, temp: g.temp.map { $0 + d }, odczuwalna: g.odczuwalna.map { $0 + d },
+                                      opadMm: g.opadMm, szansaOpadu: g.szansaOpadu, wiatr: g.wiatr, porywy: g.porywy, stan: g.stan, opis: g.opis)
+                    }
+                }
             }
             mapa = Mapa(geometria: URL(string: m.s("geometryUrl")), wersjaGeometrii: m.s("geometryVersion"),
-                        domyslny: m.s("defaultArea"), warstwy: warstwy, obszary: obszary)
+                        domyslny: m.s("defaultArea"), warstwy: warstwy, obszary: obszaryG)
         }
         let f = j.slownik("forecasts")
         let t = f.slownik("texts")
         teksty = ["current", "shortTerm", "longTerm"].compactMap { t[$0] as? Slownik }.map(SzczegolyPogody.tekst)
         nagrania = f.lista("videos").map(SzczegolyPogody.nagranie)
         zrodla = j.lista("sources").map { Zrodlo(id: $0.s("id"), nazwa: $0.s("name"), adres: URL(string: $0.s("url"))) }
+    }
+
+    static func godziny(_ lista: [Slownik]) -> [GodzinaPogody] {
+        lista.enumerated().map { i, g in
+            GodzinaPogody(id: "\(i)-" + g.s("time"), czas: NapisyPogody.data(g.s("time")), temp: g.d("temperature"), odczuwalna: g.d("feelsLike"),
+                          opadMm: g.d("precipMm"), szansaOpadu: g.d("precipChance").map { Int($0.rounded()) }, wiatr: g.d("windKmh"),
+                          porywy: g.d("gustKmh"), stan: g.s("state"), opis: g.s("description"))
+        }
     }
 
     static func tekst(_ x: Slownik) -> TekstPrognozy {
@@ -486,8 +513,13 @@ struct OstrzezeniaIMGW: View {
                             .environment(\.locale, Locale(identifier: "pl_PL"))
                     }
                     HStack {
-                        Text(NapisyPogody.t("app.wx.source", "Źródło: {s}", "Source: {s}", "Джерело: {s}", ["s": o.zrodlo]))
-                            .czcionka(12).foregroundStyle(Barwy.slaby)
+                        // TVML 2.9: „Źródło: IMGW-PIB” jako link do pełnego podpisu z regulaminu IMGW
+                        if o.zrodlo.contains("IMGW") {
+                            LinkIMGW()
+                        } else {
+                            Text(NapisyPogody.t("app.wx.source", "Źródło: {s}", "Source: {s}", "Джерело: {s}", ["s": o.zrodlo]))
+                                .czcionka(12).foregroundStyle(Barwy.slaby)
+                        }
                         Spacer()
                         if let u = o.adres {
                             Link(NapisyPogody.t("app.wx.details", "Szczegóły", "Details", "Подробиці"), destination: u).czcionka(13, .semibold)

@@ -30,19 +30,24 @@ struct PogodaWidok: View {
     /// iPad: większa scena, pod nią dwie kolumny (dziś i godziny po lewej, 14 dni po prawej)
     @State private var szerokosc: CGFloat = 0
     private var szeroki: Bool { UkladIPada.szeroki(klasa, szerokosc) }
+    /// TVML 2.9: zakładki (zrzuty w CI: -pogoda-zakladka mapa|godziny|dni|wideo)
+    @State private var zakladka = ZakladkaPogody(rawValue: UserDefaults.standard.string(forKey: "pogoda-zakladka") ?? "") ?? .teraz
+    @State private var pomiaryNaZywo = false
+    @State private var jakDodac = false
+    @AppStorage(WidzetyPogody.kluczNieTeraz) private var widzetNieTeraz = false
+    @AppStorage(WidzetyPogody.kluczJest) private var maWidzet = false
 
     var body: some View {
         ScrollViewReader { przewin in
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                let p = m.pogoda
-                if let sz = m.szczegolyPogody, m.zakladkiPogody {
-                    uklad26(sz, p)
-                } else {
-                    uklad25(p)
+            if let sz = m.szczegolyPogody, m.zakladkiPogody {
+                uklad29(sz, m.pogoda)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    uklad25(m.pogoda)
                 }
+                .padding(UkladIPada.margines(szeroki))
             }
-            .padding(UkladIPada.margines(szeroki))
         }
         // TVML 2.8: czy widżet jest już na telefonie (karta „Pogoda na ekranie głównym”)
         .task { await WidzetyPogody.sprawdz() }
@@ -53,14 +58,20 @@ struct PogodaWidok: View {
                 try? await Task.sleep(for: .seconds(0.5))
             }
             try? await Task.sleep(for: .seconds(1.5))
+            if m.zakladkiPogody, let z = ZakladkaPogody(rawValue: cel) { zakladka = z; return }
             przewin.scrollTo(cel, anchor: .top)
         }
         // TVML 2.7: stuknięty pasek ostrzeżeń na Starcie — przewinięcie do ostrzeżeń
         .task(id: m.przewinPogode) {
             guard let cel = m.przewinPogode else { return }
+            // TVML 2.9: ostrzeżenia są w zakładce Teraz
+            if m.zakladkiPogody { zakladka = .teraz }
             try? await Task.sleep(for: .seconds(0.4))
             withAnimation { przewin.scrollTo(cel, anchor: .top) }
             m.przewinPogode = nil
+        }
+        .onChange(of: zakladka) {
+            withAnimation(.easeInOut(duration: 0.2)) { przewin.scrollTo("gora-pogody", anchor: .top) }
         }
         }
         .mierzSzerokosc($szerokosc)
@@ -69,7 +80,117 @@ struct PogodaWidok: View {
         .background(Barwy.tlo)
     }
 
+    /// TVML 2.9: zakładki Teraz, Mapa, Godziny, 14 dni, Wideo przyklejone u góry, każda krótka (Pogoda29.swift);
+    /// na dole każdej „Źródła danych i licencje”. Wszystko z 2.6–2.8 zostaje, tylko w zakładkach.
+    @ViewBuilder private func uklad29(_ sz: SzczegolyPogody, _ p: Pogoda?) -> some View {
+        let mar = UkladIPada.margines(szeroki)
+        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+            Color.clear.frame(height: 0).id("gora-pogody")
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch zakladka {
+                    case .teraz: teraz29(sz, p)
+                    case .mapa:
+                        if let mapa = sz.mapa, !mapa.obszary.isEmpty {
+                            MapaZywa(mapa: mapa, wygenerowano: sz.wygenerowano, szeroki: szeroki).id("mapa")
+                        } else {
+                            Text(NapisyPogody.brakDanych).czcionka(14).foregroundStyle(Barwy.slaby)
+                        }
+                    case .godziny: ListaGodzin(godziny: sz.godziny, dni: slonceLeszna(sz))
+                    case .dni: ListaDni14(dni: p?.dni ?? [], godziny: sz.godziny, slonce: slonceLeszna(sz))
+                    case .wideo: PrognozyKasi(teksty: sz.teksty, nagrania: sz.nagrania, szeroki: szeroki)
+                    }
+                    WierszZrodel()
+                }
+                .padding(.horizontal, mar)
+                .padding(.top, 4)
+                .padding(.bottom, mar)
+            } header: {
+                PasekZakladekPogody(wybrana: $zakladka)
+                    .padding(.horizontal, mar)
+                    .padding(.top, mar - 8)
+                    .background(Barwy.tlo)
+            }
+        }
+    }
+
+    /// wschód i zachód w Lesznie według dni (mapa: obszar domyślny), noc w godzinach jak na mapie
+    private func slonceLeszna(_ sz: SzczegolyPogody) -> [String: (wschod: String, zachod: String)] {
+        guard let mapa = sz.mapa else { return [:] }
+        return (mapa.obszary.first { $0.terc == mapa.domyslny } ?? mapa.obszary.first)?.slonce ?? [:]
+    }
+
+    /// Teraz: scena z datą i imieninami, ostrzeżenia IMGW, najbliższe godziny (ruchome ikony), pomiar, słońce i księżyc.
+    @ViewBuilder private func teraz29(_ sz: SzczegolyPogody, _ p: Pogoda?) -> some View {
+        karta(p, zDniem: true)
+        if !sz.ostrzezenia.isEmpty { OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia).id("ostrzezenia") }
+        NajblizszeGodziny(teraz: p, godziny: sz.godziny, dni: slonceLeszna(sz)) { zakladka = .godziny }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(NapisyPogody.t("app.wx29.current", "Pomiar teraz", "Current readings", "Поточні вимірювання"))
+                    .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 6)
+                if let st = sz.stacje.first(where: { $0.rodzaj == "tvml" && !$0.brakDanych }), let kiedy = st.pomiar {
+                    Text(NapisyPogody.t("app.wx29.stationAt", "stacja TVML, {t}", "TVML station, {t}", "станція TVML, {t}", ["t": NapisyPogody.godzina(kiedy)]))
+                        .czcionka(12).foregroundStyle(Barwy.slaby)
+                }
+            }
+            pomiary(p)
+        }
+        SlonceIKsiezyc(slonce: sz.slonce, ksiezyc: sz.ksiezyc)
+        VStack(spacing: 0) {
+            Button { pomiaryNaZywo = true } label: {
+                HStack {
+                    Text(NapisyPogody.t("app.wx29.liveRow", "Pomiary na żywo ze stacji", "Live measurements from stations", "Вимірювання наживо зі станцій"))
+                        .czcionka(15, .semibold).foregroundStyle(Barwy.tekst)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Barwy.slaby)
+                }
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // karta „Pogoda na ekranie głównym” schowana (jest widżet albo „Nie teraz”) — zostaje krótki wiersz
+            if widzetNieTeraz || maWidzet {
+                Barwy.ramka.frame(height: 1)
+                Button { jakDodac = true } label: {
+                    HStack {
+                        Text(NapisyPogody.t("app.wx29.widgetRow", "Widżet na ekranie głównym", "Home Screen widget", "Віджет на головному екрані"))
+                            .czcionka(15, .semibold).foregroundStyle(Barwy.tekst)
+                        Spacer()
+                        Text(NapisyPogody.t("app.widget.how", "Jak dodać", "How to add", "Як додати")).czcionka(15, .bold).foregroundStyle(Barwy.link)
+                    }
+                    .padding(.vertical, 13)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
+        .sheet(isPresented: $pomiaryNaZywo) {
+            NavigationStack {
+                ScrollView {
+                    PomiaryNaZywo(stacje: sz.stacje, dostepne: sz.dostepneStacje).padding(16)
+                }
+                .background(Barwy.tlo)
+                .navigationTitle(NapisyPogody.t("app.wx.tabStations", "Pomiary na żywo", "Live measurements", "Вимірювання наживо"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(NapisyPogody.t("app.wx29.done", "Gotowe", "Done", "Готово")) { pomiaryNaZywo = false }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $jakDodac) { JakDodacWidzet() }
+        // TVML 2.8: „Pogoda na ekranie głównym” (widżety, WidzetyWAplikacji.swift)
+        KartaWidzetu().id("widzet")
+    }
+
     /// TVML 2.6: jak pogoda.tvml.pl — ostrzeżenia IMGW, słońce i księżyc, mapa gmin i zakładki (PogodaSzczegoly.swift).
+    /// Od 2.9 nieużywany (zostaje jako wzór układu iPada).
     @ViewBuilder private func uklad26(_ sz: SzczegolyPogody, _ p: Pogoda?) -> some View {
         if szeroki {
             HStack(alignment: .top, spacing: 16) {
@@ -128,10 +249,24 @@ struct PogodaWidok: View {
         
     }
 
+    /// Data i imieniny w jednym wierszu na dole sceny (TVML 2.9).
+    private var liniaDnia: String {
+        let data = (Jezyk.polski ? m.dzisiaj?.etykieta : nil) ?? Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Jezyk.locale()))
+        guard let im = m.dzisiaj?.imieniny, !im.isEmpty else { return data }
+        return data + " · " + Napisy.t("app.nameDays", "Imieniny").lowercased(with: Jezyk.locale()) + ": " + im.joined(separator: ", ")
+    }
+
     /// Scena z temperaturą i plakietką „Pogoda w Lesznie”.
-    @ViewBuilder private func karta(_ p: Pogoda?) -> some View {
+    @ViewBuilder private func karta(_ p: Pogoda?, zDniem: Bool = false) -> some View {
         ZStack(alignment: .topLeading) {
             scena(p)
+            if zDniem {
+                Text(liniaDnia).czcionka(13, .semibold).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .shadow(color: .black.opacity(0.7), radius: 5)
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–").czcionka(52, .heavy)
                 Text(p?.opis ?? "").czcionka(16, .semibold)

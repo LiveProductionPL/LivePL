@@ -251,7 +251,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML
         PRODUCT_NAME: TVML
-        MARKETING_VERSION: "2.8"
+        MARKETING_VERSION: "2.9"
         # ikony na zimę i święta wybiera panel (Ustawienia → Wygląd), więc są w aplikacji od początku
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "IkonaZima IkonaSwieta"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
@@ -285,7 +285,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML.Widzety
         PRODUCT_NAME: TVMLWidzety
-        MARKETING_VERSION: "2.8"
+        MARKETING_VERSION: "2.9"
         SKIP_INSTALL: YES
         # rozszerzenie nie ma własnej ikony ani koloru akcentu (biorą je z aplikacji)
         ASSETCATALOG_COMPILER_APPICON_NAME: ""

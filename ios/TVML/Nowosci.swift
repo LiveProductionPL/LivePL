@@ -27,8 +27,16 @@ extension Magazyn {
             }
         }
         var p: [PozycjaNowosci] = []
-        // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu)
-        if !Wersja.starsza(wersja, niz: "2.8") {
+        // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6)
+        if !Wersja.starsza(wersja, niz: "2.9") && zakladkiPogody {
+            p.append(PozycjaNowosci(id: "pogoda29", tekst: NapisyPogody.t("app.whatsNew.weather29",
+                "Pogoda w zakładkach: Teraz, Mapa, Godziny, 14 dni i Wideo. Ruchome ikony i żywa mapa gmin, która płynnie przechodzi w noc.",
+                "Weather in tabs: Now, Map, Hours, 14 days and Video. Animated icons and a live municipality map that fades smoothly into night.",
+                "Погода у вкладках: Зараз, Мапа, Години, 14 днів і Відео. Анімовані іконки та жива мапа гмін, що плавно переходить у ніч.")))
+        }
+        // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); w 2.9 tylko dla tych, którzy karty 2.8 nie widzieli
+        let przed28 = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.8") } ?? true
+        if !Wersja.starsza(wersja, niz: "2.8") && (wersja == "2.8" || przed28) {
             p.append(PozycjaNowosci(id: "widzety", tekst: NapisyPogody.t("app.whatsNew.widgets",
                 "Widżety pogody na ekranie głównym i ekranie blokady: temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna albo Twojej gminy.",
                 "Weather widgets for the Home Screen and Lock Screen: temperature, the next hours and IMGW warnings for Leszno or your municipality.",
