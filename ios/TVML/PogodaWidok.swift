@@ -130,7 +130,7 @@ struct PogodaWidok: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.map { Pogoda.stopnie($0.temperatura) + "C" } ?? "–").czcionka(52, .heavy)
                 Text(p?.opis ?? "").czcionka(16, .semibold)
-                Text(Napisy.t("app.feelsLike", "Odczuwalna") + " " + (p.map { Pogoda.stopnie($0.odczuwalna) + "C" } ?? "–")).czcionka(13)
+                Text(Napisy.t("app.feelsLike", "Odczuwalna") + " " + ((pomiarLeszna?.odczuwalna ?? p?.odczuwalna).map { Pogoda.stopnie($0) + "C" } ?? "–")).czcionka(13)
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.45), radius: 8)
@@ -175,24 +175,31 @@ struct PogodaWidok: View {
     /// Pomiary „teraz” jak kafelki na pogoda.tvml.pl (Karol 10.12: „brakuje odczuwalnej itp.”): wiatr, porywy, odczuwalna,
     /// wilgotność, ciśnienie, a ze stacji TVML (szczegóły pogody) punkt rosy, opady dziś, natężenie opadu i UV.
     /// Kafelek bez danych się nie pokazuje (poza trzema podstawowymi).
+    /// Pomiar Leszna z mapy (stacja albo IMGW) — to samo źródło co karta „Leszno” niżej, żeby liczby się zgadzały (Karol 12.12).
+    private var pomiarLeszna: SzczegolyPogody.Obszar? {
+        m.szczegolyPogody?.mapa?.obszary.first { $0.terc == "3063011" && !$0.brakDanych && $0.zrodlo != "meteo-tvml" }
+    }
+
     @ViewBuilder private func pomiary(_ p: Pogoda?) -> some View {
         let st = m.szczegolyPogody?.stacje.first { $0.rodzaj == "tvml" && !$0.brakDanych }
-        let porywy = p?.porywy ?? st?.porywy
-        let odcz = p?.odczuwalna ?? st?.odczuwalna
-        let lista: [(String, String)?] = [
-            (Napisy.t("app.wind", "Wiatr"), p?.wiatr.map { String(format: "%.1f km/h %@", $0, p?.kierunek ?? "").replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–"),
-            porywy.map { (NapisyPogody.t("app.wx.gusts", "Porywy", "Gusts", "Пориви"), NapisyPogody.liczba($0, 0) + " km/h") },
-            odcz.map { (Napisy.t("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnie($0) + "C") },
-            (Napisy.t("app.humidity", "Wilgotność"), p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–"),
-            (Napisy.t("app.pressure", "Ciśnienie"), p?.cisnienie.map { String(format: "%.1f hPa", $0).replacingOccurrences(of: ".", with: Jezyk.przecinek) } ?? "–"),
-            st?.punktRosy.map { (NapisyPogody.t("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnie($0) + "C") },
-            st?.opadDzien.map { (NapisyPogody.t("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні"), NapisyPogody.liczba($0, 1) + " mm") },
-            st?.natezenie.map { (NapisyPogody.t("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів"), NapisyPogody.liczba($0, 1) + " mm/h") },
-            st?.uv.map { (NapisyPogody.t("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс"), NapisyPogody.liczba($0, 0)) },
+        let le = pomiarLeszna
+        let wiatr = le?.wiatr ?? p?.wiatr
+        let porywy = le?.porywy ?? p?.porywy ?? st?.porywy
+        let odcz = le?.odczuwalna ?? p?.odczuwalna ?? st?.odczuwalna
+        let lista: [(String, String, String)?] = [
+            ("wind", Napisy.t("app.wind", "Wiatr"), wiatr.map { NapisyPogody.liczba($0, 1) + " km/h " + (p?.kierunek ?? "") } ?? "–"),
+            porywy.map { ("tornado", NapisyPogody.t("app.wx.gusts", "Porywy", "Gusts", "Пориви"), NapisyPogody.liczba($0, 0) + " km/h") },
+            odcz.map { ("thermometer.medium", Napisy.t("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnie($0) + "C") },
+            ("humidity", Napisy.t("app.humidity", "Wilgotność"), p?.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–"),
+            ("gauge.with.dots.needle.33percent", Napisy.t("app.pressure", "Ciśnienie"), p?.cisnienie.map { NapisyPogody.liczba($0, 1) + " hPa" } ?? "–"),
+            st?.punktRosy.map { ("drop.degreesign", NapisyPogody.t("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnie($0) + "C") },
+            st?.opadDzien.map { ("cloud.rain", NapisyPogody.t("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні"), NapisyPogody.liczba($0, 1) + " mm") },
+            st?.natezenie.map { ("cloud.heavyrain", NapisyPogody.t("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів"), NapisyPogody.liczba($0, 1) + " mm/h") },
+            st?.uv.map { ("sun.max", NapisyPogody.t("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс"), NapisyPogody.liczba($0, 0)) },
         ]
         let kafle = lista.compactMap { $0 }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(kafle, id: \.0) { k in Pomiar(nazwa: k.0, wartosc: k.1) }
+            ForEach(kafle, id: \.1) { k in Pomiar(ikona: k.0, nazwa: k.1, wartosc: k.2) }
         }
     }
 
@@ -248,11 +255,16 @@ struct PogodaWidok: View {
 }
 
 struct Pomiar: View {
+    var ikona: String? = nil
     let nazwa: String
     let wartosc: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(nazwa).czcionka(11, .semibold).foregroundStyle(Barwy.slaby)
+            HStack(spacing: 5) {
+                // mała ikonka przy nazwie (Karol 12.12: kafelki mniej suche, jak na pogoda.tvml.pl)
+                if let ikona { Image(systemName: ikona).font(.system(size: 12, weight: .semibold)).foregroundStyle(Barwy.link).accessibilityHidden(true) }
+                Text(nazwa).czcionka(11, .semibold).foregroundStyle(Barwy.slaby).lineLimit(1).minimumScaleFactor(0.8)
+            }
             Text(wartosc).czcionka(14, .heavy).foregroundStyle(Barwy.tekst).minimumScaleFactor(0.7).lineLimit(1)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)

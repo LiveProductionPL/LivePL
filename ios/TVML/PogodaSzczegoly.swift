@@ -65,7 +65,10 @@ enum NapisyPogody {
 
     /// Liczba z przecinkiem (pl, uk) albo kropką (en); null = „–”.
     static func liczba(_ v: Double?, _ miejsca: Int = 1) -> String {
-        guard let v else { return "–" }
+        guard var v else { return "–" }
+        // −0,04 po zaokrągleniu to zero — bez znaku minus („−0°”, Karol 12.12)
+        let mnoznik = pow(10.0, Double(miejsca))
+        if (v * mnoznik).rounded() == 0 { v = 0 }
         return String(format: "%.\(miejsca)f", v).replacingOccurrences(of: ".", with: Jezyk.przecinek).replacingOccurrences(of: "-", with: "−")
     }
 
@@ -1011,6 +1014,12 @@ struct Prognoza48h: View {
                 .padding(14)
             }
             .fixedSize(horizontal: false, vertical: true)
+            // miękkie wygaszenie przy prawej krawędzi zamiast uciętej kolumny (Karol 12.12) — widać, że da się przewinąć
+            .overlay(alignment: .trailing) {
+                LinearGradient(colors: [Barwy.karta.opacity(0), Barwy.karta], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 34).allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
             .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
             Text(NapisyPogody.t("app.wx.legend48", "temperatura · opad (mm, % szans) · wiatr km/h, porywy „do”",
