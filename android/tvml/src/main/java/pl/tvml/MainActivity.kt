@@ -197,8 +197,12 @@ class MainActivity : ComponentActivity() {
             // podgląd szkicu z panelu (kod QR): https://tvml.pl/app/podglad?t=… albo tvml://preview?t=…
             val podglad = (u.scheme == "tvml" && u.host == "preview") || (u.host == "tvml.pl" && u.path.orEmpty().startsWith("/app/podglad"))
             if (podglad) u.getQueryParameter("t")?.let { m.wlaczPodglad(it) }
-            // link do aplikacji (https://tvml.pl/artykul/123[-tytul]) przez jedną trasę linków, jak push
-            else otworzLink(u.toString())
+            // link do aplikacji (https://tvml.pl/artykul/123[-tytul]) przez jedną trasę linków, jak push; stuknięty widżet
+            // (tvml://pogoda, tvml://index) zamyka arkusz „Widżet pogody”, który mógł zostać otwarty przy dodawaniu
+            else {
+                WidzetyPogody.instrukcja = false
+                otworzLink(u.toString())
+            }
             // ten sam link nie otwiera się drugi raz po obróceniu ekranu
             i.data = null
         }

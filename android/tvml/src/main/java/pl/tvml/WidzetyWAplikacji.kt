@@ -71,8 +71,10 @@ object WidzetyPogody {
     @Volatile private var ostatnio = 0L
     private val odbiorniki = listOf(WidzetMalyOdbiornik::class.java, WidzetSredniOdbiornik::class.java, WidzetDuzyOdbiornik::class.java)
 
-    /** Do zrzutów w wersji debug (--es ekran widzety / jak-dodac, jak -ekran na iPhonie). */
+    /** Galeria do zrzutów w wersji debug (--es ekran widzety, jak -ekran na iPhonie). */
     var galeria by mutableStateOf(false)
+
+    /** Arkusz „Widżet pogody” (Glowny.kt): z karty na Pogodzie, z Więcej i do zrzutów (--es ekran jak-dodac); link z widżetu go zamyka. */
     var instrukcja by mutableStateOf(false)
 
     fun przygotuj(k: Context) {
@@ -160,8 +162,6 @@ fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
     // sprawdzane od razu przy wejściu na Pogodę (bez mignięcia) i po każdym powrocie do aplikacji
     var maWidzet by remember { mutableStateOf(WidzetyPogody.dodany(k)) }
     LaunchedEffect(m.wznowienia) { maWidzet = withContext(Dispatchers.IO) { WidzetyPogody.dodany(k) } }
-    var instrukcja by remember { mutableStateOf(false) }
-    if (instrukcja) JakDodacWidzet { instrukcja = false }
     if (nieTeraz || maWidzet) return
     val s by produceState<WzStan?>(null, Jezyk.biezacy, m.szczegolyPogody) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
     Row(
@@ -191,7 +191,7 @@ fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
                     NapisyPogody.t("app.widget.add", "Dodaj widżet", "Add widget", "Додати віджет"),
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
                         // okno systemu z podglądem małego widżetu; bez niego (np. starszy ekran główny) instrukcja
-                        if (!(WidzetyPogody.moznaDodac(k) && WidzetyPogody.dodaj(k, 0))) instrukcja = true
+                        if (!(WidzetyPogody.moznaDodac(k) && WidzetyPogody.dodaj(k, 0))) WidzetyPogody.instrukcja = true
                     }.padding(vertical = 6.dp),
                     color = b.link, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 )

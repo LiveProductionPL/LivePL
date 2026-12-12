@@ -64,8 +64,6 @@ fun WiecejEkran(m: Magazyn) {
     val b = LocalBarwy.current
     val kontekst = LocalContext.current
     var rozwiniete by remember { mutableStateOf<String?>(null) }
-    var instrukcjaWidzetu by remember { mutableStateOf(false) }
-    if (instrukcjaWidzetu) JakDodacWidzet { instrukcjaWidzetu = false }
     LaunchedEffect(m.strony) { m.sprawdzStrony() }
     Column(Modifier.fillMaxSize().background(b.tlo).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Naglowek(m.zakladki.firstOrNull { it.cel == ZakladkaApp.Cel.Wiecej }?.tytul?.ifEmpty { null } ?: tl("app.tab.more", "Więcej"), wielkosc = 24)
@@ -120,7 +118,7 @@ fun WiecejEkran(m: Magazyn) {
                 }
             }
             // TVML 2.8: instrukcja i dodawanie widżetu pogody (WidzetyWAplikacji.kt)
-            Wiersz(NapisyPogody.t("app.widget.menu", "Widżety pogody", "Weather widgets", "Віджети погоди"), "") { instrukcjaWidzetu = true }
+            Wiersz(NapisyPogody.t("app.widget.menu", "Widżety pogody", "Weather widgets", "Віджети погоди"), "") { WidzetyPogody.instrukcja = true }
             // API 1.8.0: język treści i napisów; tylko języki włączone w panelu (config.languages)
             if (Jezyk.dostepne.size > 1) {
                 val jezyki = listOf(Jezyk.SYSTEM to tl("app.languageSystem", "Jak w systemie")) +
