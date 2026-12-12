@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TVML 2.8: logo w widżecie pogody, w ciemnym motywie telefonu jasne (drawable-night) -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/logo_widzet_dzien" />

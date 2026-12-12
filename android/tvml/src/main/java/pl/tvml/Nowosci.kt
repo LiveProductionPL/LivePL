@@ -68,7 +68,21 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
         if (pozycje.isNotEmpty()) return tytulSerwera.ifEmpty { tytul } to pozycje
     }
     val p = mutableListOf<PozycjaNowosci>()
-    if (zakladkiPogody) {
+    // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); bez ekranu blokady, którego Android nie ma
+    if (Wersja.conajmniej("2.8", wersja)) {
+        p += PozycjaNowosci(
+            "widzety",
+            tn(
+                "app.whatsNew.widgets.android",
+                "Widżety pogody na ekranie głównym: temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna albo Twojej gminy.",
+                "Weather widgets for the Home screen: temperature, the next hours and IMGW warnings for Leszno or your municipality.",
+                "Віджети погоди на головному екрані: температура, найближчі години та попередження IMGW для Лешна або вашої гміни.",
+            ),
+        )
+    }
+    // nowości z 2.7 tylko dla tych, którzy karty 2.7 nie widzieli (aktualizacja np. z 2.6 prosto do 2.8)
+    val stare = poprzednieNowosci?.let { !Wersja.conajmniej("2.7", it) } ?: true
+    if (zakladkiPogody && stare) {
         p += PozycjaNowosci(
             "pogoda",
             tn(
@@ -79,7 +93,7 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
             ),
         )
     }
-    if (ostrzezeniaNaStarcie) {
+    if (ostrzezeniaNaStarcie && stare) {
         p += PozycjaNowosci(
             "imgw",
             tn(
@@ -91,7 +105,7 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
         )
     }
     // tablet na całą szerokość od TVML 2.6 (na iPhonie: iPad); osobny klucz, żeby serwer nie podał tu tekstu o iPadzie
-    if (tablet) {
+    if (tablet && stare) {
         p += PozycjaNowosci(
             "tablet",
             tn(

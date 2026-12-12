@@ -1,0 +1,316 @@
+package pl.tvml
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material3.Text
+import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.ZonedDateTime
+
+/**
+ * TVML 2.8: widżety pogody w aplikacji (projekt Figma, ekran 9; ios/TVML/WidzetyWAplikacji.swift): karta „Pogoda na
+ * ekranie głównym” na zakładce Pogoda (znika po dodaniu widżetu albo po „Nie teraz”), „Dodaj widżet” (okno systemu
+ * „Dodać do ekranu głównego?”, a gdy ekran główny go nie obsługuje — instrukcja), arkusz „Widżet pogody” (też Więcej →
+ * Widżety pogody) i odświeżenie widżetów, gdy aplikacja pobierze pogodę.
+ */
+object WidzetyPogody {
+    const val KLUCZ_NIE_TERAZ = "tvml-widzet-nie-teraz"
+    private var kontekst: Context? = null
+    @Volatile private var ostatnio = 0L
+    private val odbiorniki = listOf(WidzetMalyOdbiornik::class.java, WidzetSredniOdbiornik::class.java, WidzetDuzyOdbiornik::class.java)
+
+    /** Do zrzutów w wersji debug (--es ekran widzety / jak-dodac, jak -ekran na iPhonie). */
+    var galeria by mutableStateOf(false)
+    var instrukcja by mutableStateOf(false)
+
+    fun przygotuj(k: Context) {
+        kontekst = k.applicationContext
+    }
+
+    /** Po pobraniu pogody w aplikacji: te same dane dla widżetów i ich odświeżenie (nie częściej niż co 10 minut). */
+    fun poPobraniu(j: JSONObject) {
+        val k = kontekst ?: return
+        zakresWidzetow.launch(Dispatchers.IO) {
+            WzMagazyn.zapamietaj(k, j)
+            val teraz = System.currentTimeMillis()
+            if (teraz - ostatnio < 600_000 || !dodany(k)) return@launch
+            ostatnio = teraz
+            runCatching { WidzetPogody().updateAll(k) }
+        }
+    }
+
+    /** Czy na telefonie jest już jakiś widżet TVML. */
+    fun dodany(k: Context): Boolean = runCatching {
+        val m = AppWidgetManager.getInstance(k)
+        odbiorniki.any { m.getAppWidgetIds(ComponentName(k, it)).isNotEmpty() }
+    }.getOrDefault(false)
+
+    /** Czy ekran główny pozwala aplikacji dodać widżet (okno „Dodać do ekranu głównego?”). */
+    fun moznaDodac(k: Context): Boolean = runCatching { AppWidgetManager.getInstance(k).isRequestPinAppWidgetSupported }.getOrDefault(false)
+
+    /** [rozmiar]: 0 mały (2 × 2), 1 średni (4 × 2), 2 duży (4 × 4). */
+    fun dodaj(k: Context, rozmiar: Int): Boolean = runCatching {
+        AppWidgetManager.getInstance(k).requestPinAppWidget(ComponentName(k, odbiorniki[rozmiar]), null, null)
+    }.getOrDefault(false)
+
+    /** Podgląd: prawdziwa pogoda Leszna (gdy aplikacja albo widżet ją pobrały), inaczej przykład z projektu. */
+    suspend fun stanPodgladu(k: Context, jezyk: String): WzStan = withContext(Dispatchers.IO) {
+        WzMagazyn.zPamieci(k).second[WzMiejsceOpis.LESZNO]?.stan(ZonedDateTime.now(Daty.strefa), jezyk)
+            ?: WzPrzyklad.stan(jezyk, ostrzezenie = false)
+    }
+}
+
+/** Rozmiary podglądu jak na iPhonie (mały, średni, duży). */
+private val PODGLAD_MALY = DpSize(158.dp, 158.dp)
+private val PODGLAD_SREDNI = DpSize(338.dp, 158.dp)
+private val PODGLAD_DUZY = DpSize(338.dp, 354.dp)
+
+/**
+ * Widżet w aplikacji: ten sam układ Glance co na ekranie głównym (RemoteViews), w skali [skala].
+ * [jasne] = true: jak na iPhonie jasny widżet na granatowym tle; null: jak w telefonie (galeria do zrzutów).
+ */
+@Composable
+fun PodgladWidzetu(s: WzStan, rozmiar: DpSize, skala: Float = 1f, jasne: Boolean? = true) {
+    val k = LocalContext.current
+    var widoki by remember { mutableStateOf<RemoteViews?>(null) }
+    LaunchedEffect(s, rozmiar, jasne) {
+        widoki = runCatching { withContext(Dispatchers.Default) { WidzetPodglad(s, jasne).compose(k, size = rozmiar) } }.getOrNull()
+    }
+    val opis = "${s.nazwa} ${s.tempTekst}, ${s.opis}"
+    Box(Modifier.size(rozmiar.width * skala, rozmiar.height * skala).clearAndSetSemantics { contentDescription = opis }) {
+        val rv = widoki ?: return@Box
+        key(rv) {
+            AndroidView(
+                factory = { c ->
+                    FrameLayout(c).apply {
+                        runCatching { addView(rv.apply(c, this), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
+                    }
+                },
+                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(rozmiar.width, rozmiar.height)
+                    .graphicsLayer {
+                        scaleX = skala
+                        scaleY = skala
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    },
+            )
+        }
+    }
+}
+
+/** Karta na zakładce Pogoda: mały widżet, krótki opis, „Dodaj widżet” i „Nie teraz”. */
+@Composable
+fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
+    val k = LocalContext.current
+    val b = LocalBarwy.current
+    val ustawienia = remember { k.getSharedPreferences("tvml", Context.MODE_PRIVATE) }
+    var nieTeraz by remember { mutableStateOf(ustawienia.getBoolean(WidzetyPogody.KLUCZ_NIE_TERAZ, false)) }
+    // do sprawdzenia: bez mignięcia karty, gdy widżet już jest; po powrocie z okna „Dodać…?” sprawdzane od nowa
+    var maWidzet by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(m.wznowienia) { maWidzet = withContext(Dispatchers.IO) { WidzetyPogody.dodany(k) } }
+    var instrukcja by remember { mutableStateOf(false) }
+    if (instrukcja) JakDodacWidzet { instrukcja = false }
+    if (nieTeraz || maWidzet != false) return
+    val s by produceState<WzStan?>(null, Jezyk.biezacy, m.szczegolyPogody) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp)).padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Barwy.granat).padding(8.dp)) {
+            val st = s
+            if (st != null) PodgladWidzetu(st, PODGLAD_MALY, 0.62f) else Spacer(Modifier.size(PODGLAD_MALY.width * 0.62f, PODGLAD_MALY.height * 0.62f))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                NapisyPogody.t("app.widget.title", "Pogoda na ekranie głównym", "Weather on your Home screen", "Погода на головному екрані"),
+                Modifier.semantics { heading() }, color = b.tekst, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow,
+            )
+            Text(
+                NapisyPogody.t(
+                    "app.widget.text", "Temperatura, kolejne godziny i ostrzeżenia IMGW bez otwierania aplikacji.",
+                    "Temperature, the next hours and IMGW warnings without opening the app.",
+                    "Температура, найближчі години та попередження IMGW без відкриття застосунку.",
+                ),
+                color = b.slaby, fontSize = 14.sp, lineHeight = 19.sp,
+            )
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    NapisyPogody.t("app.widget.add", "Dodaj widżet", "Add widget", "Додати віджет"),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
+                        // okno systemu z podglądem małego widżetu; bez niego (np. starszy ekran główny) instrukcja
+                        if (!(WidzetyPogody.moznaDodac(k) && WidzetyPogody.dodaj(k, 0))) instrukcja = true
+                    }.padding(vertical = 6.dp),
+                    color = b.link, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    NapisyPogody.t("app.widget.notNow", "Nie teraz", "Not now", "Не зараз"),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
+                        nieTeraz = true
+                        ustawienia.edit().putBoolean(WidzetyPogody.KLUCZ_NIE_TERAZ, true).apply()
+                    }.padding(vertical = 6.dp),
+                    color = b.slaby, fontSize = 15.sp,
+                )
+            }
+        }
+    }
+}
+
+/** „Widżet pogody”: opis, podgląd małego i średniego, dodanie w trzech rozmiarach i 4 kroki ręcznego dodania. */
+@Composable
+fun JakDodacWidzet(zamknij: () -> Unit) {
+    val k = LocalContext.current
+    val b = LocalBarwy.current
+    val s by produceState<WzStan?>(null, Jezyk.biezacy) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
+    val dodawanie = remember { WidzetyPogody.moznaDodac(k) }
+    val kroki = listOf(
+        NapisyPogody.t(
+            "app.widget.android.step1", "Przytrzymaj palec na pustym miejscu ekranu głównego.",
+            "Touch and hold an empty area of the Home screen.", "Натисніть і утримуйте порожнє місце на головному екрані.",
+        ),
+        NapisyPogody.t("app.widget.android.step2", "Stuknij „Widżety”.", "Tap “Widgets”.", "Торкніться «Віджети»."),
+        NapisyPogody.t(
+            "app.widget.android.step3", "Znajdź TVML, przytrzymaj wybrany rozmiar i przeciągnij go na ekran.",
+            "Find TVML, touch and hold a size and drag it to the screen.", "Знайдіть TVML, утримуйте вибраний розмір і перетягніть його на екран.",
+        ),
+        NapisyPogody.t(
+            "app.widget.android.step4", "Miejsce zmienisz później: przytrzymaj widżet i stuknij ołówek albo „Ustawienia widżetu”.",
+            "To change the place later, touch and hold the widget and tap the pencil or “Widget settings”.",
+            "Щоб змінити місце, утримуйте віджет і торкніться олівця або «Налаштування віджета».",
+        ),
+    )
+    Arkusz(NapisyPogody.t("app.widget.sheetTitle", "Widżet pogody", "Weather widget", "Віджет погоди"), zamknij) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                NapisyPogody.t(
+                    "app.widget.sheetText", "Widżet pokazuje pogodę dla wybranego miejsca i ostrzeżenia IMGW. Stuknięcie w widżet otwiera TVML.",
+                    "The widget shows the weather for the place you choose and IMGW warnings. Tapping it opens TVML.",
+                    "Віджет показує погоду для вибраного місця та попередження IMGW. Натискання відкриває TVML.",
+                ),
+                color = b.slaby, fontSize = 15.sp, lineHeight = 20.sp,
+            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Barwy.granat).padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val st = s
+                if (st != null) {
+                    PodgladWidzetu(st, PODGLAD_MALY, 0.62f)
+                    PodgladWidzetu(st, PODGLAD_SREDNI, 0.62f)
+                } else {
+                    Spacer(Modifier.height(PODGLAD_MALY.height * 0.62f))
+                }
+            }
+            if (dodawanie) {
+                Podpis(NapisyPogody.t("app.widget.addTitle", "DODAJ NA EKRAN GŁÓWNY", "ADD TO HOME SCREEN", "ДОДАТИ НА ГОЛОВНИЙ ЕКРАН"))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        NapisyPogody.t("app.widget.small", "Mały", "Small", "Малий"),
+                        NapisyPogody.t("app.widget.medium", "Średni", "Medium", "Середній"),
+                        NapisyPogody.t("app.widget.large", "Duży", "Large", "Великий"),
+                    ).forEachIndexed { i, nazwa ->
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 46.dp).clip(CircleShape).border(1.dp, b.ramka, CircleShape).background(b.karta)
+                                .clickable(role = Role.Button) { WidzetyPogody.dodaj(k, i) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(nazwa, color = b.link, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Podpis(
+                if (dodawanie) NapisyPogody.t("app.widget.manual", "ALBO RĘCZNIE", "OR MANUALLY", "АБО ВРУЧНУ")
+                else NapisyPogody.t("app.widget.onAndroid", "NA ANDROIDZIE", "ON ANDROID", "НА ANDROID"),
+            )
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))) {
+                kroki.forEachIndexed { i, krok ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(b.tlo).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                            Text("${i + 1}", color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(krok, Modifier.weight(1f).padding(top = 2.dp), color = b.tekst, fontSize = 16.sp, lineHeight = 21.sp)
+                    }
+                    if (i < kroki.size - 1) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(b.ramka))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Podpis(tekst: String) {
+    Text(tekst, Modifier.padding(top = 4.dp), color = LocalBarwy.current.slaby, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Zrzuty w CI (--es ekran widzety): wszystkie rozmiary widżetu z prawdziwą pogodą Leszna, na tle jak ekran główny. */
+@Composable
+fun GaleriaWidzetow() {
+    val k = LocalContext.current
+    val s by produceState<WzStan?>(null, Jezyk.biezacy) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
+    Column(
+        Modifier.fillMaxSize().background(Barwy.granat).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        val st = s ?: return@Column
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PodgladWidzetu(st, PODGLAD_MALY, jasne = null)
+            PodgladWidzetu(WzPrzyklad.stan(Jezyk.biezacy), PODGLAD_MALY, jasne = null)
+        }
+        PodgladWidzetu(st, PODGLAD_SREDNI, jasne = null)
+        PodgladWidzetu(st, PODGLAD_DUZY, jasne = null)
+    }
+}

@@ -397,6 +397,8 @@ suspend fun Magazyn.wczytajSzczegolyPogody() {
     if (ostrzezenieTestowe) j = zPrzykladowymiOstrzezeniami(j)
     val s = SzczegolyPogody.z(j) ?: return
     szczegolyPogody = s
+    // TVML 2.8: te same dane do podglądu widżetu w aplikacji i do widżetów na ekranie (WidzetyWAplikacji.kt)
+    WidzetyPogody.poPobraniu(j)
     if (!zakladkiPogody) return
     val wersja = s.mapa?.wersjaGeometrii.orEmpty()
     val zapisana = GeometriaGmin.wPamieci[wersja]

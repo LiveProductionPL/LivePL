@@ -119,6 +119,8 @@ fun PogodaEkran(m: Magazyn) {
                         DzienPogody(m, p)
                         PomiaryPogody(p)
                     }
+                    // TVML 2.8: „Pogoda na ekranie głównym” (widżety, WidzetyWAplikacji.kt)
+                    KartaWidzetu(m, Modifier.onGloballyPositioned { polozenia["widzet"] = it.positionInParent().y.toInt() })
                     if (sz.ostrzezenia.isNotEmpty()) {
                         OstrzezeniaIMGW(sz.ostrzezenia, Modifier.onGloballyPositioned { polozenia["ostrzezenia"] = it.positionInParent().y.toInt() })
                     }
@@ -133,6 +135,7 @@ fun PogodaEkran(m: Magazyn) {
                 } else {
                     // ekran jak w 2.5 (wyłącznik weatherTabs wyłączony albo brak /api/v1/weather/details)
                     KartaSceny(m, p, szeroki)
+                    KartaWidzetu(m, Modifier.onGloballyPositioned { polozenia["widzet"] = it.positionInParent().y.toInt() })
                     // TVML 2.7: pasek na Starcie prowadzi tutaj także bez zakładek pogody: ostrzeżenia pod sceną
                     if (m.ostrzezeniaNaStarcie && sz != null && sz.ostrzezenia.isNotEmpty()) {
                         OstrzezeniaIMGW(sz.ostrzezenia, Modifier.onGloballyPositioned { polozenia["ostrzezenia"] = it.positionInParent().y.toInt() })

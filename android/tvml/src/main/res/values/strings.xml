@@ -2,4 +2,7 @@
 <resources>
     <!-- pod ikoną i w Sklepie samo „TVML” (2.0 to tylko numer wersji) -->
     <string name="app_name">TVML</string>
+    <!-- TVML 2.8: widżet pogody w galerii widżetów (jak na iPhonie; en i uk w values-en, values-uk) -->
+    <string name="widzet_nazwa">Pogoda TVML</string>
+    <string name="widzet_opis">Temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna i gmin powiatu.</string>
 </resources>

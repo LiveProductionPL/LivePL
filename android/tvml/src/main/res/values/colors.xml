@@ -4,4 +4,6 @@
     <color name="granat">#0A1F44</color>
     <color name="tlo">#EEF1F6</color>
     <color name="zloto">#E29818</color>
+    <!-- TVML 2.8: tło widżetu pogody -->
+    <color name="widzet_tlo">#FFFFFF</color>
 </resources>

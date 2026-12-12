@@ -102,6 +102,8 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszSzukaj) SzukajArkusz(m)
     // TVML 2.7: „Nowości w TVML” raz po aktualizacji (Nowosci.kt)
     if (m.pokazNowosci) KartaNowosci(m)
+    // TVML 2.8: „Widżet pogody” do zrzutu --es ekran jak-dodac (w aplikacji: karta na Pogodzie i Więcej)
+    if (WidzetyPogody.instrukcja) JakDodacWidzet { WidzetyPogody.instrukcja = false }
     // film z linku (push, kafelek, youtube.com w stronie) w odtwarzaczu nad całą aplikacją (zwykłe widoki Androida,
     // nie Compose: Odtwarzacz); arkusze Wideo i Pogoda (nagranie prognozy z YouTube, 2.6) są osobnymi oknami
     // i zasłaniałyby odtwarzacz, więc się zamykają.

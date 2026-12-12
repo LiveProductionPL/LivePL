@@ -41,6 +41,8 @@ object Ikony {
     val szukaj = ikona(kolo(11f, 11f, 7f), "M20 20l-3.5-3.5")
     val wstecz = ikona("M15 5l-7 7 7 7", grubosc = 2.2f)
     val dalej = ikona("M9 6l6 6-6 6")
+    /** TVML 2.8: wybrane miejsce widżetu pogody */
+    val zaznaczone = ikona("M5 12.5l4.5 4.5L19 7.5", grubosc = 2.4f)
     val wDol = ikona("M6 9l6 6 6-6", grubosc = 3f)
 
     // medale belki z datą na karcie pogody (BelkaPogody.kt), odpowiedniki symboli z iPhone'a

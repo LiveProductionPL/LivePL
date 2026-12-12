@@ -50,6 +50,9 @@ object IkonyPogodyStrony {
         "rain-heavy" to ("rain-heavy" to null), "freezing-rain" to ("freezing-rain" to null), "heat" to ("heat" to null), "frost" to ("frost" to null),
     )
 
+    /** TVML 2.8 (widżety, WzOpis): stan zestawu i wymuszona noc dla klucza API, null = klucz nieznany. */
+    fun alias(klucz: String): Pair<String, Boolean?>? = IkonyZSerwera.alias(klucz) ?: ALIASY[klucz]
+
     /** resolve(icon, opts): stan zestawu i wariant nocny z klucza API, opisu i temperatury (bez kodu WMO i godziny). */
     fun stan(klucz: String, noc: Boolean, opis: String? = null, temp: Double? = null): Pair<String, Boolean> {
         val k = klucz.trim().lowercase()

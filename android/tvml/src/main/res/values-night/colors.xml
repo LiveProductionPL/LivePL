@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="tlo">#0B1220</color>
+    <!-- TVML 2.8: tło widżetu pogody -->
+    <color name="widzet_tlo">#131C2E</color>
 </resources>

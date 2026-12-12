@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widzet_nazwa">Погода TVML</string>
+    <string name="widzet_opis">Температура, найближчі години та попередження IMGW для Лешна та гмін повіту.</string>
+</resources>

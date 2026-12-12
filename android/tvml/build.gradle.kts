@@ -58,7 +58,7 @@ android {
         // jak na iPhonie i w API (minAppVersion.android); pod ikoną i w Sklepie samo „TVML”
         // wersja testowa z numerem budowy („2.5-test39”), żeby testy dało się odróżnić w telefonie; aplikacja i serwer
         // czytają tylko część przed „-”
-        versionName = "2.7.2" + if (testy) "-test$numerBudowy" else ""
+        versionName = "2.8" + if (testy) "-test$numerBudowy" else ""
         // zasoby, z których FirebaseInitProvider sam uruchamia Firebase (jak z wtyczki google-services)
         firebase.forEach { (nazwa, wartosc) -> resValue("string", nazwa, wartosc) }
         buildConfigField("boolean", "PUSH", firebase.isNotEmpty().toString())
@@ -108,6 +108,12 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+
+    // TVML 2.8: po angielsku i ukraińsku tylko nazwa i opis widżetu w galerii (values-en, values-uk); reszta napisów
+    // przychodzi z serwera (config.i18n), a zasoby Firebase nie mają tłumaczeń
+    lint {
+        disable += "MissingTranslation"
+    }
 }
 
 dependencies {
@@ -129,6 +135,8 @@ dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     // „Nowa wersja TVML” pod paskiem: czy w Google Play jest nowsza wersja (Play In-App Updates, bez danych czytelnika)
     implementation("com.google.android.play:app-update:2.1.0")
+    // TVML 2.8: widżety pogody na ekranie głównym (WidzetWidoki.kt), ten sam układ w podglądzie w aplikacji
+    implementation("androidx.glance:glance-appwidget:1.2.0")
     // Alert TVML (AlertPliki.kt): film przed wysyłką do MP4 720p H.264/AAC bez położenia w metadanych,
     // zdjęcie obrócone według EXIF na starszych Androidach (od 9 robi to ImageDecoder).
     // media3-container: rodzaje metadanych MP4, żeby do filmu przeszedł tylko obrót i czas (Transformer kopiuje resztę)

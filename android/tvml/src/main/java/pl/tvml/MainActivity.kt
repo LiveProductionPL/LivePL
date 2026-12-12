@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Siec.przygotuj(this)
         Jezyk.przygotuj(this)
+        // TVML 2.8: widżety pogody biorą pogodę pobraną przez aplikację (WidzetyWAplikacji.kt)
+        WidzetyPogody.przygotuj(this)
         Powiadomienia.przygotuj(this)
         SingletonImageLoader.setSafe { kontekst ->
             val klient = OkHttpClient.Builder()
@@ -98,7 +100,8 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (ciemny) darkColorScheme(surface = barwy.karta, background = barwy.tlo) else lightColorScheme(surface = barwy.karta, background = barwy.tlo)) {
                 CompositionLocalProvider(LocalBarwy provides barwy, LocalCiemny provides ciemny, LocalMagazyn provides m) {
                     // zmiana języka buduje ekrany od nowa (bez restartu aplikacji), więc listy i strony pobierają się w nowym języku
-                    key(Jezyk.biezacy) { Glowny(m) }
+                    // TVML 2.8: zrzut --es ekran widzety (wszystkie rozmiary widżetu pogody), tylko wersja debug
+                    if (BuildConfig.DEBUG && WidzetyPogody.galeria) GaleriaWidzetow() else key(Jezyk.biezacy) { Glowny(m) }
                 }
             }
         }
@@ -233,6 +236,15 @@ class MainActivity : ComponentActivity() {
                 "artykul" -> m.najnowsze.firstOrNull()?.let { m.otworz(it) }
                 // jak stuknięcie „Zgłoś zdarzenie”: formularz w aplikacji albo strona (bez config.alerts.native i alertNatywny)
                 "alert" -> if (BuildConfig.DEBUG) m.zglosZdarzenie(this@MainActivity)
+                // TVML 2.8 (jak -ekran widzety / jak-dodac na iPhonie): pogoda do podglądu, potem galeria albo instrukcja
+                "widzety", "jak-dodac" -> {
+                    WzMagazyn.pobierz()?.let { WzMagazyn.zapamietaj(this@MainActivity, it) }
+                    if (ekran == "widzety") WidzetyPogody.galeria = BuildConfig.DEBUG
+                    else {
+                        m.pokaz(ZakladkaApp.Cel.Wiecej)
+                        WidzetyPogody.instrukcja = true
+                    }
+                }
             }
         }
     }
