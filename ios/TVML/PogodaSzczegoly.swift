@@ -75,6 +75,11 @@ enum NapisyPogody {
     static func stopnie(_ v: Double?, _ miejsca: Int = 1) -> String {
         v == nil ? "–" : liczba(v, miejsca) + "°"
     }
+
+    /// „1,0°C”, a bez danych samo „–” (nie „–C”).
+    static func stopnieC(_ v: Double?, _ miejsca: Int = 1) -> String {
+        v == nil ? "–" : stopnie(v, miejsca) + "C"
+    }
 }
 
 // MARK: - dane
@@ -898,13 +903,13 @@ struct KartaObszaru: View {
             } else {
                 Text(zrodlo).czcionka(12).foregroundStyle(Barwy.slaby)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(NapisyPogody.stopnie(obszar.temp) + "C").czcionka(30, .heavy).foregroundStyle(Barwy.tekst)
+                    Text(NapisyPogody.stopnieC(obszar.temp)).czcionka(30, .heavy).foregroundStyle(Barwy.tekst)
                     Text(obszar.opis).czcionka(14, .semibold).foregroundStyle(Barwy.tekst)
                 }
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                     GridRow {
                         etykieta(Napisy.t("app.feelsLike", "Odczuwalna"))
-                        wartosc(NapisyPogody.stopnie(obszar.odczuwalna) + "C")
+                        wartosc(NapisyPogody.stopnieC(obszar.odczuwalna))
                     }
                     GridRow {
                         etykieta(NapisyPogody.t("app.wx.windGusts", "Wiatr / porywy", "Wind / gusts", "Вітер / пориви"))
@@ -1097,10 +1102,10 @@ struct KartaStacji: View {
                 Text(NapisyPogody.brakDanych).czcionka(14).foregroundStyle(Barwy.slaby)
             } else {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                    wiersz(NapisyPogody.t("app.wx.temperature", "Temperatura", "Temperature", "Температура"), NapisyPogody.stopnie(stacja.temp) + "C",
-                           Napisy.t("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnie(stacja.odczuwalna) + "C")
+                    wiersz(NapisyPogody.t("app.wx.temperature", "Temperatura", "Temperature", "Температура"), NapisyPogody.stopnieC(stacja.temp),
+                           Napisy.t("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnieC(stacja.odczuwalna))
                     wiersz(Napisy.t("app.humidity", "Wilgotność"), stacja.wilgotnosc.map { "\(Int($0.rounded()))%" } ?? "–",
-                           NapisyPogody.t("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnie(stacja.punktRosy) + "C")
+                           NapisyPogody.t("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnieC(stacja.punktRosy))
                     wiersz(Napisy.t("app.pressure", "Ciśnienie"), stacja.cisnienie.map { NapisyPogody.liczba($0, 1) + " hPa" } ?? "–",
                            NapisyPogody.t("app.wx.windGusts", "Wiatr / porywy", "Wind / gusts", "Вітер / пориви"),
                            NapisyPogody.liczba(stacja.wiatr, 0) + " / " + NapisyPogody.liczba(stacja.porywy, 0) + " km/h")

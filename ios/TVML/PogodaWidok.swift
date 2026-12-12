@@ -177,7 +177,7 @@ struct PogodaWidok: View {
     /// Kafelek bez danych się nie pokazuje (poza trzema podstawowymi).
     /// Pomiar Leszna z mapy (stacja albo IMGW) — to samo źródło co karta „Leszno” niżej, żeby liczby się zgadzały (Karol 12.12).
     private var pomiarLeszna: SzczegolyPogody.Obszar? {
-        m.szczegolyPogody?.mapa?.obszary.first { $0.terc == "3063011" && !$0.brakDanych && $0.zrodlo != "meteo-tvml" }
+        m.szczegolyPogody?.mapa?.obszary.first { $0.terc == "3063011" && !$0.brakDanych && $0.zrodlo == "stacja" }
     }
 
     @ViewBuilder private func pomiary(_ p: Pogoda?) -> some View {
