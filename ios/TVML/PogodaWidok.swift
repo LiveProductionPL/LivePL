@@ -84,6 +84,8 @@ struct PogodaWidok: View {
             dzien(p)
             pomiary(p)
         }
+        // TVML 2.8: „Pogoda na ekranie głównym” (widżety, WidzetyWAplikacji.swift)
+        KartaWidzetu().id("widzet")
         if !sz.ostrzezenia.isEmpty { OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia).id("ostrzezenia") }
         if !szeroki { SlonceIKsiezyc(slonce: sz.slonce, ksiezyc: sz.ksiezyc) }
         if let mapa = sz.mapa, !mapa.obszary.isEmpty {
@@ -99,6 +101,7 @@ struct PogodaWidok: View {
     /// Ekran jak w 2.5 (wyłącznik weatherTabs wyłączony albo brak /api/v1/weather/details).
     @ViewBuilder private func uklad25(_ p: Pogoda?) -> some View {
         karta(p)
+        KartaWidzetu()
         // TVML 2.7: pasek na Starcie prowadzi tutaj także bez zakładek pogody — ostrzeżenia pod sceną
         if m.ostrzezeniaNaStarcie, let sz = m.szczegolyPogody, !sz.ostrzezenia.isEmpty {
             OstrzezeniaIMGW(ostrzezenia: sz.ostrzezenia).id("ostrzezenia")

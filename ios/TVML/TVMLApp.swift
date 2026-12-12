@@ -31,6 +31,9 @@ struct Glowny: View {
     private let motywTestowy = Motyw.zArgumentu(UserDefaults.standard.string(forKey: "motyw"))
     /// zrzut -ekran ikony: wszystkie ikony pogody z pliku testowego obok wbudowanych
     @State private var galeriaIkon = false
+    /// TVML 2.8: zrzut -ekran widzety (wszystkie rozmiary widżetu) i -ekran jak-dodac (instrukcja)
+    @State private var galeriaWidzetow = false
+    @State private var instrukcjaWidzetu = false
     /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
     @State private var blokiZrzutu: [BlokTresci]?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
@@ -72,6 +75,8 @@ struct Glowny: View {
         .overlay { if powiadomienia.pytanieStartowe && !m.wymaganaAktualizacja { PytanieOPowiadomienia() } }
         .overlay { if m.wymaganaAktualizacja { EkranAktualizacji() } }
         .overlay { if galeriaIkon { GaleriaIkonPogody() } }
+        .overlay { if galeriaWidzetow { GaleriaWidzetow() } }
+        .sheet(isPresented: $instrukcjaWidzetu) { JakDodacWidzet() }
         .overlay {
             if let blokiZrzutu {
                 ScrollView {
@@ -134,6 +139,10 @@ struct Glowny: View {
             case "ikony":
                 await IkonyPogodySerwer.shared.wczytajTestowy()
                 galeriaIkon = true
+            case "widzety", "jak-dodac":
+                // TVML 2.8: pogoda do podglądu widżetów (jak w rozszerzeniu), potem galeria albo instrukcja
+                if let w = await WzMagazyn.pobierz() { WzMagazyn.zapamietaj(w) }
+                if ekranStartowy == "widzety" { galeriaWidzetow = true } else { instrukcjaWidzetu = true }
             case "bloki25", "bloki25b":
                 // zrzut TVML 2.5: akapit, śródtytuł, tabela i galeria (57535) albo osadzenie tvml, lista (73010) i cytat (78581)
                 // (dla jednego zrzutu galeria i cytat na górze, reszta w kolejności z artykułu)

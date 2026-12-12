@@ -10,6 +10,8 @@ struct WiecejWidok: View {
     @AppStorage("tvml-rozmiar") private var rozmiar = 1
     @AppStorage(Jezyk.kluczWyboru) private var wyborJezyka = "system"
     @State private var strona: StronaWWW?
+    /// TVML 2.8: instrukcja dodawania widżetu pogody
+    @State private var instrukcjaWidzetu = false
 
     /// Podstrony w dwóch sekcjach, w tej kolejności. Nowe strony z panelu (z treścią) dochodzą na koniec „TVML”.
     /// Strony bez treści albo z „Wkrótce.” (Karol, 22.11: tego, co w budowie, nie publikujemy) aplikacja pomija,
@@ -63,6 +65,10 @@ struct WiecejWidok: View {
                     NavigationLink(value: EkranWiecej.powiadomienia) {
                         Label(Napisy.t("app.notifications", "Powiadomienia"), systemImage: "bell")
                     }
+                }
+                Button { instrukcjaWidzetu = true } label: {
+                    Label(NapisyPogody.t("app.widget.menu", "Widżety pogody", "Weather widgets", "Віджети погоди"), systemImage: "cloud.sun")
+                        .foregroundStyle(Barwy.tekst)
                 }
             }
             if m.maOgloszenia || m.maFotorelacje {
@@ -124,6 +130,7 @@ struct WiecejWidok: View {
         .scrollContentBackground(.hidden)
         .background(Barwy.tlo)
         .sheet(item: $strona) { s in OknoStrony(strona: s) }
+        .sheet(isPresented: $instrukcjaWidzetu) { JakDodacWidzet() }
         .task { if m.stronyGotowe == nil { await m.sprawdzStrony() } }
     }
 

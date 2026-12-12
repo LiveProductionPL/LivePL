@@ -17,6 +17,8 @@
 	<dict>
 		<key>com.LiveProduction.TVML</key>
 		<string>TVML App Store</string>
+		<key>com.LiveProduction.TVML.Widzety</key>
+		<string>TVML Widzety App Store</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

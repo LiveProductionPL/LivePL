@@ -1,0 +1,8 @@
+/* TVML 2.8: віджети погоди — тексти галереї та «Редагувати віджет», 1:1 з польською */
+"Miejsce" = "Місце";
+"Każdy widżet może mieć inne miejsce, np. dom i praca." = "Кожен віджет може мати своє місце, напр. дім і робота.";
+"Pogoda TVML" = "Погода TVML";
+"Temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna i gmin powiatu." = "Температура, найближчі години та попередження IMGW для Лешна і гмін повіту.";
+"miasto na prawach powiatu" = "місто на правах повіту";
+"gmina wiejska" = "сільська гміна";
+"gmina miejsko-wiejska" = "місько-сільська гміна";

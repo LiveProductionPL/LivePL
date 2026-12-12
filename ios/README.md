@@ -30,6 +30,11 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Od 2.7 (API 1.14.0): pasek ostrzeżeń IMGW nad pogodą na Starcie (`features.homeWarnings`, PogodaSzczegoly.swift → PasekOstrzezen),
     stuknięcie otwiera pogodę przewiniętą do ostrzeżeń.
     Do tego karta „Nowości w TVML” raz po aktualizacji i pasek „Dostępna nowa wersja” na Starcie ([Nowosci.swift](TVML/Nowosci.swift)).
+  - Od 2.8: widżety pogody (rozszerzenie [TVMLWidzety](TVMLWidzety/TVMLWidzety.swift), App ID `com.LiveProduction.TVML.Widzety`,
+    profil „TVML Widzety App Store” pobierany w CI kluczem API — [narzedzia/profil-z-asc.mjs](narzedzia/profil-z-asc.mjs)):
+    mały, średni, duży, trzy na ekranie blokady i StandBy; miejsce w każdym widżecie (Leszno albo gmina), dane z
+    `/api/v1/weather/details` ([WidzetPogody](WidzetPogody/WidzetDane.swift), wspólne z aplikacją). W aplikacji karta
+    „Pogoda na ekranie głównym” i instrukcja „Jak dodać” ([WidzetyWAplikacji.swift](TVML/WidzetyWAplikacji.swift)).
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,

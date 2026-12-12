@@ -430,6 +430,12 @@ extension Magazyn {
             }
             guard let s = SzczegolyPogody(j) else { return }
             szczegolyPogody = s
+            // TVML 2.8: te same dane do podglądu widżetu w aplikacji; widżety na ekranie pobiorą je od nowa
+            let doWidzetu = WzPogoda.wszystkie(j)
+            if !doWidzetu.isEmpty {
+                WzMagazyn.zapamietaj(doWidzetu)
+                WidzetyPogody.przeladuj()
+            }
             guard zakladkiPogody else { return }
             if let u = s.mapa?.geometria, GeometriaGmin.wPamieci[s.mapa?.wersjaGeometrii ?? ""] == nil,
                let g = (try? await Siec.json(u.absoluteString)) as? Slownik, let geo = GeometriaGmin(g) {

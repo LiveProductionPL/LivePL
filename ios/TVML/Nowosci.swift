@@ -14,7 +14,7 @@ struct PozycjaNowosci: Identifiable, Hashable {
 }
 
 extension Magazyn {
-    /// Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana dla 2.7.
+    /// Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana (2.7, od 2.8 widżety).
     func nowosciTejWersji(ipad: Bool) -> (tytul: String, pozycje: [PozycjaNowosci]) {
         let wersja = Magazyn.wersjaNowosci
         if let s = nowosciZSerwera, s.s("version") == wersja {
@@ -27,19 +27,28 @@ extension Magazyn {
             }
         }
         var p: [PozycjaNowosci] = []
-        if zakladkiPogody {
+        // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu)
+        if !Wersja.starsza(wersja, niz: "2.8") {
+            p.append(PozycjaNowosci(id: "widzety", tekst: NapisyPogody.t("app.whatsNew.widgets",
+                "Widżety pogody na ekranie głównym i ekranie blokady: temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna albo Twojej gminy.",
+                "Weather widgets for the Home Screen and Lock Screen: temperature, the next hours and IMGW warnings for Leszno or your municipality.",
+                "Віджети погоди на головному екрані та екрані блокування: температура, найближчі години та попередження IMGW для Лешна або вашої гміни.")))
+        }
+        // nowości z 2.7 tylko dla tych, którzy karty 2.7 nie widzieli (aktualizacja np. z 2.5 prosto do 2.8)
+        let stare = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.7") } ?? true
+        if zakladkiPogody && stare {
             p.append(PozycjaNowosci(id: "pogoda", tekst: NapisyPogody.t("app.whatsNew.weather",
                 "Nowa pogoda: mapa Leszna i gmin powiatu, prognoza na 48 godzin, pomiary ze stacji, prognozy Kasi i ostrzeżenia IMGW.",
                 "New weather: map of Leszno and the county, 48-hour forecast, live station data, Kasia's forecasts and IMGW warnings.",
                 "Нова погода: мапа Лешна та гмін повіту, прогноз на 48 годин, дані зі станцій, прогнози Касі та попередження IMGW.")))
         }
-        if ostrzezeniaNaStarcie {
+        if ostrzezeniaNaStarcie && stare {
             p.append(PozycjaNowosci(id: "imgw", tekst: NapisyPogody.t("app.whatsNew.homeWarnings",
                 "Ostrzeżenia IMGW na ekranie Start, nad pogodą.",
                 "IMGW warnings on the Home screen, above the weather.",
                 "Попередження IMGW на головному екрані, над погодою.")))
         }
-        if ipad {
+        if ipad && stare {
             p.append(PozycjaNowosci(id: "ipad", tekst: NapisyPogody.t("app.whatsNew.ipad",
                 "Na iPadzie aplikacja zajmuje cały ekran.",
                 "On iPad the app now uses the whole screen.",
@@ -53,8 +62,16 @@ extension Magazyn {
     /// Wersja karty nowości bez poprawek (2.7.1 → 2.7): poprawka nie pokazuje drugi raz tych samych nowości.
     static var wersjaNowosci: String { Wersja.biezaca.split(separator: ".").prefix(2).joined(separator: ".") }
 
+    /// Wersja, której nowości użytkownik widział przed tym uruchomieniem (zapamiętana raz, przed zapisaniem bieżącej).
+    static var poprzednieNowosci: String?
+    private static var poprzednieZapamietane = false
+
     func sprawdzNowosci(ipad: Bool) {
         let d = UserDefaults.standard
+        if !Magazyn.poprzednieZapamietane {
+            Magazyn.poprzednieZapamietane = true
+            Magazyn.poprzednieNowosci = d.string(forKey: "nowosci-widziane")
+        }
         let wersja = Magazyn.wersjaNowosci
         let test = d.bool(forKey: "nowosci")
         if !test {

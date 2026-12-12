@@ -218,6 +218,13 @@ jobs:
             if [ -n "$APPLE_PROFIL_CONNECT" ]; then printf '%s' "$APPLE_PROFIL_CONNECT" | base64 --decode > "$d/connect-app-store.mobileprovision"; fi
             if [ -n "$APPLE_PROFIL_TVML" ]; then printf '%s' "$APPLE_PROFIL_TVML" | base64 --decode > "$d/tvml-app-store.mobileprovision"; fi
           done
+          # TVML 2.8: profil rozszerzenia z widżetami pogody prosto z App Store Connect (kluczem API, bez osobnego sekretu)
+          if [ -n "$APPLE_PROFIL_TVML" ]; then
+            node ios/narzedzia/profil-z-asc.mjs "TVML Widzety App Store" "$RUNNER_TEMP/tvml-widzety.mobileprovision"
+            for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+              cp "$RUNNER_TEMP/tvml-widzety.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision"
+            done
+          fi
 
       - name: Archiwum i wysyłka do App Store Connect
         env:
@@ -237,12 +244,15 @@ jobs:
           if [ -n "$APPLE_PROFIL_CONNECT" ]; then APLIKACJE="$APLIKACJE
           Connect|LivePL Connect App Store|ios/ExportOptions-connect.plist"; fi
           if [ -n "$APPLE_PROFIL_TVML" ]; then APLIKACJE="$APLIKACJE
-          TVML|TVML App Store|ios/ExportOptions-tvml.plist"; fi
+          TVML|-|ios/ExportOptions-tvml.plist"; fi
           echo "$APLIKACJE" | while IFS='|' read -r SCHEMAT PROFIL OPCJE; do
             SCHEMAT=$(echo "$SCHEMAT" | xargs)
             if [ -n "$WYBRANE" ] && ! printf ',%s,' "$WYBRANE" | grep -qi ",$SCHEMAT,"; then echo "Pomijam $SCHEMAT"; continue; fi
             echo "::group::$SCHEMAT"
-            xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Release               -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive"               CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=WHKQ7CW48T               CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFIL"               CURRENT_PROJECT_VERSION=${{ github.run_number }}               archive 2>&1 | tee "archive-$SCHEMAT.log" | grep -E "error:|ARCHIVE" || true
+            # profil „-”: każdy cel ma swój w project.yml (TVML: aplikacja i widżety)
+            PROFIL_ARG="PROVISIONING_PROFILE_SPECIFIER=$PROFIL"
+            if [ "$PROFIL" = "-" ]; then PROFIL_ARG="CODE_SIGN_STYLE=Manual"; fi
+            xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Release               -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive"               CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=WHKQ7CW48T               CODE_SIGN_IDENTITY="Apple Distribution" "$PROFIL_ARG"               CURRENT_PROJECT_VERSION=${{ github.run_number }}               archive 2>&1 | tee "archive-$SCHEMAT.log" | grep -E "error:|ARCHIVE" || true
             grep -q "ARCHIVE SUCCEEDED" "archive-$SCHEMAT.log"
             xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEMAT.xcarchive"               -exportOptionsPlist "$OPCJE" -exportPath "$RUNNER_TEMP/eksport-$SCHEMAT"               -authenticationKeyPath "$KLUCZ" -authenticationKeyID "$ASC_KEY_ID"               -authenticationKeyIssuerID "$ASC_ISSUER_ID"
             echo "Wysłano $SCHEMAT, budowa ${{ github.run_number }}. Po przetworzeniu przez Apple (zwykle 5–20 minut) pojawi się w TestFlight."
@@ -255,5 +265,5 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/livepl.keychain-db" 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/asc"
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-            rm -f "$d/livepl-app-store.mobileprovision" "$d/poczta-app-store.mobileprovision" "$d/connect-app-store.mobileprovision" "$d/tvml-app-store.mobileprovision"
+            rm -f "$d/livepl-app-store.mobileprovision" "$d/poczta-app-store.mobileprovision" "$d/connect-app-store.mobileprovision" "$d/tvml-app-store.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision"
           done

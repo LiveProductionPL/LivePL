@@ -197,6 +197,10 @@ targets:
       - path: TVML
         excludes:
           - "zrodla/**"
+      # TVML 2.8: widżety pogody — te same pliki co w rozszerzeniu (podgląd widżetu na zakładce Pogoda)
+      - path: WidzetPogody
+    dependencies:
+      - target: TVMLWidzety
     info:
       path: Wsparcie/TVML-Info.plist
       properties:
@@ -247,10 +251,48 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML
         PRODUCT_NAME: TVML
-        MARKETING_VERSION: "2.7.2"
+        MARKETING_VERSION: "2.8"
         # ikony na zimę i święta wybiera panel (Ustawienia → Wygląd), więc są w aplikacji od początku
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "IkonaZima IkonaSwieta"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+      # TVML 2.8: profil dla każdego celu osobno (aplikacja i widżety), więc CI nie podaje go w wierszu poleceń
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: "TVML App Store"
+
+  # TVML 2.8: widżety pogody (WidgetKit) na ekranie głównym, ekranie blokady i w StandBy (Karol 12.12.2026: „to tak
+  # robimy”, „wydaj produkcyjną wersję”). App ID com.LiveProduction.TVML.Widzety i profil „TVML Widzety App Store”
+  # z 12.12.2026 (bez dodatkowych uprawnień). Ikony pogody: kopia IkonyPogody w Ikony.xcassets (generator
+  # narzedzia/ikony-pogody-ze-strony.js uruchomić też z TVMLWidzety/Ikony.xcassets).
+  TVMLWidzety:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TVMLWidzety
+      - path: WidzetPogody
+      - path: TVML/IkonyPogodyStrony.swift
+    info:
+      path: Wsparcie/TVMLWidzety-Info.plist
+      properties:
+        CFBundleDisplayName: TVML
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl, en, uk]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML.Widzety
+        PRODUCT_NAME: TVMLWidzety
+        MARKETING_VERSION: "2.8"
+        SKIP_INSTALL: YES
+        # rozszerzenie nie ma własnej ikony ani koloru akcentu (biorą je z aplikacji)
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: "TVML Widzety App Store"
 
   # Testy interfejsu TVML na symulatorze iPada (narzedzia/ipad-test.sh, zadanie „iPad” w ios.yml po [ipad]):
   # zrzuty w pionie i w poziomie oraz przewijanie Startu w dół i w górę. Nie trafia do archiwum ani do App Store.

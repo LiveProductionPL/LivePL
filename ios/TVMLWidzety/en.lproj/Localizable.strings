@@ -1,0 +1,8 @@
+/* TVML 2.8: weather widgets — gallery and "Edit Widget" texts, 1:1 with Polish */
+"Miejsce" = "Place";
+"Każdy widżet może mieć inne miejsce, np. dom i praca." = "Each widget can have its own place, e.g. home and work.";
+"Pogoda TVML" = "TVML Weather";
+"Temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna i gmin powiatu." = "Temperature, the next hours and IMGW warnings for Leszno and the county's municipalities.";
+"miasto na prawach powiatu" = "city with county rights";
+"gmina wiejska" = "rural municipality";
+"gmina miejsko-wiejska" = "urban-rural municipality";
