@@ -148,10 +148,14 @@ struct NajblizszeGodziny: View {
 
     private var kolumny: [Kolumna] {
         guard !godziny.isEmpty else { return [] }
+        let g0 = godziny[0]
+        let stan0: String = teraz?.ikona ?? g0.stan.replacingOccurrences(of: "-night", with: "")
+        var noc0: Bool = NocPogody.f(.now, dni) >= 0.5
+        if let p = teraz { noc0 = !p.dzien }
+        var temp0: Double? = g0.temp
+        if let p = teraz { temp0 = p.temperatura }
         var k: [Kolumna] = [Kolumna(id: 0, etykieta: NapisyPogody.t("app.wx29.now", "Teraz", "Now", "Зараз"),
-                                    stan: teraz?.ikona ?? godziny[0].stan.replacingOccurrences(of: "-night", with: ""),
-                                    noc: teraz.map { !$0.dzien } ?? (NocPogody.f(.now, dni) >= 0.5),
-                                    temp: teraz?.temperatura ?? godziny[0].temp, szansa: godziny[0].szansaOpadu)]
+                                    stan: stan0, noc: noc0, temp: temp0, szansa: g0.szansaOpadu)]
         for i in 1..<min(6, godziny.count) {
             let g = godziny[i]
             let d = g.czas ?? .now
@@ -298,15 +302,7 @@ struct ListaDni14: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(dni.enumerated()), id: \.offset) { i, d in
-                    let h = godzinyDnia(i)
-                    Button {
-                        guard !h.isEmpty else { return }
-                        withAnimation(.easeInOut(duration: 0.25)) { otwarty = otwarty == i ? nil : i }
-                    } label: { wiersz(d, mozna: !h.isEmpty, otwarty: otwarty == i) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(h.isEmpty ? "" : NapisyPogody.t("app.wx29.dayHint", "Pokazuje godziny tego dnia", "Shows this day's hours", "Показує години цього дня"))
-                    if otwarty == i { godzinyPoziomo(h) }
-                    if i < dni.count - 1 { Barwy.ramka.frame(height: 1) }
+                    pozycja(i, d)
                 }
             }
             .padding(.horizontal, 14)
@@ -316,6 +312,20 @@ struct ListaDni14: View {
                                 "Tap a day to see its hours (next 48 hours).", "Торкніться дня, щоб побачити його години (найближчі 48 годин)."))
                 .czcionka(12).foregroundStyle(Barwy.slaby)
         }
+    }
+
+    @ViewBuilder private func pozycja(_ i: Int, _ d: Pogoda.Dzien) -> some View {
+        let h: [SzczegolyPogody.GodzinaPogody] = godzinyDnia(i)
+        let jest: Bool = otwarty == i
+        let podpowiedz: String = h.isEmpty ? "" : NapisyPogody.t("app.wx29.dayHint", "Pokazuje godziny tego dnia", "Shows this day's hours", "Показує години цього дня")
+        Button {
+            guard !h.isEmpty else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { otwarty = jest ? nil : i }
+        } label: { wiersz(d, mozna: !h.isEmpty, otwarty: jest) }
+        .buttonStyle(.plain)
+        .accessibilityHint(podpowiedz)
+        if jest { godzinyPoziomo(h) }
+        if i < dni.count - 1 { Barwy.ramka.frame(height: 1) }
     }
 
     private func wiersz(_ d: Pogoda.Dzien, mozna: Bool, otwarty: Bool) -> some View {
@@ -648,15 +658,7 @@ struct MapaZywa: View {
             chipy
             if let geo = m.geometriaGmin {
                 TimelineView(.animation(minimumInterval: nil, paused: !gra)) { tl in
-                    let x = pozycja(tl.date)
-                    VStack(alignment: .leading, spacing: 12) {
-                        karta(x, geo)
-                        if godzinowa { sterowanie }
-                        kiedy(x)
-                        if godzinowa { pasek(x) }
-                        legenda
-                        if let o = obszarWybrany { info(o, Int(x.rounded())) }
-                    }
+                    zawartosc(pozycja(tl.date), geo)
                 }
             } else {
                 // bez obrysów gmin: dotychczasowa mapa (lista obszarów)
@@ -677,6 +679,17 @@ struct MapaZywa: View {
             if !godzinowa { stoj(); p = 0 }
         }
         .onDisappear { stoj() }
+    }
+
+    private func zawartosc(_ x: Double, _ geo: GeometriaGmin) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            karta(x, geo)
+            if godzinowa { sterowanie }
+            kiedy(x)
+            if godzinowa { pasek(x) }
+            legenda
+            if let o = obszarWybrany { info(o, Int(x.rounded())) }
+        }
     }
 
     // MARK: sterowanie
@@ -803,18 +816,16 @@ struct MapaZywa: View {
         let wysMapy = w * geo.wysokosc / geo.szerokosc
         let ciemny = schemat == .dark
         let akcentM = m.motyw.akcent
+        let wysKarty: CGFloat = 2 * MapaZywa.wysDymka + 2 * MapaZywa.odstep + wysMapy
+        let tloKarty: Color = KoloryMapy.trzy(ciemny ? 0x1b2640 : 0xffffff, 0x6e6487, 0x141d36, f)
+        let ramkaKarty: Color = KoloryMapy.trzy(ciemny ? 0x2b3a5c : 0xdde3ed, 0x5d5577, 0x2b3760, f)
         return ZStack(alignment: .top) {
             Canvas { ctx, size in
                 rysuj(&ctx, size, geo, gora, dol, x, f, wysMapy, akcentM)
             }
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { e in
-                let t = przeksztalcenie(geo, CGSize(width: w, height: 0), wysMapy)
-                let trafione = mapa.obszary.compactMap { o -> (String, CGFloat)? in
-                    guard let p = geo.ksztalty[o.terc]?.applying(t), p.contains(e.location) else { return nil }
-                    return (o.terc, p.boundingRect.width * p.boundingRect.height)
-                }.min { $0.1 < $1.1 }
-                if let tr = trafione { wybrany = tr.0 }
+                if let tr = trafiony(e.location, geo, w, wysMapy) { wybrany = tr }
             })
             .accessibilityHidden(true)
             VStack(spacing: 0) {
@@ -823,28 +834,49 @@ struct MapaZywa: View {
                 rzad(dol, x, k, f).frame(height: MapaZywa.wysDymka)
             }
         }
-        .frame(height: 2 * MapaZywa.wysDymka + 2 * MapaZywa.odstep + wysMapy)
+        .frame(height: wysKarty)
         .padding(5)
-        .background(KoloryMapy.trzy(ciemny ? 0x1b2640 : 0xffffff, 0x6e6487, 0x141d36, f), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(KoloryMapy.trzy(ciemny ? 0x2b3a5c : 0xdde3ed, 0x5d5577, 0x2b3760, f)))
+        .background(tloKarty, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(ramkaKarty))
+    }
+
+    /// najmniejsza gmina zawierająca punkt (gminy wokół miasta zawierają je w obrysie)
+    private func trafiony(_ punkt: CGPoint, _ geo: GeometriaGmin, _ w: CGFloat, _ wysMapy: CGFloat) -> String? {
+        let t = przeksztalcenie(geo, CGSize(width: w, height: 0), wysMapy)
+        var najlepszy: String?
+        var pole = CGFloat.greatestFiniteMagnitude
+        for o in mapa.obszary {
+            guard let p = geo.ksztalty[o.terc]?.applying(t), p.contains(punkt) else { continue }
+            let r = p.boundingRect
+            if r.width * r.height < pole { pole = r.width * r.height; najlepszy = o.terc }
+        }
+        return najlepszy
     }
 
     private func rzad(_ lista: [SzczegolyPogody.Obszar], _ x: Double, _ k: Int, _ f: Double) -> some View {
         HStack(spacing: 3) {
             ForEach(lista) { o in
-                let t = tekst(o, x)
-                let stan = MapaZywa.wartosci(o, godzinowa ? k : 0).stan
-                let noc = (godzinowa ? os.noce[k] : os.noce[0]) >= 0.5
-                let opisO = NocPogody.opis(MapaZywa.wartosci(o, godzinowa ? k : 0).opis, noc: noc)
-                Button { wybrany = o.terc } label: {
-                    DymekGminy(nazwa: o.nazwa, wartosc: t.0, jednostka: t.1, stan: stan, noc: noc,
-                               wybrany: o.terc == obszarWybrany?.terc, f: f, ciemnyTryb: schemat == .dark, akcent: m.motyw.akcent)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(o.nazwa + ", " + t.0 + t.1 + ", " + opisO)
-                .accessibilityAddTraits(o.terc == obszarWybrany?.terc ? [.isSelected, .isButton] : .isButton)
+                dymek(o, x, k, f)
             }
         }
+    }
+
+    private func dymek(_ o: SzczegolyPogody.Obszar, _ x: Double, _ k: Int, _ f: Double) -> some View {
+        let t: (String, String) = tekst(o, x)
+        let kk: Int = godzinowa ? k : 0
+        let v: WartosciGodziny = MapaZywa.wartosci(o, kk)
+        let noc: Bool = os.noce[kk] >= 0.5
+        let jest: Bool = o.terc == obszarWybrany?.terc
+        let ciemny: Bool = schemat == .dark
+        var opis: String = o.nazwa + ", " + t.0
+        opis += t.1 + ", " + NocPogody.opis(v.opis, noc: noc)
+        let cechy: AccessibilityTraits = jest ? [.isSelected, .isButton] : .isButton
+        let widok = DymekGminy(nazwa: o.nazwa, wartosc: t.0, jednostka: t.1, stan: v.stan, noc: noc,
+                               wybrany: jest, f: f, ciemnyTryb: ciemny, akcent: m.motyw.akcent)
+        return Button { wybrany = o.terc } label: { widok }
+            .buttonStyle(.plain)
+            .accessibilityLabel(opis)
+            .accessibilityAddTraits(cechy)
     }
 
     private static let gwiazdy: [(CGFloat, CGFloat, CGFloat, Double)] = [
@@ -1164,10 +1196,15 @@ struct DymekGminy: View {
         }
         .padding(.horizontal, 2).padding(.vertical, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KoloryMapy.trzy(ciemnyTryb ? 0x22304a : 0xffffff, 0x7f7396, 0x1f2a4b, f), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12)
-            .stroke(wybrany ? (f >= 0.5 ? Color(hex: "#ff8f9b") : akcent) : KoloryMapy.trzy(ciemnyTryb ? 0x34426e : 0xdde3ed, 0x8e84a6, 0x34426e, f),
-                    lineWidth: wybrany ? 2 : 1))
+        .background(tlo, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(ramka, lineWidth: wybrany ? 2 : 1))
         .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var tlo: Color { KoloryMapy.trzy(ciemnyTryb ? 0x22304a : 0xffffff, 0x7f7396, 0x1f2a4b, f) }
+
+    private var ramka: Color {
+        if wybrany { return f >= 0.5 ? Color(hex: "#ff8f9b") : akcent }
+        return KoloryMapy.trzy(ciemnyTryb ? 0x34426e : 0xdde3ed, 0x8e84a6, 0x34426e, f)
     }
 }
