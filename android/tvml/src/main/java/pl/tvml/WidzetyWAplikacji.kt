@@ -156,12 +156,13 @@ fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
     val b = LocalBarwy.current
     val ustawienia = remember { k.getSharedPreferences("tvml", Context.MODE_PRIVATE) }
     var nieTeraz by remember { mutableStateOf(ustawienia.getBoolean(WidzetyPogody.KLUCZ_NIE_TERAZ, false)) }
-    // do sprawdzenia: bez mignięcia karty, gdy widżet już jest; po powrocie z okna „Dodać…?” sprawdzane od nowa
-    var maWidzet by remember { mutableStateOf<Boolean?>(null) }
+    // jak na iPhonie (b1bb779): dodany widżet chowa kartę, usunięty pokazuje ją znowu (chyba że „Nie teraz”);
+    // sprawdzane od razu przy wejściu na Pogodę (bez mignięcia) i po każdym powrocie do aplikacji
+    var maWidzet by remember { mutableStateOf(WidzetyPogody.dodany(k)) }
     LaunchedEffect(m.wznowienia) { maWidzet = withContext(Dispatchers.IO) { WidzetyPogody.dodany(k) } }
     var instrukcja by remember { mutableStateOf(false) }
     if (instrukcja) JakDodacWidzet { instrukcja = false }
-    if (nieTeraz || maWidzet != false) return
+    if (nieTeraz || maWidzet) return
     val s by produceState<WzStan?>(null, Jezyk.biezacy, m.szczegolyPogody) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp)).padding(14.dp),

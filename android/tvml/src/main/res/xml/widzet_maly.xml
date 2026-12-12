@@ -4,6 +4,7 @@
     android:configure="pl.tvml.WidzetMiejsce"
     android:description="@string/widzet_opis"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/podglad_widzet_maly"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:minResizeWidth="110dp"

@@ -55,7 +55,17 @@ koniec() {
   exit 0
 }
 
+# okno „… isn't responding” (np. Pixel Launcher na tablecie przy starcie emulatora) zasłania zrzuty — „Wait”
+zamknij_anr() {
+  if timeout 15 adb shell "dumpsys window | grep -q 'Not Responding'" 2> /dev/null; then
+    echo "okno ANR na ekranie — zamykam"
+    stuknij "wait|czekaj|zaczekaj" || adb shell input keyevent KEYCODE_BACK
+    sleep 3
+  fi
+}
+
 zrzut() {
+  zamknij_anr
   timeout 30 adb exec-out screencap -p > "$WYJSCIE/$1.png" && echo "zrzut: $1"
 }
 
@@ -81,6 +91,21 @@ przewin() {
 ekran_glowny() {
   adb shell input keyevent KEYCODE_HOME
   sleep "${1:-8}"
+}
+
+# następna strona ekranu głównego (widżety, na które brakło miejsca, launcher kładzie na nowych stronach)
+nastepna_strona() {
+  adb shell input swipe $((X * 3 / 2)) $((Y / 2)) $((X / 2)) $((Y / 2)) 400
+  sleep 5
+}
+
+# zrzuty stron 2 i 3 ekranu głównego (HOME wraca na pierwszą)
+strony_z_widzetami() {
+  ekran_glowny "${2:-10}"
+  nastepna_strona
+  zrzut "$1-a"
+  nastepna_strona
+  zrzut "$1-b"
 }
 
 # stuknięcie elementu, którego tekst albo opis pasuje do wyrażenia (bez wielkości liter); uiautomator
@@ -119,6 +144,7 @@ start 01-galeria no --es ekran widzety
 start 02-galeria-noc yes --es ekran widzety
 start 03-galeria-en no --es ekran widzety --es jezyk en
 start 04-galeria-uk-noc yes --es ekran widzety --es jezyk uk
+start 04b-galeria-uk no --es ekran widzety --es jezyk uk
 
 # 2) karta „Pogoda na ekranie głównym” na zakładce Pogoda
 start 05-pogoda-karta no --es ekran pogoda --es pogodaPrzewin widzet
@@ -154,9 +180,7 @@ if [ "$URZADZENIE" = "telefon" ]; then
   sleep 20
   ekran_glowny 20
   zrzut 18-ekran-glowny
-  adb shell input swipe $((X * 3 / 2)) $((Y / 2)) $((X / 2)) $((Y / 2)) 400
-  sleep 6
-  zrzut 19-ekran-glowny-2
+  strony_z_widzetami 19-ekran-glowny-strona 10
   adb shell dumpsys appwidget | tr -d '\r' > "$WYJSCIE/appwidget.txt"
   # numer średniego widżetu: ostatnie „id=N” przed wierszem z WidzetSredniOdbiornik
   IDW=$(awk '/ id=[0-9]+/ { match($0, /id=[0-9]+/); n = substr($0, RSTART + 3, RLENGTH - 3) } /WidzetSredniOdbiornik/ && n != "" { print n; exit }' "$WYJSCIE/appwidget.txt")
@@ -167,17 +191,18 @@ if [ "$URZADZENIE" = "telefon" ]; then
     zrzut 20-miejsce
     stuknij "Rydzyna" 25 || true
   fi
-  ekran_glowny 10
-  zrzut 21-ekran-glowny-rydzyna
+  strony_z_widzetami 21-ekran-glowny-rydzyna 10
   adb shell cmd uimode night yes > /dev/null
   sleep 6
-  ekran_glowny 15
-  zrzut 22-ekran-glowny-noc
+  strony_z_widzetami 22-ekran-glowny-noc 15
   adb shell cmd uimode night no > /dev/null
   sleep 6
+  # stuknięcie widżetu z napisem „Leszno” (strona 2 albo 3): TVML na zakładce Pogoda
   ekran_glowny 10
-  # stuknięcie małego widżetu (napis „Leszno”): TVML na zakładce Pogoda
-  if stuknij "Leszno" 15; then zrzut 23-po-stuknieciu-widzetu; fi
+  for _ in 1 2 3; do
+    nastepna_strona
+    if stuknij "Leszno"; then sleep 12; zrzut 23-po-stuknieciu-widzetu; break; fi
+  done
 fi
 
 # 7) tablet w pionie: galeria i karta
