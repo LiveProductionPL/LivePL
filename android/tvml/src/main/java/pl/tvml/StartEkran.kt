@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.horizontalScroll
@@ -472,6 +473,8 @@ fun KaruzelaPozioma(
     odstep: Dp = 8.dp,
     dolnyOdstep: Dp = 0.dp,
     przewiniecie: ScrollState = rememberScrollState(),
+    /** kolor tła karty — miękkie wygaszenie przy prawej krawędzi, dopóki jest co przewijać (Karol 12.12: bez uciętej kolumny) */
+    wygaszenie: Color? = null,
     tresc: @Composable RowScope.() -> Unit,
 ) {
     val zakres = przewiniecie.maxValue
@@ -479,11 +482,16 @@ fun KaruzelaPozioma(
     val ile = if (zakres > 1 && ekran > 0) liczba ?: max(2, ceil((ekran + zakres).toFloat() / ekran).toInt()) else 0
     val kropki = ile > 1
     Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(przewiniecie)
-                .padding(start = wewnatrz, top = wewnatrz, end = wewnatrz, bottom = if (kropki) 0.dp else wewnatrz),
-            horizontalArrangement = Arrangement.spacedBy(odstepElementow),
-        ) { tresc() }
+        Box {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(przewiniecie)
+                    .padding(start = wewnatrz, top = wewnatrz, end = wewnatrz, bottom = if (kropki) 0.dp else wewnatrz),
+                horizontalArrangement = Arrangement.spacedBy(odstepElementow),
+            ) { tresc() }
+            if (wygaszenie != null && przewiniecie.value < zakres) {
+                Box(Modifier.matchParentSize()) { Box(Modifier.align(Alignment.CenterEnd).width(34.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(wygaszenie.copy(alpha = 0f), wygaszenie)))) }
+            }
+        }
         if (kropki) {
             val postep = (przewiniecie.value.toFloat() / zakres).coerceIn(0f, 1f)
             KropkiKaruzeli(ile, (postep * (ile - 1)).roundToInt(), Modifier.padding(top = odstep, bottom = dolnyOdstep))

@@ -967,7 +967,7 @@ fun Prognoza48h(godziny: List<SzczegolyPogody.Godzina>) {
         // kropki pod godzinami (Karol 25.11: przy każdej karuzeli wskaźnik przewijania), jak prognoza godzinowa w 2.5
         KaruzelaPozioma(
             Modifier.fillMaxWidth().kartaPogody(b),
-            odstepElementow = 18.dp, wewnatrz = 14.dp, odstep = 10.dp, dolnyOdstep = 10.dp,
+            odstepElementow = 18.dp, wewnatrz = 14.dp, odstep = 10.dp, dolnyOdstep = 10.dp, wygaszenie = b.karta,
         ) {
             dni.forEach { (dzien, lista) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
