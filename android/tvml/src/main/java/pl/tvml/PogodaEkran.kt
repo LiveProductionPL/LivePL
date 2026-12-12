@@ -195,7 +195,7 @@ private fun KartaSceny(m: Magazyn, p: Pogoda?, szeroki: Boolean, modifier: Modif
             val styl = TextStyle(color = Color.White, shadow = cienNapisu)
             Text(p?.let { Pogoda.stopnie(it.temperatura) + "C" } ?: "–", style = styl.copy(fontSize = 52.sp, fontWeight = FontWeight.Black, lineHeight = 56.sp))
             Text(p?.opis.orEmpty(), style = styl.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
-            Text(tl("app.feelsLike", "Odczuwalna") + " " + (p?.let { Pogoda.stopnie(it.odczuwalna) + "C" } ?: "–"), style = styl.copy(fontSize = 13.sp))
+            Text(tl("app.feelsLike", "Odczuwalna") + " " + ((pomiarLeszna(m)?.odczuwalna ?: p?.odczuwalna)?.let { Pogoda.stopnie(it) + "C" } ?: "–"), style = styl.copy(fontSize = 13.sp))
         }
         Text(
             tl("app.weatherLeszno", "Pogoda w Lesznie").uppercase(Jezyk.locale),
@@ -366,22 +366,26 @@ private fun DzienPogody(m: Magazyn, p: Pogoda?) {
 private fun PomiaryPogody(p: Pogoda?) {
     val m = LocalMagazyn.current
     val st = m.szczegolyPogody?.stacje?.firstOrNull { it.rodzaj == "tvml" && !it.brakDanych }
-    val odcz = p?.odczuwalna ?: st?.odczuwalna
+    // to samo źródło co karta „Leszno” pod mapą (pomiar stacji / IMGW), żeby liczby się zgadzały (Karol 12.12)
+    val le = pomiarLeszna(m)
+    val wiatr = le?.wiatr ?: p?.wiatr
+    val porywy = le?.porywy ?: st?.porywy
+    val odcz = le?.odczuwalna ?: p?.odczuwalna ?: st?.odczuwalna
     val kafle = listOfNotNull(
-        tl("app.wind", "Wiatr") to (p?.wiatr?.let { String.format(Jezyk.locale, "%.1f km/h %s", it, p.kierunek).trim() } ?: "–"),
-        st?.porywy?.let { tw("app.wx.gusts", "Porywy", "Gusts", "Пориви") to NapisyPogody.liczba(it, 0) + " km/h" },
-        odcz?.let { tl("app.feelsLike", "Odczuwalna") to NapisyPogody.stopnie(it) + "C" },
-        tl("app.humidity", "Wilgotność") to (p?.wilgotnosc?.let { "${Math.round(it)}%" } ?: "–"),
-        tl("app.pressure", "Ciśnienie") to (p?.cisnienie?.let { String.format(Jezyk.locale, "%.1f hPa", it) } ?: "–"),
-        st?.punktRosy?.let { tw("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси") to NapisyPogody.stopnie(it) + "C" },
-        st?.opadDzien?.let { tw("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні") to NapisyPogody.liczba(it, 1) + " mm" },
-        st?.natezenie?.let { tw("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів") to NapisyPogody.liczba(it, 1) + " mm/h" },
-        st?.uv?.let { tw("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс") to NapisyPogody.liczba(it, 0) },
+        Triple("wiatr", tl("app.wind", "Wiatr"), wiatr?.let { (NapisyPogody.liczba(it, 1) + " km/h " + (p?.kierunek ?: "")).trim() } ?: "–"),
+        porywy?.let { Triple("porywy", tw("app.wx.gusts", "Porywy", "Gusts", "Пориви"), NapisyPogody.liczba(it, 0) + " km/h") },
+        odcz?.let { Triple("temp", tl("app.feelsLike", "Odczuwalna"), NapisyPogody.stopnie(it) + "C") },
+        Triple("kropla", tl("app.humidity", "Wilgotność"), p?.wilgotnosc?.let { "${Math.round(it)}%" } ?: "–"),
+        Triple("cisnienie", tl("app.pressure", "Ciśnienie"), p?.cisnienie?.let { NapisyPogody.liczba(it, 1) + " hPa" } ?: "–"),
+        st?.punktRosy?.let { Triple("rosa", tw("app.wx.dewPoint", "Punkt rosy", "Dew point", "Точка роси"), NapisyPogody.stopnie(it) + "C") },
+        st?.opadDzien?.let { Triple("opad", tw("app.wx.precipToday", "Opad dziś", "Precipitation today", "Опади сьогодні"), NapisyPogody.liczba(it, 1) + " mm") },
+        st?.natezenie?.let { Triple("ulewa", tw("app.wx.precipRate", "Natężenie opadu", "Rain rate", "Інтенсивність опадів"), NapisyPogody.liczba(it, 1) + " mm/h") },
+        st?.uv?.let { Triple("uv", tw("app.wx.uv", "Indeks UV", "UV index", "УФ-індекс"), NapisyPogody.liczba(it, 0)) },
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         kafle.chunked(3).forEach { rzad ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rzad.forEach { (n, w) -> Pomiar(n, w, Modifier.weight(1f)) }
+                rzad.forEach { (i, n, w) -> Pomiar(n, w, Modifier.weight(1f), ikona = i) }
                 repeat(3 - rzad.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -434,17 +438,86 @@ private fun DniPogody(p: Pogoda?) {
 }
 
 @Composable
-fun Pomiar(nazwa: String, wartosc: String, modifier: Modifier = Modifier) {
+fun Pomiar(nazwa: String, wartosc: String, modifier: Modifier = Modifier, ikona: String? = null) {
     val b = LocalBarwy.current
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(nazwa, color = b.slaby, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            // mała ikonka przy nazwie (Karol 12.12: kafelki mniej suche), jak na iOS
+            if (ikona != null) IkonkaPomiaru(ikona, b.link, Modifier.size(13.dp))
+            Text(nazwa, color = b.slaby, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
         // jak minimumScaleFactor na iPhonie: długa wartość (wiatr z kierunkiem) zmniejsza się zamiast urywać
         BasicText(
             wartosc, style = TextStyle(color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.Black), maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
         )
+    }
+}
+
+/** Pomiar Leszna z mapy (stacja albo IMGW), to samo co karta „Leszno” pod mapą. */
+fun pomiarLeszna(m: Magazyn): SzczegolyPogody.Obszar? =
+    m.szczegolyPogody?.mapa?.obszary?.firstOrNull { it.terc == "3063011" && !it.brakDanych && it.zrodlo == "stacja" }
+
+/** Proste ikonki kafelków pomiarów (kreska jak w ikonach systemowych): wiatr, porywy, termometr, kropla, ciśnienie, rosa, opad, ulewa, UV. */
+@Composable
+fun IkonkaPomiaru(rodzaj: String, kolor: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val k = Stroke(width = w * 0.12f, cap = StrokeCap.Round)
+        fun kropla(cx: Float, cy: Float, r: Float) {
+            val p = Path().apply {
+                moveTo(cx, cy - r * 1.6f)
+                cubicTo(cx + r * 0.2f, cy - r, cx + r, cy - r * 0.3f, cx + r, cy + r * 0.25f)
+                cubicTo(cx + r, cy + r * 0.85f, cx + r * 0.55f, cy + r * 1.2f, cx, cy + r * 1.2f)
+                cubicTo(cx - r * 0.55f, cy + r * 1.2f, cx - r, cy + r * 0.85f, cx - r, cy + r * 0.25f)
+                cubicTo(cx - r, cy - r * 0.3f, cx - r * 0.2f, cy - r, cx, cy - r * 1.6f)
+            }
+            drawPath(p, kolor, style = k)
+        }
+        fun smugi(dl: Float) {
+            for ((i, y) in listOf(0.3f, 0.55f, 0.8f).withIndex()) {
+                val x2 = w * (if (i == 1) dl else dl - 0.2f)
+                drawLine(kolor, Offset(w * 0.08f, h * y), Offset(x2, h * y), k.width, StrokeCap.Round)
+                drawArc(kolor, -90f, 180f, false, Offset(x2 - w * 0.1f, h * y - h * 0.2f), Size(w * 0.2f, h * 0.2f), style = k)
+            }
+        }
+        when (rodzaj) {
+            "wiatr" -> smugi(0.72f)
+            "porywy" -> { smugi(0.6f); drawLine(kolor, Offset(w * 0.78f, h * 0.15f), Offset(w * 0.95f, h * 0.3f), k.width, StrokeCap.Round) }
+            "temp" -> {
+                drawRoundRect(kolor, Offset(w * 0.4f, h * 0.06f), Size(w * 0.2f, h * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = k)
+                drawCircle(kolor, w * 0.18f, Offset(w * 0.5f, h * 0.78f))
+            }
+            "kropla" -> kropla(w * 0.5f, h * 0.5f, w * 0.32f)
+            "rosa" -> { kropla(w * 0.42f, h * 0.55f, w * 0.27f); drawCircle(kolor, w * 0.09f, Offset(w * 0.82f, h * 0.18f), style = Stroke(w * 0.09f)) }
+            "cisnienie" -> {
+                drawArc(kolor, 150f, 240f, false, Offset(w * 0.08f, h * 0.1f), Size(w * 0.84f, h * 0.84f), style = k)
+                drawLine(kolor, Offset(w * 0.5f, h * 0.52f), Offset(w * 0.72f, h * 0.3f), k.width, StrokeCap.Round)
+            }
+            "opad", "ulewa" -> {
+                val chmura = Path().apply {
+                    moveTo(w * 0.22f, h * 0.55f)
+                    cubicTo(w * 0.02f, h * 0.55f, w * 0.05f, h * 0.25f, w * 0.28f, h * 0.28f)
+                    cubicTo(w * 0.35f, h * 0.05f, w * 0.7f, h * 0.05f, w * 0.74f, h * 0.3f)
+                    cubicTo(w * 0.98f, h * 0.28f, w * 0.98f, h * 0.55f, w * 0.78f, h * 0.55f)
+                    close()
+                }
+                drawPath(chmura, kolor, style = k)
+                val krople = if (rodzaj == "ulewa") listOf(0.28f, 0.5f, 0.72f) else listOf(0.38f, 0.62f)
+                for (x in krople) drawLine(kolor, Offset(w * x, h * 0.72f), Offset(w * (x - 0.08f), h * 0.95f), k.width, StrokeCap.Round)
+            }
+            "uv" -> {
+                drawCircle(kolor, w * 0.2f, Offset(w * 0.5f, h * 0.5f), style = k)
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0)
+                    val c = Offset(w * 0.5f, h * 0.5f)
+                    drawLine(kolor, c + Offset((kotlin.math.cos(a) * w * 0.33f).toFloat(), (kotlin.math.sin(a) * h * 0.33f).toFloat()),
+                        c + Offset((kotlin.math.cos(a) * w * 0.46f).toFloat(), (kotlin.math.sin(a) * h * 0.46f).toFloat()), k.width, StrokeCap.Round)
+                }
+            }
+        }
     }
 }

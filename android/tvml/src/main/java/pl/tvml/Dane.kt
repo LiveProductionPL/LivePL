@@ -156,7 +156,8 @@ class Pogoda(j: JSONObject) {
 
     companion object {
         /** „7,5°” po polsku i ukraińsku, „7.5°” po angielsku. */
-        fun stopnie(v: Double?): String = v?.let { String.format(Jezyk.locale, "%.1f°", it) } ?: "–"
+        // bez „−0,0°” po zaokrągleniu (Karol 12.12)
+        fun stopnie(v: Double?): String = v?.let { String.format(Jezyk.locale, "%.1f°", if (Math.round(it * 10) == 0L) 0.0 else it) } ?: "–"
     }
 }
 
