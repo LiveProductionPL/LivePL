@@ -1223,12 +1223,20 @@ private fun SiatkaGminy(pary: List<Pair<String, String>>) {
 
 // endregion
 
-/** Napis na dole sceny: biały z cieniem, jeden wiersz (data i imieniny). */
+/**
+ * Napis na dole sceny (data i imieniny), jeden wiersz. Dół sceny w dzień jest jasny (śnieg, łąka), więc napis jest wtedy
+ * ciemny z jasną poświatą; w nocy biały z ciemnym cieniem (Karol 12.12.2026: „jak jest jasne tło, teksty są ciemne, bo na
+ * pogodzie nie widzę tego”).
+ */
 @Composable
-fun NapisNaScenie(tekst: String, modifier: Modifier = Modifier) {
+fun NapisNaScenie(tekst: String, noc: Boolean, modifier: Modifier = Modifier) {
+    val styl = if (noc) {
+        TextStyle(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 10f))
+    } else {
+        TextStyle(color = kolor(0x0b1830), shadow = Shadow(Color.White.copy(alpha = 0.9f), Offset(0f, 0f), 12f))
+    }
     BasicText(
-        tekst, modifier,
-        style = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 0f), 10f)),
+        tekst, modifier, style = styl.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
         maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
     )
 }

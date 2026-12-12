@@ -203,7 +203,7 @@ private fun KartaSceny(m: Magazyn, p: Pogoda?, szeroki: Boolean, modifier: Modif
                 .padding(horizontal = 9.dp, vertical = 5.dp).clearAndSetSemantics { },
             color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         )
-        if (zDniem) NapisNaScenie(liniaDnia(m), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+        if (zDniem) NapisNaScenie(liniaDnia(m), m.nocSceny(), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
     }
 }
 
