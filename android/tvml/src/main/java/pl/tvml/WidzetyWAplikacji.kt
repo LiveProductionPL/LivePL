@@ -77,6 +77,17 @@ object WidzetyPogody {
     /** Arkusz „Widżet pogody” (Glowny.kt): z karty na Pogodzie, z Więcej i do zrzutów (--es ekran jak-dodac); link z widżetu go zamyka. */
     var instrukcja by mutableStateOf(false)
 
+    /** TVML 2.9: „Nie teraz” na karcie (wspólne dla karty i wiersza „Widżet na ekranie głównym” na Teraz); null = jeszcze nie czytane. */
+    private var nieTerazStan by mutableStateOf<Boolean?>(null)
+
+    fun nieTeraz(k: Context): Boolean =
+        nieTerazStan ?: k.getSharedPreferences("tvml", Context.MODE_PRIVATE).getBoolean(KLUCZ_NIE_TERAZ, false).also { nieTerazStan = it }
+
+    fun ustawNieTeraz(k: Context) {
+        nieTerazStan = true
+        k.getSharedPreferences("tvml", Context.MODE_PRIVATE).edit().putBoolean(KLUCZ_NIE_TERAZ, true).apply()
+    }
+
     fun przygotuj(k: Context) {
         kontekst = k.applicationContext
     }
@@ -156,8 +167,7 @@ fun PodgladWidzetu(s: WzStan, rozmiar: DpSize, skala: Float = 1f, jasne: Boolean
 fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
     val k = LocalContext.current
     val b = LocalBarwy.current
-    val ustawienia = remember { k.getSharedPreferences("tvml", Context.MODE_PRIVATE) }
-    var nieTeraz by remember { mutableStateOf(ustawienia.getBoolean(WidzetyPogody.KLUCZ_NIE_TERAZ, false)) }
+    val nieTeraz = WidzetyPogody.nieTeraz(k)
     // jak na iPhonie (b1bb779): dodany widżet chowa kartę, usunięty pokazuje ją znowu (chyba że „Nie teraz”);
     // sprawdzane od razu przy wejściu na Pogodę (bez mignięcia) i po każdym powrocie do aplikacji
     var maWidzet by remember { mutableStateOf(WidzetyPogody.dodany(k)) }
@@ -198,8 +208,7 @@ fun KartaWidzetu(m: Magazyn, modifier: Modifier = Modifier) {
                 Text(
                     NapisyPogody.t("app.widget.notNow", "Nie teraz", "Not now", "Не зараз"),
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
-                        nieTeraz = true
-                        ustawienia.edit().putBoolean(WidzetyPogody.KLUCZ_NIE_TERAZ, true).apply()
+                        WidzetyPogody.ustawNieTeraz(k)
                     }.padding(vertical = 6.dp),
                     color = b.slaby, fontSize = 15.sp,
                 )

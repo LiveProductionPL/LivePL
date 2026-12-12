@@ -68,8 +68,22 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
         if (pozycje.isNotEmpty()) return tytulSerwera.ifEmpty { tytul } to pozycje
     }
     val p = mutableListOf<PozycjaNowosci>()
-    // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); bez ekranu blokady, którego Android nie ma
-    if (Wersja.conajmniej("2.8", wersja)) {
+    // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6)
+    if (Wersja.conajmniej("2.9", wersja) && zakladkiPogody) {
+        p += PozycjaNowosci(
+            "pogoda29",
+            tn(
+                "app.whatsNew.weather29",
+                "Pogoda w zakładkach: Teraz, Mapa, Godziny, 14 dni i Wideo. Ruchome ikony i żywa mapa gmin, która płynnie przechodzi w noc.",
+                "Weather in tabs: Now, Map, Hours, 14 days and Video. Animated icons and a live municipality map that fades smoothly into night.",
+                "Погода у вкладках: Зараз, Мапа, Години, 14 днів і Відео. Анімовані іконки та жива мапа гмін, що плавно переходить у ніч.",
+            ),
+        )
+    }
+    // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); bez ekranu blokady, którego Android nie ma.
+    // W 2.9 tylko dla tych, którzy karty 2.8 nie widzieli (jak przed28 na iPhonie).
+    val przed28 = poprzednieNowosci?.let { !Wersja.conajmniej("2.8", it) } ?: true
+    if (Wersja.conajmniej("2.8", wersja) && (wersja == "2.8" || przed28)) {
         p += PozycjaNowosci(
             "widzety",
             tn(

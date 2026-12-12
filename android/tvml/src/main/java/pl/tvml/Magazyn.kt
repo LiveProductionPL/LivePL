@@ -410,6 +410,10 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var ostrzezeniaStartTestowe by mutableStateOf(false)
     /** Do zrzutów w wersji debug (--ez ostrzezenieTestowe true): dwa przykładowe ostrzeżenia zamiast listy z serwera. */
     var ostrzezenieTestowe = false
+    /** TVML 2.9, do zrzutów w wersji debug: zakładka Pogody na starcie (--es pogodaZakladka mapa|godziny|dni|wideo). */
+    var zakladka29Testowa: String? = null
+    /** TVML 2.9, do zrzutów: godzina na pasku mapy (--es mapaPozycja 5), jak -mapa-pozycja na iPhonie. */
+    var mapaPozycjaTestowa = 0.0
     /** TVML 2.7: ekran pogody ma się przewinąć do tego miejsca (np. „ostrzezenia” po stuknięciu paska na Starcie). */
     var przewinPogode by mutableStateOf<String?>(null)
     /** Ostatnio wybrana zakładka pogody (48h, 14, prognozy, pomiary, zrodla), pamiętana jak na iPhonie. */

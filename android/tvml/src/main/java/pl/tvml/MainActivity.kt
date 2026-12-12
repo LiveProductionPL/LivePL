@@ -180,6 +180,11 @@ class MainActivity : ComponentActivity() {
         }
         if (BuildConfig.DEBUG) i.getStringExtra("pogodaPrzewin")?.let { m.pogodaPrzewin = it }
         if (BuildConfig.DEBUG) i.getStringExtra("zakladkaPogody")?.let { m.zakladkaPogody = it }
+        // TVML 2.9 do zrzutów (jak -pogoda-zakladka, -mapa-pozycja i -mapa-godziny-test na iPhonie): zakładka Pogody,
+        // godzina na pasku mapy i godziny gmin z godzin Leszna (dopóki serwer nie podaje map.areas[].hourly48)
+        if (BuildConfig.DEBUG) i.getStringExtra("pogodaZakladka")?.let { m.zakladka29Testowa = it }
+        if (BuildConfig.DEBUG) i.getStringExtra("mapaPozycja")?.toDoubleOrNull()?.let { m.mapaPozycjaTestowa = it }
+        if (BuildConfig.DEBUG && i.getBooleanExtra("mapaGodzinyTest", false)) SzczegolyPogody.godzinyGminTestowe = true
         // do sprawdzania trasy linków w wersji debug: --es link https://tvml.pl/wydarzenia?id=25
         if (BuildConfig.DEBUG) i.getStringExtra("link")?.let { otworzLink(it) }
         if (BuildConfig.DEBUG) i.getStringExtra("wylacz")?.let { ScenyStrony.wylaczone = it.split(',').map { s -> s.trim() }.toSet() }

@@ -85,6 +85,11 @@ object Ikony {
     val cofnij = ikona("M9 7H5V3", "M5.6 7A8 8 0 1 1 4 12")
     /** Strzałka w kółku w prawo (przewiń o 10 s). */
     val przewin = ikona("M15 7h4V3", "M18.4 7A8 8 0 1 0 20 12")
+    // TVML 2.9: zakładki Pogody (jednokolorowe, jak lucide: thermometer, clock) i pora dnia na mapie
+    val termometr = ikona("M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z")
+    val zegar = ikona(kolo(12f, 12f, 9f), "M12 7v5l3.5 2")
+    val slonce = ikona("!M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z", "M12 1.5v2.5M12 20v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M1.5 12H4M20 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8")
+    val ksiezyc = ikona("!M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.6 6.6 0 0 0 9.9 9.9z")
     val kalendarz = ikona("M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M4 10h16M8 3v4M16 3v4")
     val miejsce = ikona("M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z", kolo(12f, 9.5f, 2.5f))
     val osoby = ikona(kolo(9f, 8f, 3.5f), "M2.5 20a6.5 6.5 0 0 1 13 0", "M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8")

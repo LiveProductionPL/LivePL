@@ -54,6 +54,17 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.coerceAtLeast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val cienNapisu = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 12f)
 
@@ -62,6 +73,7 @@ val cienNapisu = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 12f)
  * TVML 2.6: przy włączonych zakładkach (features.weatherTabs i dane z /api/v1/weather/details) jak pogoda.tvml.pl:
  * ostrzeżenia IMGW, słońce i księżyc, mapa gmin i zakładki ([PogodaSzczegoly.kt]); inaczej ekran jak w 2.5.
  * Na tablecie większa scena i dwie kolumny. Tak samo na iPhonie i iPadzie.
+ * TVML 2.9: przy zakładkach pogody ekran w zakładkach Teraz, Mapa, Godziny, 14 dni, Wideo ([Uklad29], Pogoda29.kt).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +84,11 @@ fun PogodaEkran(m: Magazyn) {
     PullToRefreshBox(isRefreshing = m.laduje, onRefresh = { zakres.launch { m.odswiezTeraz(wymus = true) } }, modifier = Modifier.fillMaxSize().background(b.tlo)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val szeroki = UkladTabletu.szeroki(maxWidth)
+            val sz29 = m.szczegolyPogody
+            if (sz29 != null && m.zakladkiPogody) {
+                Uklad29(m, sz29, p, szeroki)
+                return@BoxWithConstraints
+            }
             val szerokosc = maxWidth
             val przewijanie = rememberScrollState()
             // położenia mapy i zakładek w treści (do zrzutów: --es pogodaPrzewin mapa|zakladki)
@@ -161,9 +178,9 @@ fun PogodaEkran(m: Magazyn) {
     }
 }
 
-/** Scena z temperaturą i plakietką „Pogoda w Lesznie” (300 dp, na tablecie 460 dp). */
+/** Scena z temperaturą i plakietką „Pogoda w Lesznie” (300 dp, na tablecie 460 dp); od 2.9 na Teraz z datą i imieninami na dole. */
 @Composable
-private fun KartaSceny(m: Magazyn, p: Pogoda?, szeroki: Boolean, modifier: Modifier = Modifier) {
+private fun KartaSceny(m: Magazyn, p: Pogoda?, szeroki: Boolean, modifier: Modifier = Modifier, zDniem: Boolean = false) {
     Box(
         modifier.fillMaxWidth().height(if (szeroki) 460.dp else 300.dp).clip(RoundedCornerShape(18.dp))
             .semantics(mergeDescendants = true) { contentDescription = tl("app.weatherLeszno", "Pogoda w Lesznie") + ": ${p?.let { Pogoda.stopnie(it.temperatura) + "C" } ?: ""}, ${p?.opis.orEmpty()}" },
@@ -186,7 +203,134 @@ private fun KartaSceny(m: Magazyn, p: Pogoda?, szeroki: Boolean, modifier: Modif
                 .padding(horizontal = 9.dp, vertical = 5.dp).clearAndSetSemantics { },
             color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         )
+        if (zDniem) NapisNaScenie(liniaDnia(m), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
     }
+}
+
+/** TVML 2.9: „sobota, 12 grudnia · imieniny: Bartosza, Franciszki” (data z config.today po polsku, inaczej z systemu). */
+private fun liniaDnia(m: Magazyn): String {
+    val data = (if (Jezyk.biezacy == "pl") m.dzisiaj?.etykieta else null)
+        ?: NapisyPogody.dzien(java.time.ZonedDateTime.now(Daty.strefa), "EEEEdMMMM")
+    val im = m.dzisiaj?.imieniny.orEmpty()
+    if (im.isEmpty()) return data
+    return data + " · " + tl("app.nameDays", "Imieniny").lowercase(Jezyk.locale) + ": " + im.joinToString(", ")
+}
+
+/**
+ * TVML 2.9: zakładki Teraz, Mapa, Godziny, 14 dni, Wideo u góry (stoją przy przewijaniu), każda krótka; na dole każdej
+ * „Źródła danych i licencje”. Wszystko z 2.6–2.8 zostaje, tylko w zakładkach. Start zawsze na „Teraz”. Jak uklad29 na iPhonie.
+ */
+@Composable
+private fun Uklad29(m: Magazyn, sz: SzczegolyPogody, p: Pogoda?, szeroki: Boolean) {
+    val b = LocalBarwy.current
+    val mar = UkladTabletu.margines(szeroki)
+    var zakladka by remember { mutableStateOf(ZakladkaPogody.z(m.zakladka29Testowa) ?: ZakladkaPogody.TERAZ) }
+    val przewijanie = rememberScrollState()
+    val polozenia = remember { mutableStateMapOf<String, Int>() }
+    // zmiana zakładki: na górę ekranu
+    LaunchedEffect(zakladka) { przewijanie.scrollTo(0) }
+    // do zrzutów (--es pogodaPrzewin mapa|widzet): zakładka albo miejsce na Teraz
+    LaunchedEffect(Unit) {
+        val cel = m.pogodaPrzewin ?: return@LaunchedEffect
+        ZakladkaPogody.z(cel)?.let { zakladka = it; return@LaunchedEffect }
+        delay(2000)
+        polozenia[cel]?.let { przewijanie.scrollTo(it) }
+    }
+    // stuknięty pasek ostrzeżeń na Starcie: zakładka Teraz i przewinięcie do ostrzeżeń
+    LaunchedEffect(m.przewinPogode) {
+        val cel = m.przewinPogode ?: return@LaunchedEffect
+        zakladka = ZakladkaPogody.TERAZ
+        delay(400)
+        for (i in 0 until 20) {
+            if (polozenia[cel] != null) break
+            delay(100)
+        }
+        polozenia[cel]?.let { przewijanie.animateScrollTo(it) }
+        m.przewinPogode = null
+    }
+    val slonce = remember(sz) { sz.mapa?.let { mp -> (mp.obszary.firstOrNull { it.terc == mp.domyslny } ?: mp.obszary.firstOrNull())?.slonce }.orEmpty() }
+    Column(Modifier.fillMaxSize()) {
+        PasekZakladekPogody(zakladka, Modifier.background(b.tlo).padding(start = mar, end = mar, top = (mar - 8.dp).coerceAtLeast(0.dp))) { zakladka = it }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(przewijanie).padding(start = mar, end = mar, top = 4.dp, bottom = mar),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (zakladka) {
+                ZakladkaPogody.TERAZ -> Teraz29(m, sz, p, szeroki, slonce, { zakladka = ZakladkaPogody.GODZINY }) { k, y -> polozenia[k] = y }
+                ZakladkaPogody.MAPA -> {
+                    val mapa = sz.mapa
+                    if (mapa != null && mapa.obszary.isNotEmpty()) MapaZywa(m, mapa, sz.wygenerowano, szeroki)
+                    else Text(NapisyPogody.brakDanych, color = b.slaby, fontSize = 14.sp)
+                }
+                ZakladkaPogody.GODZINY -> ListaGodzin(sz.godziny, slonce)
+                ZakladkaPogody.DNI -> ListaDni14(p?.dni.orEmpty(), sz.godziny, slonce)
+                ZakladkaPogody.WIDEO -> PrognozyKasi(m, sz.teksty, sz.nagrania, szeroki)
+            }
+            WierszZrodel()
+        }
+    }
+}
+
+/** Teraz: scena z datą i imieninami, ostrzeżenia IMGW, najbliższe godziny (ruchome ikony), pomiar, słońce i księżyc. */
+@Composable
+private fun Teraz29(
+    m: Magazyn, sz: SzczegolyPogody, p: Pogoda?, szeroki: Boolean, slonce: Map<String, Pair<String, String>>, doGodzin: () -> Unit,
+    polozenie: (String, Int) -> Unit,
+) {
+    val b = LocalBarwy.current
+    val k = LocalContext.current
+    var pomiaryNaZywo by remember { mutableStateOf(false) }
+    KartaSceny(m, p, szeroki, zDniem = true)
+    if (sz.ostrzezenia.isNotEmpty()) {
+        OstrzezeniaIMGW(sz.ostrzezenia, Modifier.onGloballyPositioned { polozenie("ostrzezenia", it.positionInParent().y.toInt()) })
+    }
+    NajblizszeGodziny(p, sz.godziny, slonce, doGodzin)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(
+                tw("app.wx29.current", "Pomiar teraz", "Current readings", "Поточні вимірювання"), Modifier.weight(1f).alignByBaseline().semantics { heading() },
+                color = b.tekst, fontSize = 18.sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow,
+            )
+            sz.stacje.firstOrNull { it.rodzaj == "tvml" && !it.brakDanych }?.pomiar?.let { kiedy ->
+                Text(
+                    tw("app.wx29.stationAt", "stacja TVML, {t}", "TVML station, {t}", "станція TVML, {t}", "t" to NapisyPogody.godzina(kiedy)),
+                    Modifier.alignByBaseline().padding(start = 6.dp), color = b.slaby, fontSize = 12.sp,
+                )
+            }
+        }
+        PomiaryPogody(p)
+    }
+    SlonceIKsiezyc(sz.slonce, sz.ksiezyc)
+    // karta „Pogoda na ekranie głównym” schowana (jest widżet albo „Nie teraz”) — zostaje krótki wiersz
+    var maWidzet by remember { mutableStateOf(WidzetyPogody.dodany(k)) }
+    LaunchedEffect(m.wznowienia) { maWidzet = withContext(Dispatchers.IO) { WidzetyPogody.dodany(k) } }
+    val nieTeraz = WidzetyPogody.nieTeraz(k)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { pomiaryNaZywo = true }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tw("app.wx29.liveRow", "Pomiary na żywo ze stacji", "Live measurements from stations", "Вимірювання наживо зі станцій"), Modifier.weight(1f),
+                color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Icon(Ikony.dalej, null, tint = b.slaby, modifier = Modifier.size(15.dp))
+        }
+        if (nieTeraz || maWidzet) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { WidzetyPogody.instrukcja = true }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tw("app.wx29.widgetRow", "Widżet na ekranie głównym", "Home Screen widget", "Віджет на головному екрані"), Modifier.weight(1f),
+                    color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text(tw("app.widget.how", "Jak dodać", "How to add", "Як додати"), color = b.link, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    if (pomiaryNaZywo) {
+        Arkusz(tw("app.wx.tabStations", "Pomiary na żywo", "Live measurements", "Вимірювання наживо"), { pomiaryNaZywo = false }, przycisk = tw("app.wx29.done", "Gotowe", "Done", "Готово")) {
+            Box(Modifier.padding(vertical = 4.dp)) { PomiaryNaZywo(sz.stacje, szeroki) }
+        }
+    }
+    // TVML 2.8: „Pogoda na ekranie głównym” (widżety, WidzetyWAplikacji.kt)
+    KartaWidzetu(m, Modifier.onGloballyPositioned { polozenie("widzet", it.positionInParent().y.toInt()) })
 }
 
 /** Data, imieniny, wschód i zachód słońca. */

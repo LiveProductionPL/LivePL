@@ -183,6 +183,13 @@ class SzczegolyPogody private constructor(j: JSONObject) {
         val opis: String, val stan: String, val jutroMin: Double?, val jutroMax: Double?, val stopienOstrzezenia: Int,
         /** warstwa → kolor wypełnienia z serwera (brak = szary „brak danych”) */
         val kolory: Map<String, Color>,
+        /**
+         * TVML 2.9: natężenie opadu teraz (mm/h), godziny dla gminy (map.areas[].hourly48, te same pola co hourly48;
+         * pusto, dopóki serwer ich nie podaje) i wschód/zachód według dni (days[].date → sunrise, sunset)
+         */
+        val natezenie: Double? = null,
+        val godziny: List<Godzina> = emptyList(),
+        val slonce: Map<String, Pair<String, String>> = emptyMap(),
     )
 
     class Mapa(val geometria: String?, val wersjaGeometrii: String, val domyslny: String, val warstwy: List<Warstwa>, val obszary: List<Obszar>)
@@ -201,12 +208,7 @@ class SzczegolyPogody private constructor(j: JSONObject) {
     val dostepneOstrzezenia = !dost.has("warnings") || dost.b("warnings")
     val dostepneStacje = !dost.has("stations") || dost.b("stations")
 
-    val godziny: List<Godzina> = j.lista("hourly48").mapIndexed { i, g ->
-        Godzina(
-            "$i-" + g.s("time"), NapisyPogody.data(g.s("time")), g.d("temperature"), g.d("feelsLike"), g.d("precipMm"),
-            g.d("precipChance")?.let { Math.round(it).toInt() }, g.d("windKmh"), g.d("gustKmh"), g.s("state"), g.s("description"),
-        )
-    }
+    val godziny: List<Godzina> = godziny(j.lista("hourly48"))
 
     val slonce: Slonce? = j.o("sun").takeIf { it.length() > 0 }?.let { s ->
         Slonce(s.s("sunrise"), s.s("sunset"), s.d("dayLengthMin")?.toInt(), s.d("tomorrowChangeMin")?.toInt())
@@ -252,9 +254,26 @@ class SzczegolyPogody private constructor(j: JSONObject) {
                 a.d("feelsLike"), a.d("windKmh"), a.d("gustKmh"), a.d("precipTodayMm"),
                 a.s("description").replace(" - Noc", "").replace(" - Dzień", ""), a.s("state"),
                 a.o("tomorrow").d("min"), a.o("tomorrow").d("max"), a.i("warningLevel"), kolory,
+                a.d("precipRateMmh"), godziny(a.lista("hourly48")),
+                a.lista("days").filter { it.s("date").isNotEmpty() && it.s("sunrise").isNotEmpty() && it.s("sunset").isNotEmpty() }
+                    .associate { it.s("date") to (it.s("sunrise") to it.s("sunset")) },
             )
         }
-        Mapa(m.s("geometryUrl").ifEmpty { null }, m.s("geometryVersion"), m.s("defaultArea"), warstwy, obszary)
+        // zrzuty w CI (--ez mapaGodzinyTest true): godziny gmin z godzin Leszna z małym przesunięciem, dopóki serwer
+        // nie podaje map.areas[].hourly48 (tylko do sprawdzenia wyglądu odtwarzania; w aplikacji nigdy), jak na iPhonie
+        val obszaryG = if (godzinyGminTestowe && obszary.all { it.godziny.isEmpty() }) {
+            val wzor = godziny(j.lista("hourly48"))
+            obszary.mapIndexed { i, o ->
+                val d = (i % 5 - 2) * 0.4
+                SzczegolyPogody.Obszar(
+                    o.terc, o.nazwa, o.brakDanych, o.zrodlo, o.pomiar, o.temp, o.odczuwalna, o.wiatr, o.porywy, o.opadDzis, o.opis, o.stan,
+                    o.jutroMin, o.jutroMax, o.stopienOstrzezenia, o.kolory, o.natezenie,
+                    wzor.map { g -> Godzina(g.id, g.czas, g.temp?.plus(d), g.odczuwalna?.plus(d), g.opadMm, g.szansaOpadu, g.wiatr, g.porywy, g.stan, g.opis) },
+                    o.slonce,
+                )
+            }
+        } else obszary
+        Mapa(m.s("geometryUrl").ifEmpty { null }, m.s("geometryVersion"), m.s("defaultArea"), warstwy, obszaryG)
     }
 
     val teksty: List<TekstPrognozy> = j.o("forecasts").o("texts").let { t -> listOf("current", "shortTerm", "longTerm").mapNotNull { t.optJSONObject(it) }.map { tekst(it) } }
@@ -262,6 +281,16 @@ class SzczegolyPogody private constructor(j: JSONObject) {
     val zrodla: List<Zrodlo> = j.lista("sources").map { Zrodlo(it.s("id"), it.s("name"), it.s("url").ifEmpty { null }) }
 
     companion object {
+        /** Do zrzutów w wersji debug (--ez mapaGodzinyTest true, jak -mapa-godziny-test na iPhonie). */
+        @Volatile var godzinyGminTestowe = false
+
+        fun godziny(lista: List<JSONObject>): List<Godzina> = lista.mapIndexed { i, g ->
+            Godzina(
+                "$i-" + g.s("time"), NapisyPogody.data(g.s("time")), g.d("temperature"), g.d("feelsLike"), g.d("precipMm"),
+                g.d("precipChance")?.let { Math.round(it).toInt() }, g.d("windKmh"), g.d("gustKmh"), g.s("state"), g.s("description"),
+            )
+        }
+
         fun z(j: JSONObject): SzczegolyPogody? = if (!j.ma("hourly48") && !j.ma("map")) null else runCatching { SzczegolyPogody(j) }.getOrNull()
 
         fun tekst(x: JSONObject) = TekstPrognozy(
@@ -437,12 +466,12 @@ suspend fun Magazyn.archiwumPrognoz(m: ArchiwumPrognoz.Miesiac?): ArchiwumProgno
 // region widoki
 
 /** Karta jak inne na ekranie pogody: tło karty, ramka, rogi 14. */
-private fun Modifier.kartaPogody(b: Barwy, ramka: Color = b.ramka, grubosc: Dp = 1.dp): Modifier =
+internal fun Modifier.kartaPogody(b: Barwy, ramka: Color = b.ramka, grubosc: Dp = 1.dp): Modifier =
     clip(RoundedCornerShape(14.dp)).background(b.karta).border(grubosc, ramka, RoundedCornerShape(14.dp))
 
 /** Przycisk w kształcie pigułki (warstwy mapy, zakładki, miesiące archiwum), wybrany w kolorze akcentu motywu. */
 @Composable
-private fun Pigulka(tekst: String, wybrana: Boolean, wysokosc: Dp = 34.dp, rozmiar: Int = 13, poziomo: Dp = 12.dp, onClick: () -> Unit) {
+internal fun Pigulka(tekst: String, wybrana: Boolean, wysokosc: Dp = 34.dp, rozmiar: Int = 13, poziomo: Dp = 12.dp, onClick: () -> Unit) {
     val m = LocalMagazyn.current
     val b = LocalBarwy.current
     val ciemny = LocalCiemny.current
@@ -490,7 +519,12 @@ fun OstrzezeniaIMGW(ostrzezenia: List<SzczegolyPogody.Ostrzezenie>, modifier: Mo
                         )
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tw("app.wx.source", "Źródło: {s}", "Source: {s}", "Джерело: {s}", "s" to o.zrodlo), Modifier.weight(1f), color = b.slaby, fontSize = 12.sp)
+                        // TVML 2.9: „Źródło: IMGW-PIB” jako link do pełnego podpisu z regulaminu IMGW
+                        if ("IMGW" in o.zrodlo) {
+                            Box(Modifier.weight(1f)) { LinkIMGW() }
+                        } else {
+                            Text(tw("app.wx.source", "Źródło: {s}", "Source: {s}", "Джерело: {s}", "s" to o.zrodlo), Modifier.weight(1f), color = b.slaby, fontSize = 12.sp)
+                        }
                         o.adres?.let { u ->
                             Text(
                                 tw("app.wx.details", "Szczegóły", "Details", "Подробиці"),
