@@ -261,9 +261,14 @@ struct PogodaWidok: View {
         ZStack(alignment: .topLeading) {
             scena(p)
             if zDniem {
-                Text(liniaDnia).czcionka(13, .semibold).foregroundStyle(.white)
+                // Karol (czat Androida): „jak jest jasne tło, teksty są ciemne, bo na pogodzie nie widzę tego” —
+                // w dzień ciemny napis z białą poświatą (na jasnym śniegu), w nocy biały z cieniem; 1:1 z Androidem
+                let nocSceny = !(p?.dzien ?? true)
+                Text(liniaDnia).czcionka(13, .bold)
+                    .foregroundStyle(nocSceny ? Color.white : Color(hex: "#0b1830"))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .shadow(color: .black.opacity(0.7), radius: 5)
+                    .shadow(color: nocSceny ? .black.opacity(0.75) : .white.opacity(0.9), radius: nocSceny ? 5 : 4)
+                    .shadow(color: nocSceny ? .clear : .white.opacity(0.9), radius: 12)
                     .padding(.horizontal, 16).padding(.bottom, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
