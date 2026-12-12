@@ -43,7 +43,7 @@ z LivePL na Windows:
   Niżej są pole „Adres albo szukaj”, kafelki programów, otwarte karty, Moje strony i przełącznik dzień/noc przy zegarze.
 - **Menu przeglądarki** ([MenuPrzegladarki.swift](LivePL/Widoki/MenuPrzegladarki.swift)) jest na ekranie Start
   i na otwartej stronie, w menu ⋯ → „Przeglądarka”. Ma pozycje: nowa karta, otwarte karty, dodaj stronę,
-  wygląd (auto/dzień/noc), Urządzenie LivePL, certyfikat LivePL dla iPhone'a, o programie
+  wygląd (auto/dzień/noc), ustaw jako domyślną przeglądarkę, Urządzenie LivePL, certyfikat LivePL dla iPhone'a, o programie
   i wyczyść dane przeglądania.
 - **Dolny pasek** działa jak pasek po lewej na Windows. Są tam same ikony: Start, programy (kropka oznacza, że program
   jest otwarty) i licznik kart. Każdy program ma jedną własną kartę, która pamięta stronę.
@@ -100,6 +100,8 @@ repozytorium. Każda zmiana w `ios/` wysłana na gałąź `ios` przechodzi przez
    Do App Store Connect wgrywa je `node ios/narzedzia/sklep-zrzuty.mjs <AuthKey Admin> <Issuer ID> <folder> [tvml- …]`
    (w folderze podfoldery `iphone-69` i `ipad-13`; z przedrostkiem tylko ta aplikacja);
 4. **TestFlight**, tylko gdy opis zmiany zawiera `[testflight]`: archiwum Release, podpis i wysyłka do App Store Connect. `[testflight: TVML]` (albo kilka nazw po przecinku: LivePL, Poczta, Connect, TVML) wysyła tylko te aplikacje.
+   `[podpis: LivePL]` (bez `[testflight]`) robi archiwum i eksport z podpisem dystrybucyjnym, ale niczego nie wysyła:
+   sprawdza, czy profil pasuje do uprawnień, i wypisuje uprawnienia podpisanej aplikacji.
    Budowy nadają się i do TestFlight, i do wysłania do App Store (bez „tylko testy wewnętrzne”).
 
 Teksty do App Store (nazwy, opisy, słowa kluczowe, kategorie, ocena wiekowa) są w [sklep/metadane.json](sklep/metadane.json),

@@ -5,7 +5,12 @@ Apple pozwala wybrać aplikację jako domyślną przeglądarkę tylko z uprawnie
 formularz „Default browser entitlement request”, link jest w artykule Apple
 „Preparing your app to be the default web browser”.
 
-**Wniosek złożony 5.12.2026 ok. 11:00 (Karol, z telefonu). Request ID: RKTHJP69JB.** Apple odpowie mailem.
+**Wniosek złożony 5.12.2026 ok. 11:00 (Karol, z telefonu). Request ID: RKTHJP69JB.**
+**Apple przyznało uprawnienie 12.12.2026** (mail Apple Developer Relations: „The entitlement for Default Web Browser
+has been assigned to your account… Associated app IDs: eu.livepl.przegladarka”).
+
+Uprawnienia „Default Web Browser” nie da się włączyć przez App Store Connect API (to „managed capability”,
+API zna tylko zwykłe typy, np. ASSOCIATED_DOMAINS). Włącza się je w portalu, w zakładce Additional Capabilities.
 
 ## Odpowiedzi do formularza (po angielsku)
 
@@ -36,10 +41,15 @@ formularz „Default browser entitlement request”, link jest w artykule Apple
 
 ## Po zgodzie Apple (kolejność)
 
-1. W portalu Apple: Identifiers → eu.livepl.przegladarka → Additional Capabilities → włączyć „Default Browser”.
+1. W portalu Apple (developer.apple.com/account/resources/identifiers): Identifiers → LivePL (eu.livepl.przegladarka)
+   → zakładka **Additional Capabilities** → zaznaczyć **Default Web Browser** → Save → Confirm. Robi to Karol.
 2. Odnowić profil „LivePL App Store” (ios/narzedzia/apple-konfiguracja.mjs albo w portalu) i podmienić
-   sekret APPLE_PROFIL (ustaw-sekrety.mjs, uruchamia Karol).
-3. W ios/project.yml: odkomentować `entitlements` celu LivePL i ustawić `LivePLDomyslnaPrzegladarka: true`.
-4. Budowa z [testflight], test na iPhonie: Ustawienia → Aplikacje → LivePL → Domyślna przeglądarka → LivePL,
+   sekret APPLE_PROFIL. Profil musi mieć `com.apple.developer.web-browser`.
+3. W ios/project.yml: `entitlements` celu LivePL z `com.apple.developer.web-browser: true`,
+   `LivePLDomyslnaPrzegladarka: true`, wersja 1.2 (zrobione 12.12.2026).
+4. Budowa z `[podpis: LivePL]`: archiwum i eksport z podpisem, bez wysyłki. Sprawdza, że podpis ma uprawnienie.
+5. Budowa z `[testflight: LivePL]`, test na iPhonie: Ustawienia → Aplikacje → LivePL → Domyślna przeglądarka → LivePL,
    potem link z innej aplikacji (np. Poczty) ma się otworzyć w nowej karcie LivePL.
-5. Wysyłka do App Review tylko po zgodzie Karola.
+6. Wysyłka do App Review tylko po zgodzie Karola. Propozycja „Co nowego” w 1.2:
+   „LivePL możesz ustawić jako domyślną przeglądarkę: Ustawienia → Aplikacje → LivePL → Domyślna przeglądarka.
+   Linki z innych aplikacji otworzą się wtedy w LivePL.”
