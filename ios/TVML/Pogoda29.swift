@@ -330,10 +330,12 @@ struct ListaDni14: View {
 
     private func wiersz(_ d: Pogoda.Dzien, mozna: Bool, otwarty: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(d.nazwa).czcionka(15, .bold).foregroundStyle(Barwy.tekst).frame(width: 52, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(d.nazwa).czcionka(15, .bold).foregroundStyle(Barwy.tekst).lineLimit(1)
+                Text(d.opis).czcionka(12).foregroundStyle(Barwy.slaby).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             IkonaRysowana(stan: d.ikona, noc: false).frame(width: 30, height: 30).accessibilityHidden(true)
-            Text(d.opis).czcionka(13).foregroundStyle(Barwy.slaby).lineLimit(1)
-            Spacer(minLength: 4)
             Text(d.opad > 0 ? "\(d.opad)%" : " ").czcionka(13, .semibold).foregroundStyle(KoloryMapy.niebieski).frame(width: 42, alignment: .trailing)
             Text(NocPogody.stopnie(d.min)).czcionka(14).foregroundStyle(Barwy.slaby).frame(width: 48, alignment: .trailing)
             Text(NocPogody.stopnie(d.max)).czcionka(16, .heavy).foregroundStyle(Barwy.tekst).frame(width: 48, alignment: .trailing)
@@ -861,17 +863,25 @@ struct MapaZywa: View {
         }
     }
 
+    /// Stacja w Lesznie podaje pomiar bez stanu nieba: ikona z pogody „teraz” (ta sama co na scenie), inaczej z pierwszej godziny.
+    private func stanZapas(_ o: SzczegolyPogody.Obszar) -> String {
+        if o.terc == mapa.domyslny, let p = m.pogoda, !p.ikona.isEmpty { return p.ikona }
+        if let g = o.godziny.first, !g.stan.isEmpty { return g.stan.replacingOccurrences(of: "-night", with: "") }
+        return "cloudy"
+    }
+
     private func dymek(_ o: SzczegolyPogody.Obszar, _ x: Double, _ k: Int, _ f: Double) -> some View {
         let t: (String, String) = tekst(o, x)
         let kk: Int = godzinowa ? k : 0
         let v: WartosciGodziny = MapaZywa.wartosci(o, kk)
+        let stan: String = v.stan.isEmpty ? stanZapas(o) : v.stan
         let noc: Bool = os.noce[kk] >= 0.5
         let jest: Bool = o.terc == obszarWybrany?.terc
         let ciemny: Bool = schemat == .dark
         var opis: String = o.nazwa + ", " + t.0
         opis += t.1 + ", " + NocPogody.opis(v.opis, noc: noc)
         let cechy: AccessibilityTraits = jest ? [.isSelected, .isButton] : .isButton
-        let widok = DymekGminy(nazwa: o.nazwa, wartosc: t.0, jednostka: t.1, stan: v.stan, noc: noc,
+        let widok = DymekGminy(nazwa: o.nazwa, wartosc: t.0, jednostka: t.1, stan: stan, noc: noc,
                                wybrany: jest, f: f, ciemnyTryb: ciemny, akcent: m.motyw.akcent)
         return Button { wybrany = o.terc } label: { widok }
             .buttonStyle(.plain)
