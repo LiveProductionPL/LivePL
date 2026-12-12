@@ -44,6 +44,8 @@ struct PogodaWidok: View {
             }
             .padding(UkladIPada.margines(szeroki))
         }
+        // TVML 2.8: czy widżet jest już na telefonie (karta „Pogoda na ekranie głównym”)
+        .task { await WidzetyPogody.sprawdz() }
         // zrzuty: -pogoda-przewin mapa|zakladki (część ekranu niżej niż jeden zrzut)
         .task {
             guard let cel = UserDefaults.standard.string(forKey: "pogoda-przewin") else { return }

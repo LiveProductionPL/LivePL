@@ -218,6 +218,8 @@ struct Glowny: View {
         }
         .onChange(of: faza) { _, nowa in
             guard nowa == .active else { return }
+            // TVML 2.8: widżet dodany albo usunięty, gdy aplikacja była w tle
+            Task { await WidzetyPogody.sprawdz() }
             Task {
                 await m.odswiez()
                 if let motywTestowy { m.motyw = motywTestowy }

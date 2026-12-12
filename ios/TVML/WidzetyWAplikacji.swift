@@ -16,10 +16,15 @@ enum WidzetyPogody {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// Czy na telefonie jest już jakiś widżet TVML.
-    static func dodany() async -> Bool {
-        let w = (try? await WidgetCenter.shared.currentConfigurations()) ?? []
-        return !w.isEmpty
+    /// Czy na telefonie jest widżet TVML (ekran główny, blokady albo StandBy) — zapamiętane, karta czyta przez @AppStorage.
+    static let kluczJest = "tvml-widzet-jest"
+
+    /// Sprawdza widżety na telefonie: po powrocie do aplikacji i przy wejściu na zakładkę Pogoda.
+    /// Dodany widżet chowa kartę „Pogoda na ekranie głównym”, usunięty — pokazuje ją znowu (chyba że „Nie teraz”).
+    @MainActor static func sprawdz() async {
+        guard let w = try? await WidgetCenter.shared.currentConfigurations() else { return }
+        let jest = !w.isEmpty
+        if UserDefaults.standard.bool(forKey: kluczJest) != jest { UserDefaults.standard.set(jest, forKey: kluczJest) }
     }
 
     static var naIPadzie: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -38,7 +43,7 @@ extension Magazyn {
 struct KartaWidzetu: View {
     @EnvironmentObject private var m: Magazyn
     @AppStorage(WidzetyPogody.kluczNieTeraz) private var nieTeraz = false
-    @State private var maWidzet = false
+    @AppStorage(WidzetyPogody.kluczJest) private var maWidzet = false
     @State private var instrukcja = false
 
     var body: some View {
@@ -73,7 +78,6 @@ struct KartaWidzetu: View {
             .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
             .sheet(isPresented: $instrukcja) { JakDodacWidzet() }
-            .task { maWidzet = await WidzetyPogody.dodany() }
         }
     }
 }
