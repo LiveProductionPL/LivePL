@@ -444,14 +444,16 @@ fun ListaDni14(dni: List<Pogoda.Dzien>, godziny: List<SzczegolyPogody.Godzina>, 
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
-                    d.nazwa, Modifier.width(52.dp), style = TextStyle(color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp, stepSize = 0.5.sp),
-                )
+                // opis pod nazwą dnia (w jednej linii był ucięty, jak poprawka 1ab6fc3 na iPhonie)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(d.nazwa, color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    BasicText(
+                        d.opis, style = TextStyle(color = b.slaby, fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 IkonaPogodyStrony(d.ikona, false, 30.dp, opis = d.opis, temp = d.max)
-                Spacer(Modifier.width(8.dp))
-                Text(d.opis, Modifier.weight(1f), color = b.slaby, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (d.opad > 0) "${d.opad}%" else " ", Modifier.width(42.dp), color = niebieski, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 Text(NocPogody.stopnie(d.min), Modifier.width(48.dp), color = b.slaby, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 Text(NocPogody.stopnie(d.max), Modifier.width(48.dp), color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.End)
@@ -906,9 +908,16 @@ private fun KartaMapyZywej(
             wybranyT?.let { t -> sciezki.first[t]?.let { drawPath(it, akcent, style = Stroke(2.5.dp.toPx())) } }
         }
         Column(Modifier.fillMaxWidth().height(wys)) {
-            RzadDymkow(gora, os, warstwa, godzinowa, x, k, f, wybranyT, akcentM, wybierz)
+            // stacja w Lesznie podaje pomiar bez stanu nieba: ikona z pogody „teraz” (ta sama co na scenie),
+            // inaczej z pierwszej godziny, na końcu „cloudy” (jak stanZapas na iPhonie, 1ab6fc3)
+            val ikonaTeraz = m.pogoda?.ikona.orEmpty()
+            val zapas: (SzczegolyPogody.Obszar) -> String = { o ->
+                if (o.terc == mapa.domyslny && ikonaTeraz.isNotEmpty()) ikonaTeraz
+                else o.godziny.firstOrNull()?.stan?.takeIf { it.isNotEmpty() }?.replace("-night", "") ?: "cloudy"
+            }
+            RzadDymkow(gora, os, warstwa, godzinowa, x, k, f, wybranyT, akcentM, zapas, wybierz)
             Spacer(Modifier.weight(1f))
-            RzadDymkow(dol, os, warstwa, godzinowa, x, k, f, wybranyT, akcentM, wybierz)
+            RzadDymkow(dol, os, warstwa, godzinowa, x, k, f, wybranyT, akcentM, zapas, wybierz)
         }
     }
 }
@@ -916,7 +925,7 @@ private fun KartaMapyZywej(
 @Composable
 private fun RzadDymkow(
     lista: List<SzczegolyPogody.Obszar>, os: OsCzasuMapy, warstwa: String, godzinowa: Boolean, x: Double, k: Int, f: Double,
-    wybranyT: String?, akcent: Color, wybierz: (String) -> Unit,
+    wybranyT: String?, akcent: Color, zapas: (SzczegolyPogody.Obszar) -> String, wybierz: (String) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(WYS_DYMKA.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         lista.forEach { o ->
@@ -927,7 +936,7 @@ private fun RzadDymkow(
                 val opisO = NocPogody.opis(v.opis, noc)
                 val jest = o.terc == wybranyT
                 DymekGminy(
-                    o.nazwa, t.first, t.second, v.stan, noc, jest, f, LocalCiemny.current, akcent,
+                    o.nazwa, t.first, t.second, v.stan.ifEmpty { zapas(o) }, noc, jest, f, LocalCiemny.current, akcent,
                     Modifier.weight(1f).fillMaxSize().clickable(role = Role.Button) { wybierz(o.terc) }
                         .clearAndSetSemantics { contentDescription = o.nazwa + ", " + t.first + t.second + ", " + opisO; selected = jest; role = Role.Button },
                 )
