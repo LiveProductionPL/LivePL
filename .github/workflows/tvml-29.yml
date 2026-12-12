@@ -11,6 +11,10 @@ on:
       - "android/narzedzia/zrzuty-tvml29.sh"
       - ".github/workflows/tvml-29.yml"
   workflow_dispatch:
+    inputs:
+      zakres:
+        description: "pelny albo odtwarzanie (tylko ruch ikon i odtwarzanie mapy, sam telefon)"
+        default: pelny
 
 permissions:
   contents: read
@@ -76,10 +80,11 @@ jobs:
           avd-name: telefon
           disable-animations: true
           emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: bash android/narzedzia/zrzuty-tvml29.sh android/tvml/build/outputs/apk/debug/tvml-debug.apk zrzuty/telefon telefon
+          script: bash android/narzedzia/zrzuty-tvml29.sh android/tvml/build/outputs/apk/debug/tvml-debug.apk zrzuty/telefon telefon ${{ inputs.zakres || 'pelny' }}
 
       - name: Zrzuty TVML 2.9 — tablet (Pixel Tablet)
         id: tablet
+        if: inputs.zakres != 'odtwarzanie'
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -94,7 +99,7 @@ jobs:
 
       # zapas, gdy obraz Pixel Tablet jest niedostępny: Nexus 10 ma ten sam ekran 1280 × 800 dp
       - name: Zrzuty TVML 2.9 — tablet (Nexus 10, zapas)
-        if: steps.tablet.outcome == 'failure'
+        if: inputs.zakres != 'odtwarzanie' && steps.tablet.outcome == 'failure'
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:

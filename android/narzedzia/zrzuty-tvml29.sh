@@ -9,6 +9,8 @@ set -uo pipefail
 APK="$1"
 WYJSCIE="$2"
 URZADZENIE="${3:-telefon}"
+# pelny = wszystkie zrzuty; odtwarzanie = tylko ruch ikon i odtwarzanie godzin na mapie (krótki przebieg)
+ZAKRES="${4:-pelny}"
 CZEKAJ="${CZEKAJ:-20}"
 ID=pl.tvml.debug
 mkdir -p "$WYJSCIE"
@@ -85,6 +87,13 @@ start() {
   zrzut "$nazwa"
 }
 
+# przewijanie przy lewym brzegu (w marginesie), żeby palec nie trafił w pasek godzin mapy
+przewin_brzeg() {
+  zywy || koniec "przewijanie"
+  adb shell input swipe $((X / 25)) "$Y" $((X / 25)) $((Y - DY)) 1200
+  sleep 4
+}
+
 przewin() {
   zywy || koniec "przewijanie"
   adb shell input swipe "$X" "$Y" "$X" $((Y - DY)) 1200
@@ -142,6 +151,34 @@ for n in re.finditer(r"<node [^>]*>", sys.stdin.read()):
 
 P="--es ekran pogoda --ez pogodaZakladki true"
 
+# ruchome ikony (dwa zrzuty co sekundę) i odtwarzanie godzin na mapie: ▶, po 4 i 9 s, stop, szybko
+odtwarzanie() {
+  start 29-ruch-a no $P
+  przewin_brzeg
+  zrzut 29-ruch-b
+  sleep 1
+  zrzut 29-ruch-c
+  start 47-mapa-odtwarzanie no $P --es pogodaZakladka mapa --ez mapaGodzinyTest true
+  przewin_brzeg
+  zrzut 47a-mapa-przed
+  if stuknij "Odtwórz godziny" 4; then
+    zrzut 47b-mapa-gra-4s
+    sleep 5
+    zrzut 47c-mapa-gra-9s
+    if stuknij "Zatrzymaj" 3; then zrzut 47d-mapa-stop; fi
+    stuknij "Szybko" 2 || true
+    if stuknij "Odtwórz godziny" 6; then zrzut 47e-mapa-szybko-6s; fi
+  fi
+}
+
+if [ "$ZAKRES" = "odtwarzanie" ]; then
+  odtwarzanie
+  adb shell cmd uimode night no > /dev/null || true
+  kill "$DZIENNIK" 2> /dev/null || true
+  echo "gotowe"
+  exit 0
+fi
+
 # 1) Teraz: scena z datą i imieninami, ostrzeżenia, najbliższe godziny (ruchome ikony), pomiar, słońce, wiersze, widżet
 start 30-teraz no $P
 przewin
@@ -172,12 +209,7 @@ zrzut 43-mapa-pasek
 start 44-mapa-6h no $P --es pogodaZakladka mapa --ez mapaGodzinyTest true --es mapaPozycja 6
 start 45-mapa-12h no $P --es pogodaZakladka mapa --ez mapaGodzinyTest true --es mapaPozycja 12
 start 46-mapa-18h-ciemny yes $P --es pogodaZakladka mapa --ez mapaGodzinyTest true --es mapaPozycja 18
-start 47-mapa-odtwarzanie no $P --es pogodaZakladka mapa --ez mapaGodzinyTest true
-if stuknij "Odtwórz godziny" 5; then
-  zrzut 47b-mapa-gra-5s
-  sleep 6
-  zrzut 47c-mapa-gra-11s
-fi
+odtwarzanie
 start 48-mapa-wiatr no $P --es pogodaZakladka mapa --ez mapaGodzinyTest true
 if stuknij "Wiatr" 4; then zrzut 48b-mapa-wiatr; fi
 if stuknij "Opad" 4; then zrzut 48c-mapa-opad; fi
