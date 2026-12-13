@@ -1038,7 +1038,7 @@ private fun KolumnaGodziny(g: SzczegolyPogody.Godzina) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(NapisyPogody.godzina(g.czas), color = b.tekst, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        IkonaPogodyStrony(g.stan.replace("-night", "").ifEmpty { "cloudy" }, noc, 28.dp)
+        IkonaPogodyStrony(stanDzienny(g.stan).ifEmpty { "cloudy" }, noc, 28.dp)
         Text(NapisyPogody.stopnie(g.temp, 0), color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         val mm = g.opadMm
         val szansa = g.szansaOpadu

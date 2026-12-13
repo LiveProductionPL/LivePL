@@ -283,14 +283,14 @@ fun NajblizszeGodziny(teraz: Pogoda?, godziny: List<SzczegolyPogody.Godzina>, dn
         val g0 = godziny[0]
         add(
             Kolumna(
-                tw("app.wx29.now", "Teraz", "Now", "Зараз"), teraz?.ikona?.ifEmpty { null } ?: g0.stan.replace("-night", ""),
+                tw("app.wx29.now", "Teraz", "Now", "Зараз"), teraz?.ikona?.ifEmpty { null } ?: stanDzienny(g0.stan),
                 teraz?.let { !it.dzien } ?: (NocPogody.f(ZonedDateTime.now(Daty.strefa), dni) >= 0.5), teraz?.temperatura ?: g0.temp, g0.szansaOpadu,
             ),
         )
         for (i in 1 until min(6, godziny.size)) {
             val g = godziny[i]
             val d = g.czas ?: ZonedDateTime.now(Daty.strefa)
-            add(Kolumna(NocPogody.wLesznie(d).hour.toString(), g.stan.replace("-night", ""), NocPogody.f(d, dni) >= 0.5, g.temp, g.szansaOpadu))
+            add(Kolumna(NocPogody.wLesznie(d).hour.toString(), stanDzienny(g.stan), NocPogody.f(d, dni) >= 0.5, g.temp, g.szansaOpadu))
         }
     }
     Column(Modifier.fillMaxWidth().kartaPogody(b).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -387,7 +387,7 @@ private fun WierszGodziny(g: SzczegolyPogody.Godzina, pierwsza: Boolean, dni: Ma
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = opis }, verticalAlignment = Alignment.CenterVertically) {
         Text(czas, Modifier.width(54.dp), color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Spacer(Modifier.width(8.dp))
-        IkonaPogodyStrony(g.stan.replace("-night", "").ifEmpty { "cloudy" }, noc, 30.dp)
+        IkonaPogodyStrony(stanDzienny(g.stan).ifEmpty { "cloudy" }, noc, 30.dp)
         Spacer(Modifier.weight(1f).widthIn(min = 4.dp))
         Text(NocPogody.stopnie(g.temp), Modifier.widthIn(min = 52.dp), color = b.tekst, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Spacer(Modifier.width(8.dp))
@@ -469,7 +469,7 @@ fun ListaDni14(dni: List<Pogoda.Dzien>, godziny: List<SzczegolyPogody.Godzina>, 
                         val noc = NocPogody.f(g.czas ?: ZonedDateTime.now(Daty.strefa), slonce) >= 0.5
                         Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(NapisyPogody.godzina(g.czas), color = b.slaby, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            IkonaPogodyStrony(g.stan.replace("-night", "").ifEmpty { "cloudy" }, noc, 28.dp)
+                            IkonaPogodyStrony(stanDzienny(g.stan).ifEmpty { "cloudy" }, noc, 28.dp)
                             Text(NocPogody.stopnie(g.temp), color = b.tekst, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Text(g.szansaOpadu?.let { "$it%" } ?: " ", color = niebieski, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -641,6 +641,13 @@ private const val WYS_DYMKA = 94
 private const val ODSTEP_DYMKA = 18
 private const val POWIAT_29 = "3013"
 
+/**
+ * Stan bez wariantu nocnego (noc liczy NocPogody): „clear-night” → „clear”, „cloudy-night” → „cloudy”,
+ * ale „partly-night” → „partly-cloudy” (samo odcięcie dawało „partly”, którego nie ma w zestawie ikon,
+ * i nocą z chmurami rysował się czysty księżyc). 1:1 z iOS.
+ */
+fun stanDzienny(stan: String): String = if (stan == "partly-night") "partly-cloudy" else stan.replace("-night", "")
+
 /** pozycja 0 = pomiar teraz, dalej godziny z serwera (hourly48[k]) */
 class WartosciGodziny(
     val temp: Double?, val odcz: Double?, val wiatr: Double?, val porywy: Double?, val opad: Double?, val szansa: Int?, val stan: String, val opis: String,
@@ -649,9 +656,9 @@ class WartosciGodziny(
 fun wartosciGminy(o: SzczegolyPogody.Obszar, k: Int): WartosciGodziny {
     if (k > 0 && k < o.godziny.size) {
         val g = o.godziny[k]
-        return WartosciGodziny(g.temp, g.odczuwalna, g.wiatr, g.porywy, g.opadMm, g.szansaOpadu, g.stan.replace("-night", ""), g.opis)
+        return WartosciGodziny(g.temp, g.odczuwalna, g.wiatr, g.porywy, g.opadMm, g.szansaOpadu, stanDzienny(g.stan), g.opis)
     }
-    return WartosciGodziny(o.temp, o.odczuwalna, o.wiatr, o.porywy, o.natezenie, o.godziny.firstOrNull()?.szansaOpadu, o.stan.replace("-night", ""), o.opis)
+    return WartosciGodziny(o.temp, o.odczuwalna, o.wiatr, o.porywy, o.natezenie, o.godziny.firstOrNull()?.szansaOpadu, stanDzienny(o.stan), o.opis)
 }
 
 /**
@@ -913,7 +920,7 @@ private fun KartaMapyZywej(
             val ikonaTeraz = m.pogoda?.ikona.orEmpty()
             val zapas: (SzczegolyPogody.Obszar) -> String = { o ->
                 if (o.terc == mapa.domyslny && ikonaTeraz.isNotEmpty()) ikonaTeraz
-                else o.godziny.firstOrNull()?.stan?.takeIf { it.isNotEmpty() }?.replace("-night", "") ?: "cloudy"
+                else o.godziny.firstOrNull()?.stan?.takeIf { it.isNotEmpty() }?.let(::stanDzienny) ?: "cloudy"
             }
             RzadDymkow(gora, os, warstwa, godzinowa, x, k, f, wybranyT, akcentM, zapas, wybierz)
             Spacer(Modifier.weight(1f))
