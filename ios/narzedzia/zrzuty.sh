@@ -124,6 +124,7 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 53-tvml-tydzien light -ekran tydzien -tvml-jezyk pl
   zrzut 54-tvml-tydzien-noc dark -ekran tydzien -tvml-jezyk en
   zrzut 55-tvml-tydzien-uk light -ekran tydzien -tvml-jezyk uk
+  zrzut 56-tvml-tydzien-poprzednie light -ekran tydzien -tydzien-lista YES -tvml-jezyk pl
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

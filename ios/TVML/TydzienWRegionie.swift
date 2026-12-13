@@ -4,7 +4,7 @@ import AVKit
 // TVML 2.10: blok Startu „Tydzień w regionie” (type „tydzien”, Panel-TVML#391, GET /api/v1/week).
 // Karol 13.12: „Dojdzie też na stronie głównej nowy segment tydzień w regionie”, „daj tydzień w regionie przed wideo
 // wyróżnione”, „Ale tylko w telefonach”. Miejsce bloku ustawia serwer (home[]), aplikacja pokazuje go tam, gdzie przyjdzie.
-// Wygląd jak na tvml.pl: najnowszy odcinek duży z plakietką „Najnowszy”, starsze w karuzeli; nad tytułem daty tygodnia.
+// Na Starcie tylko najnowszy odcinek (duży, z plakietką „Najnowszy”), starsze po stuknięciu „Poprzednie odcinki”.
 // Film (MP4 ok. 60 MB) rusza dopiero po stuknięciu, w odtwarzaczu systemu na pełnym ekranie w poziomie.
 
 /// Jeden odcinek z /api/v1/week: {id, tytul, dzien, od, do, url, plakat, rozmiar}.
@@ -68,13 +68,14 @@ extension Magazyn {
     }
 }
 
-/// Zawartość bloku: duży kafel najnowszego odcinka i karuzela starszych.
+/// Zawartość bloku: duży kafel najnowszego odcinka i przycisk „Poprzednie odcinki” (okno z resztą).
 struct BlokTygodnia: View {
     @EnvironmentObject private var m: Magazyn
     let blok: BlokStartu
     /// iPad: szerokość kolumny Startu (0 na iPhonie)
     @Environment(\.szerokoscKolumny) private var kolumna
     @State private var odtwarzany: OdcinekTygodnia?
+    @State private var poprzednie = false
 
     private var nazwa: String {
         // serwer nie tłumaczy tytułu bloku: domyślny polski zamieniamy na nazwę w języku aplikacji
@@ -83,7 +84,6 @@ struct BlokTygodnia: View {
     }
 
     var body: some View {
-        let lista = Array(m.tydzien.prefix(min(max(blok.limit > 0 ? blok.limit : 7, 1), 30)))
         VStack(alignment: .leading, spacing: 12) {
             if let pierwszy = lista.first {
                 if !blok.ukryjTytul { Naglowek(tytul: nazwa) }
@@ -91,20 +91,55 @@ struct BlokTygodnia: View {
                     KafelTygodnia(odcinek: pierwszy, szerokosc: kolumna > 0 ? kolumna : min(UIScreen.main.bounds.width, 760) - 32, najnowszy: true)
                 }
                 .buttonStyle(.plain)
+                // Karol 13.12: „Tylko ostatni odcinek chce by byl na startowej stronie ale jak ktos kilknie na poprzednie
+                // odcinki to pokaze reszte”: starsze odcinki w osobnym oknie, nie na Starcie
                 let starsze = Array(lista.dropFirst())
                 if !starsze.isEmpty {
-                    KaruzelaPozioma(liczba: starsze.count) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(starsze) { o in
-                                Button { odtwarzany = o } label: { KafelTygodnia(odcinek: o, szerokosc: kolumna >= 600 ? 300 : 220) }
-                                    .buttonStyle(.plain)
-                            }
-                        }
+                    Button { poprzednie = true } label: {
+                        Text(NapisyPogody.t("app.week.previous", "Poprzednie odcinki", "Previous episodes", "Попередні випуски"))
+                            .czcionka(14, .semibold)
                     }
                 }
             }
         }
         .task { if m.tydzien.isEmpty { await m.wczytajTydzien(limit: blok.limit) } }
+        // zrzut CI: -tydzien-lista YES otwiera od razu okno poprzednich odcinków
+        .onAppear { if UserDefaults.standard.bool(forKey: "tydzien-lista") && m.tydzien.count > 1 { poprzednie = true } }
+        .onChange(of: m.tydzien.count) { _, n in if UserDefaults.standard.bool(forKey: "tydzien-lista") && n > 1 { poprzednie = true } }
+        .sheet(isPresented: $poprzednie) { PoprzednieOdcinki(odcinki: Array(lista.dropFirst())) }
+        .fullScreenCover(item: $odtwarzany) { o in OdtwarzaczPliku(adres: o.url, poziomo: true) }
+    }
+
+    /// Odcinki bloku: tyle, ile ustawia panel (props.limit, domyślnie 7, najwyżej 30), najnowszy pierwszy.
+    private var lista: [OdcinekTygodnia] { Array(m.tydzien.prefix(min(max(blok.limit > 0 ? blok.limit : 7, 1), 30))) }
+}
+
+/// Okno „Poprzednie odcinki”: starsze odcinki jeden pod drugim (jak na tvml.pl w telefonie), film po stuknięciu.
+/// Ile ich jest, ustawia panel (props.limit bloku, domyślnie 7 razem z najnowszym).
+struct PoprzednieOdcinki: View {
+    @Environment(\.dismiss) private var zamknij
+    let odcinki: [OdcinekTygodnia]
+    @State private var odtwarzany: OdcinekTygodnia?
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 22) {
+                        ForEach(odcinki) { o in
+                            Button { odtwarzany = o } label: { KafelTygodnia(odcinek: o, szerokosc: min(geo.size.width, 760) - 32) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .background(Barwy.tlo)
+            .navigationTitle(NapisyPogody.t("app.week.previous", "Poprzednie odcinki", "Previous episodes", "Попередні випуски"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Napisy.t("app.done", "Gotowe")) { zamknij() } } }
+        }
         .fullScreenCover(item: $odtwarzany) { o in OdtwarzaczPliku(adres: o.url, poziomo: true) }
     }
 }
