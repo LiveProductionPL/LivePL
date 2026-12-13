@@ -549,6 +549,7 @@ struct NaZywo: View {
     // wysokość paska rośnie razem z tekstem (40 pt przy domyślnej wielkości)
     @ScaledMetric(relativeTo: .footnote) private var wysokosc: CGFloat = 40
     @State private var szerokosc: CGFloat = 1
+    @State private var zegar = ZegarPaska()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -574,20 +575,17 @@ struct NaZywo: View {
                             .contentShape(Rectangle())
                             .onTapGesture { if let pierwszy = m.pasek.first { m.otworz(pierwszy) } }
                     } else {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { kontekst in
-                        let przesuniecie = CGFloat(kontekst.date.timeIntervalSinceReferenceDate * 40).truncatingRemainder(dividingBy: szerokosc + 60)
-                        // każda wiadomość to osobny przycisk z własnym artykułem (wcześniej cały pasek otwierał jeden)
-                        HStack(spacing: 0) {
-                            ForEach(Array(m.pasek.enumerated()), id: \.offset) { i, a in
-                                if i > 0 { Text("     •     ").czcionka(13, .semibold).foregroundStyle(Barwy.tekst) }
-                                Button { m.otworz(a) } label: {
-                                    Text(a.tytul).czcionka(13, .semibold).foregroundStyle(Barwy.tekst)
-                                }
-                                .buttonStyle(.plain)
-                            }
+                    // Karol 13.12: „Pasek w najnowsze skacze nie rusza się płynnie”. Teraz krok w każdej klatce ekranu
+                    // (wcześniej najwyżej 30 razy na sekundę), położenie rośnie o czas od poprzedniej klatki, więc nowa lista
+                    // z serwera nie przestawia paska, a dwie kopie listy dają pętlę bez szwu (1:1 z Androidem).
+                    TimelineView(.animation) { kontekst in
+                        let przesuniecie = zegar.krok(kontekst.date, okres: szerokosc + 60)
+                        HStack(spacing: 60) {
+                            WiadomosciPaska(pasek: m.pasek)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { szerokosc = max(1, $0) }
+                            WiadomosciPaska(pasek: m.pasek).accessibilityHidden(true)
                         }
                         .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { szerokosc = max(1, $0) }
                         .offset(x: 10 - przesuniecie)
                     }
                     }
@@ -599,6 +597,40 @@ struct NaZywo: View {
         .overlay(alignment: .bottom) { Barwy.ramka.frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(m.pasekNaZywo ? Napisy.t("app.live", "Na żywo") : m.etykietaPaska)
+    }
+}
+
+/// Położenie paska NAJNOWSZE: rośnie o czas od poprzedniej klatki (40 pt/s). Klasa, bo zmiana nie ma przerysowywać widoku.
+/// Przerwa dłuższa niż 0,1 s (aplikacja w tle) nie przeskakuje paska, tylko jedzie on dalej z tego samego miejsca.
+final class ZegarPaska {
+    private var polozenie: CGFloat = 0
+    private var ostatnio: Date?
+
+    func krok(_ teraz: Date, okres: CGFloat) -> CGFloat {
+        let dt = ostatnio.map { min(max(teraz.timeIntervalSince($0), 0), 0.1) } ?? 0
+        ostatnio = teraz
+        polozenie = (polozenie + CGFloat(dt) * 40).truncatingRemainder(dividingBy: max(okres, 1))
+        return polozenie
+    }
+}
+
+/// Jedna kopia wiadomości paska. Osobny widok z równą listą, więc SwiftUI nie buduje go od nowa w każdej klatce.
+/// Każda wiadomość to osobny przycisk z własnym artykułem.
+struct WiadomosciPaska: View {
+    @EnvironmentObject private var m: Magazyn
+    let pasek: [Artykul]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(pasek.enumerated()), id: \.offset) { i, a in
+                if i > 0 { Text("     •     ").czcionka(13, .semibold).foregroundStyle(Barwy.tekst) }
+                Button { m.otworz(a) } label: {
+                    Text(a.tytul).czcionka(13, .semibold).foregroundStyle(Barwy.tekst)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize()
     }
 }
 
