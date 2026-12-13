@@ -3,7 +3,8 @@ import AVKit
 
 // TVML 2.10: blok Startu „Tydzień w regionie” (type „tydzien”, Panel-TVML#391, GET /api/v1/week).
 // Karol 13.12: „Dojdzie też na stronie głównej nowy segment tydzień w regionie”, „daj tydzień w regionie przed wideo
-// wyróżnione”, „Ale tylko w telefonach”. Miejsce bloku ustawia serwer (home[]), aplikacja pokazuje go tam, gdzie przyjdzie.
+// wyróżnione”, „Ale tylko w telefonach”, potem w czacie iOS „daj moze za aktualnosciami ok ?”. Miejsce bloku ustawia serwer
+// (home[]), aplikacja pokazuje go tam, gdzie przyjdzie — przesunięcie w panelu nie wymaga nowej wersji.
 // Na Starcie tylko najnowszy odcinek (duży, z plakietką „Najnowszy”), starsze po stuknięciu „Poprzednie odcinki”.
 // Film (MP4 ok. 60 MB) rusza dopiero po stuknięciu, w odtwarzaczu systemu na pełnym ekranie w poziomie.
 
