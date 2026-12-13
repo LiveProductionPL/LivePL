@@ -109,7 +109,8 @@ struct BlokTygodnia: View {
     }
 }
 
-/// Kafel odcinka: kadr 16:9 z ▶ (i plakietką „Najnowszy”), pod nim daty tygodnia z wielkością pliku i tytuł.
+/// Kafel odcinka: kadr 16:9 z ▶ (plakietka „Najnowszy” w lewym górnym rogu, wielkość pliku w prawym dolnym),
+/// pod nim daty tygodnia i tytuł.
 struct KafelTygodnia: View {
     @EnvironmentObject private var m: Magazyn
     let odcinek: OdcinekTygodnia
@@ -133,10 +134,21 @@ struct KafelTygodnia: View {
                         .background(m.motyw.akcent, in: Capsule())
                         .padding(10)
                 }
+                // wielkość pliku w rogu kadru (na małych kafelkach nie mieściła się obok dat)
+                if let mb = odcinek.megabajty {
+                    Text(mb)
+                        .czcionka(11, .bold).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                        .padding(8)
+                        .frame(width: szerokosc, height: szerokosc * 9 / 16, alignment: .bottomTrailing)
+                }
             }
-            Text(podpis)
-                .czcionka(12, .semibold).foregroundStyle(Barwy.slaby).lineLimit(1)
-                .padding(.top, 2)
+            if !odcinek.daty.isEmpty {
+                Text(odcinek.daty)
+                    .czcionka(12, .semibold).foregroundStyle(Barwy.slaby).lineLimit(1).minimumScaleFactor(0.85)
+                    .padding(.top, 2)
+            }
             Text(odcinek.tytulWJezyku)
                 .czcionka(najnowszy ? 16 : 13, najnowszy ? .bold : .semibold)
                 .foregroundStyle(Barwy.tekst).lineLimit(2).multilineTextAlignment(.leading)
@@ -145,14 +157,6 @@ struct KafelTygodnia: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(opisDostepny)
         .accessibilityHint(NapisyPogody.t("app.week.playHint", "Odtwarza film", "Plays the video", "Відтворює відео"))
-    }
-
-    /// „7–13 grudnia 2026 · 59 MB”
-    private var podpis: String {
-        var czesci: [String] = []
-        if !odcinek.daty.isEmpty { czesci.append(odcinek.daty) }
-        if let mb = odcinek.megabajty { czesci.append(mb) }
-        return czesci.joined(separator: " · ")
     }
 
     private var opisDostepny: String {
