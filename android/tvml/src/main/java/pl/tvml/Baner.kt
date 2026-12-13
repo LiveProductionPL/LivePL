@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -72,6 +73,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Czas animacji w sekundach (do scen rysowanych na płótnie), ok. 30 klatek na sekundę. */
@@ -287,25 +289,43 @@ fun NaZywo(m: Magazyn) {
 /**
  * Wiadomości paska przesuwane w lewo (40 dp na sekundę), w pętli. Przesunięcie zmienia położenie wierszy, a nie tylko
  * rysunek, więc stuknięcie trafia w tę wiadomość, którą widać; kopia do zapętlenia wskazuje te same artykuły.
+ *
+ * Karol 13.12: „pasek w Najnowsze skacze, nie rusza się płynnie”. Wcześniej zegar szedł ok. 25 razy na sekundę
+ * w nierównych odstępach, a każde odświeżenie danych (nowe obiekty tych samych artykułów, np. najpierw z pamięci
+ * telefonu, a sekundę później z serwera) zaczynało pasek od początku. Teraz położenie rośnie w każdej klatce ekranu
+ * o czas od poprzedniej klatki i nie zależy od listy: te same tytuły jadą dalej bez przerwy.
  */
 @Composable
 private fun PrzewijaneWiadomosci(lista: List<Artykul>, modifier: Modifier) {
     val gestosc = LocalDensity.current
     var szerokoscPola by remember { mutableIntStateOf(0) }
-    var szerokoscTekstu by remember(lista) { mutableIntStateOf(0) }
+    var szerokoscTekstu by remember { mutableIntStateOf(0) }
     val przewijaj = szerokoscPola in 1 until szerokoscTekstu
     val odstep = 60.dp
     val odstepPx = with(gestosc) { odstep.roundToPx() }
     val predkosc = with(gestosc) { 40.dp.toPx() }
-    val czas = if (przewijaj) czasAnimacji() else null
-    val start = remember(lista, przewijaj) { System.nanoTime() / 1e9 }
+    val okres = szerokoscTekstu + odstepPx
+    val polozenie = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(przewijaj, okres, predkosc) {
+        if (!przewijaj) {
+            polozenie.floatValue = 0f
+            return@LaunchedEffect
+        }
+        var poprzednia = androidx.compose.runtime.withFrameNanos { it }
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { t ->
+                // po powrocie z tła (klatki stały) bez skoku: najwyżej 0,1 s ruchu na klatkę
+                val dt = ((t - poprzednia) / 1e9f).coerceIn(0f, 0.1f)
+                poprzednia = t
+                polozenie.floatValue = (polozenie.floatValue + dt * predkosc) % okres
+            }
+        }
+    }
     Box(modifier.clipToBounds().onSizeChanged { szerokoscPola = it.width }, contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.fillMaxHeight().wrapContentWidth(Alignment.Start, unbounded = true).offset {
-                // czytane przy rozmieszczaniu, więc animacja nie przebudowuje paska co klatkę
-                val okres = szerokoscTekstu + odstepPx
-                val t = (czas?.value ?: start) - start
-                IntOffset(if (przewijaj && okres > 0) -((t * predkosc) % okres).toInt() else 0, 0)
+                // czytane przy rozmieszczaniu, więc ruch nie przebudowuje paska co klatkę
+                IntOffset(if (przewijaj) -polozenie.floatValue.roundToInt() else 0, 0)
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
