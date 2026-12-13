@@ -1062,7 +1062,7 @@ struct Prognoza48h: View {
         let noc = g.stan.contains("night")
         return VStack(spacing: 4) {
             Text(NapisyPogody.godzina(g.czas)).czcionka(12, .semibold).foregroundStyle(Barwy.tekst)
-            IkonaRysowana(stan: g.stan.replacingOccurrences(of: "-night", with: ""), noc: noc)
+            IkonaRysowana(stan: NocPogody.bezNocy(g.stan), noc: noc)
                 .frame(width: 28, height: 28).accessibilityHidden(true)
             Text(NapisyPogody.stopnie(g.temp, 0)).czcionka(14, .bold).foregroundStyle(Barwy.tekst)
             Group {

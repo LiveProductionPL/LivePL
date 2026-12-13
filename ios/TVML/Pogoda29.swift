@@ -114,6 +114,12 @@ enum NocPogody {
         return w.prefix(1).uppercased() + w.dropFirst() + String(format: " %d.%02d", c.day ?? 0, c.month ?? 0)
     }
 
+    /// Stan godziny bez nocnej końcówki (noc liczymy sami ze wschodu i zachodu): „partly-night” → „partly-cloudy”,
+    /// „clear-night” → „clear”, „cloudy-night” → „cloudy”. Samo odcięcie dawało „partly”, którego nie ma w ikonach (był czysty księżyc).
+    static func bezNocy(_ s: String) -> String {
+        s == "partly-night" ? "partly-cloudy" : s.replacingOccurrences(of: "-night", with: "")
+    }
+
     /// W nocy nie ma „słonecznie” (opisy z serwera po polsku).
     static func opis(_ o: String, noc: Bool) -> String {
         guard noc, Jezyk.biezacy == "pl" else { return o }
@@ -149,7 +155,7 @@ struct NajblizszeGodziny: View {
     private var kolumny: [Kolumna] {
         guard !godziny.isEmpty else { return [] }
         let g0 = godziny[0]
-        let stan0: String = teraz?.ikona ?? g0.stan.replacingOccurrences(of: "-night", with: "")
+        let stan0: String = teraz?.ikona ?? NocPogody.bezNocy(g0.stan)
         var noc0: Bool = NocPogody.f(.now, dni) >= 0.5
         if let p = teraz { noc0 = !p.dzien }
         var temp0: Double? = g0.temp
@@ -160,7 +166,7 @@ struct NajblizszeGodziny: View {
             let g = godziny[i]
             let d = g.czas ?? .now
             k.append(Kolumna(id: i, etykieta: String(NocPogody.kal.component(.hour, from: d)),
-                             stan: g.stan.replacingOccurrences(of: "-night", with: ""), noc: NocPogody.f(d, dni) >= 0.5,
+                             stan: NocPogody.bezNocy(g.stan), noc: NocPogody.f(d, dni) >= 0.5,
                              temp: g.temp, szansa: g.szansaOpadu))
         }
         return k
@@ -254,7 +260,7 @@ struct ListaGodzin: View {
         let czas = pierwsza ? NapisyPogody.t("app.wx29.now", "Teraz", "Now", "Зараз") : NapisyPogody.godzina(g.czas)
         return HStack(spacing: 8) {
             Text(czas).czcionka(15, .semibold).foregroundStyle(Barwy.tekst).frame(width: 54, alignment: .leading)
-            IkonaRysowana(stan: g.stan.replacingOccurrences(of: "-night", with: ""), noc: noc).frame(width: 30, height: 30).accessibilityHidden(true)
+            IkonaRysowana(stan: NocPogody.bezNocy(g.stan), noc: noc).frame(width: 30, height: 30).accessibilityHidden(true)
             Spacer(minLength: 4)
             Text(NocPogody.stopnie(g.temp)).czcionka(17, .bold).foregroundStyle(Barwy.tekst).frame(minWidth: 52, alignment: .trailing)
             VStack(alignment: .trailing, spacing: 0) {
@@ -354,7 +360,7 @@ struct ListaDni14: View {
                     let noc = NocPogody.f(g.czas ?? .now, slonce) >= 0.5
                     VStack(spacing: 3) {
                         Text(NapisyPogody.godzina(g.czas)).czcionka(12, .semibold).foregroundStyle(Barwy.slaby)
-                        IkonaRysowana(stan: g.stan.replacingOccurrences(of: "-night", with: ""), noc: noc).frame(width: 28, height: 28)
+                        IkonaRysowana(stan: NocPogody.bezNocy(g.stan), noc: noc).frame(width: 28, height: 28)
                         Text(NocPogody.stopnie(g.temp)).czcionka(13, .bold).foregroundStyle(Barwy.tekst)
                         Text(g.szansaOpadu.map { "\($0)%" } ?? " ").czcionka(11, .semibold).foregroundStyle(KoloryMapy.niebieski)
                     }
@@ -866,7 +872,7 @@ struct MapaZywa: View {
     /// Stacja w Lesznie podaje pomiar bez stanu nieba: ikona z pogody „teraz” (ta sama co na scenie), inaczej z pierwszej godziny.
     private func stanZapas(_ o: SzczegolyPogody.Obszar) -> String {
         if o.terc == mapa.domyslny, let p = m.pogoda, !p.ikona.isEmpty { return p.ikona }
-        if let g = o.godziny.first, !g.stan.isEmpty { return g.stan.replacingOccurrences(of: "-night", with: "") }
+        if let g = o.godziny.first, !g.stan.isEmpty { return NocPogody.bezNocy(g.stan) }
         return "cloudy"
     }
 
@@ -959,10 +965,10 @@ struct MapaZywa: View {
         if k > 0, k < o.godziny.count {
             let g = o.godziny[k]
             return WartosciGodziny(temp: g.temp, odcz: g.odczuwalna, wiatr: g.wiatr, porywy: g.porywy, opad: g.opadMm, szansa: g.szansaOpadu,
-                                   stan: g.stan.replacingOccurrences(of: "-night", with: ""), opis: g.opis)
+                                   stan: NocPogody.bezNocy(g.stan), opis: g.opis)
         }
         return WartosciGodziny(temp: o.temp, odcz: o.odczuwalna, wiatr: o.wiatr, porywy: o.porywy, opad: o.natezenie,
-                               szansa: o.godziny.first?.szansaOpadu, stan: o.stan.replacingOccurrences(of: "-night", with: ""), opis: o.opis)
+                               szansa: o.godziny.first?.szansaOpadu, stan: NocPogody.bezNocy(o.stan), opis: o.opis)
     }
 
     /// liczba płynnie między godzinami
