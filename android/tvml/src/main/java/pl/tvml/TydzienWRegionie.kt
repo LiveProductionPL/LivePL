@@ -44,7 +44,7 @@ import org.json.JSONObject
  * wyróżnione”, „Ale tylko w telefonach”. Miejsce bloku ustawia serwer (home[]), aplikacja pokazuje go tam, gdzie przyjdzie.
  * Na Starcie tylko najnowszy odcinek (duży, z plakietką „Najnowszy”), starsze po stuknięciu „Poprzednie odcinki” w oknie
  * od dołu, jeden pod drugim (Karol 13.12: „Tylko ostatni odcinek chce by byl na startowej stronie ale jak ktos kilknie na
- * poprzednie odcinki to pokaze reszte”, iOS 9e7a781). Nad tytułem daty tygodnia, wielkość pliku w rogu kadru. Film (MP4 ok. 60 MB) rusza dopiero po stuknięciu, na pełnym ekranie w poziomie.
+ * poprzednie odcinki to pokaze reszte”, iOS 9e7a781). Nad tytułem daty tygodnia. Bez wielkości pliku (Karol 14.12: „Tak, usuń”, iOS 8e3d5bb). Film (MP4 ok. 60 MB) rusza dopiero po stuknięciu, na pełnym ekranie w poziomie.
  */
 
 /** Jeden odcinek z /api/v1/week: {id, tytul, dzien, od, do, url, plakat, rozmiar}. */
@@ -71,11 +71,6 @@ class OdcinekTygodnia private constructor(
             val ms = { d: java.time.LocalDate -> d.atStartOfDay(Daty.strefa).toInstant().toEpochMilli() }
             f.format(android.icu.util.DateInterval(ms(a), ms(b)), StringBuffer(), java.text.FieldPosition(0)).toString()
         }.getOrDefault("")
-
-    /** Wielkość pliku, żeby było widać, ile danych zużyje film: „57 MB”. */
-    val megabajty: String?
-        get() = if (rozmiar <= 0) null
-        else "${maxOf(1L, Math.round(rozmiar / 1_000_000.0))} " + tw("app.week.mb", "MB", "MB", "МБ")
 
     /** Tytuł do pokazania: po polsku z serwera; w en i uk nazwa bloku w tym języku (daty są wiersz wyżej). */
     val tytulWJezyku: String
@@ -150,14 +145,14 @@ fun PoprzednieOdcinkiArkusz(m: Magazyn) {
     }
 }
 
-/** Kafel odcinka: kadr 16:9 z ▶ (plakietka „Najnowszy” w lewym górnym rogu, wielkość pliku w prawym dolnym), pod nim daty i tytuł. */
+/** Kafel odcinka: kadr 16:9 z ▶ (plakietka „Najnowszy” w lewym górnym rogu), pod nim daty i tytuł. */
 @Composable
 private fun KafelTygodnia(m: Magazyn, o: OdcinekTygodnia, najnowszy: Boolean, modifier: Modifier) {
     val b = LocalBarwy.current
     val ciemny = LocalCiemny.current
     val najnowszyNapis = tw("app.week.latest", "Najnowszy", "Latest", "Найновіший")
     val podpowiedz = tw("app.week.playHint", "Odtwarza film", "Plays the video", "Відтворює відео")
-    val opis = listOfNotNull(najnowszyNapis.takeIf { najnowszy }, o.tytulWJezyku, o.daty.ifEmpty { null }, o.megabajty).joinToString(", ")
+    val opis = listOfNotNull(najnowszyNapis.takeIf { najnowszy }, o.tytulWJezyku, o.daty.ifEmpty { null }).joinToString(", ")
     val odtworz = { m.plikFilmu = o.url }
     Column(
         modifier.clickable(role = Role.Button, onClickLabel = podpowiedz) { odtworz() }
@@ -181,15 +176,6 @@ private fun KafelTygodnia(m: Magazyn, o: OdcinekTygodnia, najnowszy: Boolean, mo
                     Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50)).background(m.motyw.akcent.w(ciemny))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     color = m.motyw.napisNaAkcencie.w(ciemny), fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                )
-            }
-            // wielkość pliku w rogu kadru (na małych kafelkach nie mieściła się obok dat; iOS e9c5384)
-            o.megabajty?.let { mb ->
-                Text(
-                    mb,
-                    Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 )
             }
         }
