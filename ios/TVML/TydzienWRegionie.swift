@@ -18,7 +18,7 @@ struct OdcinekTygodnia: Identifiable, Hashable {
     let url: URL
     /// kadr z 15. sekundy; nil, gdy serwer go jeszcze nie zrobił (wtedy klatka z filmu)
     let plakat: URL?
-    /// bajty pliku (0, gdy brak)
+    /// bajty pliku (0, gdy brak); od 2.11 nie pokazywane (Karol 14.12), zostaje w modelu na przyszłość
     let rozmiar: Int64
 
     init?(_ j: Slownik) {
@@ -45,13 +45,6 @@ struct OdcinekTygodnia: Identifiable, Hashable {
         f.timeZone = wejscie.timeZone
         f.dateTemplate = "dMMMMy"
         return f.string(from: a, to: b)
-    }
-
-    /// Wielkość pliku, żeby było widać, ile danych zużyje film: „57 MB”.
-    var megabajty: String? {
-        guard rozmiar > 0 else { return nil }
-        let mb = max(1, Int((Double(rozmiar) / 1_000_000).rounded()))
-        return "\(mb) " + NapisyPogody.t("app.week.mb", "MB", "MB", "МБ")
     }
 
     /// Tytuł do pokazania: po polsku z serwera; w en i uk nazwa bloku w tym języku (daty są wiersz wyżej).
@@ -145,8 +138,7 @@ struct PoprzednieOdcinki: View {
     }
 }
 
-/// Kafel odcinka: kadr 16:9 z ▶ (plakietka „Najnowszy” w lewym górnym rogu, wielkość pliku w prawym dolnym),
-/// pod nim daty tygodnia i tytuł.
+/// Kafel odcinka: kadr 16:9 z ▶ (plakietka „Najnowszy” w lewym górnym rogu), pod nim daty tygodnia i tytuł.
 struct KafelTygodnia: View {
     @EnvironmentObject private var m: Magazyn
     let odcinek: OdcinekTygodnia
@@ -170,15 +162,7 @@ struct KafelTygodnia: View {
                         .background(m.motyw.akcent, in: Capsule())
                         .padding(10)
                 }
-                // wielkość pliku w rogu kadru (na małych kafelkach nie mieściła się obok dat)
-                if let mb = odcinek.megabajty {
-                    Text(mb)
-                        .czcionka(11, .bold).foregroundStyle(.white)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
-                        .padding(8)
-                        .frame(width: szerokosc, height: szerokosc * 9 / 16, alignment: .bottomTrailing)
-                }
+                // bez wielkości pliku (Karol 14.12: „Tak, usuń” — wyglądała dziwnie, na tvml.pl jej nie ma)
             }
             if !odcinek.daty.isEmpty {
                 Text(odcinek.daty)
@@ -200,7 +184,6 @@ struct KafelTygodnia: View {
         if najnowszy { czesci.append(NapisyPogody.t("app.week.latest", "Najnowszy", "Latest", "Найновіший")) }
         czesci.append(odcinek.tytulWJezyku)
         if !odcinek.daty.isEmpty { czesci.append(odcinek.daty) }
-        if let mb = odcinek.megabajty { czesci.append(mb) }
         return czesci.joined(separator: ", ")
     }
 }
