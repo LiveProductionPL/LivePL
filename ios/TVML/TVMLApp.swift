@@ -34,7 +34,7 @@ struct Glowny: View {
     /// TVML 2.8: zrzut -ekran widzety (wszystkie rozmiary widżetu) i -ekran jak-dodac (instrukcja)
     @State private var galeriaWidzetow = false
     @State private var instrukcjaWidzetu = false
-    /// TVML 2.10: zrzut -ekran tydzien (blok „Tydzień w regionie” na górze Startu)
+    /// TVML 2.10: zrzut -ekran tydzien -start-przewin tydzien (blok „Tydzień w regionie” w swoim miejscu na Starcie)
     /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
     @State private var blokiZrzutu: [BlokTresci]?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
@@ -170,11 +170,13 @@ struct Glowny: View {
                 }
                 blokiZrzutu = b
             case "tydzien":
-                // zrzut TVML 2.10: blok „Tydzień w regionie” z prawdziwymi odcinkami na górze Startu (w panelu jeszcze go nie ma)
-                if let b = BlokStartu(["id": "tydzien-zrzut", "type": "tydzien", "title": "Tydzień w regionie", "props": ["limit": 7] as Slownik]) {
-                    m.bloki.insert(b, at: 0)
-                    await m.wczytajTydzien(limit: 7)
+                // zrzut TVML 2.10: blok „Tydzień w regionie” w miejscu z panelu (przed „Wideo wyróżnione”), Start przewinięty
+                // do niego przez -start-przewin tydzien; gdyby panel go nie miał, wstawiany przed pierwsze wideo
+                if !m.bloki.contains(where: { $0.typ == "tydzien" }),
+                   let b = BlokStartu(["id": "tydzien-zrzut", "type": "tydzien", "title": "Tydzień w regionie", "props": ["limit": 7] as Slownik]) {
+                    m.bloki.insert(b, at: m.bloki.firstIndex { $0.typ == "video" } ?? 0)
                 }
+                if m.tydzien.isEmpty { await m.wczytajTydzien(limit: 7) }
             case "spolecznosc":
                 // zrzut TVML 2.5: blok „social” z linkami z panelu (config.social) na górze Startu
                 if let s = BlokStartu(["id": "social-zrzut", "type": "social", "title": Napisy.t("app.followUs", "Obserwuj nas")]) {

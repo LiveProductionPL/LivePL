@@ -18,6 +18,7 @@ struct StartWidok: View {
     private var boczna: CGFloat { UkladIPada.boczna(szerokosc) }
 
     var body: some View {
+        ScrollViewReader { przewin in
         ScrollView {
             // VStack, nie LazyVStack: bloki mają bardzo różne wysokości (karuzela, pogoda, wideo, listy), a leniwa lista
             // rysowała je przy przewijaniu w górę od nowa z inną wysokością i przyklejała ekran do dołu (Karol 4.12.2026,
@@ -87,11 +88,19 @@ struct StartWidok: View {
                     }
                 } else {
                     ForEach(m.bloki) { blok in
-                        BlokWidok(blok: blok, strona: $strona, film: $film)
+                        BlokWidok(blok: blok, strona: $strona, film: $film).id(blok.id)
                     }
                 }
             }
             .padding(margines)
+        }
+        // zrzut CI: -start-przewin tydzien przewija Start do pierwszego bloku tego typu (blok w jego prawdziwym miejscu)
+        .task(id: m.bloki.map(\.typ)) {
+            guard let typ = UserDefaults.standard.string(forKey: "start-przewin"),
+                  let b = m.bloki.first(where: { $0.typ == typ }) else { return }
+            try? await Task.sleep(for: .seconds(2))
+            przewin.scrollTo(b.id, anchor: .top)
+        }
         }
         .mierzSzerokosc($szerokosc)
         // własne zadanie: SwiftUI anulowało odświeżenie przy przerysowaniu (laduje), a to dawało „Bez internetu”
