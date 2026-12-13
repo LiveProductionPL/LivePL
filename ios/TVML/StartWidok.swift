@@ -222,6 +222,9 @@ struct BlokWidok: View {
                 tytul
                 BlokStrony(strona: s)
             }
+        case "tydzien":
+            // TVML 2.10: „Tydzień w regionie” (TydzienWRegionie.swift)
+            BlokTygodnia(blok: blok)
         case "cards":
             if let k = blok.kafelki {
                 tytul

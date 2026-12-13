@@ -576,6 +576,8 @@ final class Magazyn: ObservableObject {
     @Published var najnowsze: [Artykul] = []
     @Published var najczytniejsze: [Artykul] = []
     @Published var pasek: [Artykul] = []
+    /// TVML 2.10: odcinki „Tydzień w regionie” (blok „tydzien”, /api/v1/week), najnowszy pierwszy
+    @Published var tydzien: [OdcinekTygodnia] = []
     @Published var filmy: [Film] = []
     /// Następna strona filmów (/api/v1/videos, nextCursor); nil = to już wszystkie.
     @Published var filmyKursor: String?
@@ -902,6 +904,8 @@ final class Magazyn: ObservableObject {
            let j = (try? await Siec.v1("classifieds", ["limit": String(o.limit > 0 ? o.limit : 4)])) as? Slownik {
             ogloszenia = j.lista("items").map(Ogloszenie.init)
         }
+        // TVML 2.10: „Tydzień w regionie” tylko, gdy blok jest w układzie Startu
+        if let t = bloki.first(where: { $0.typ == "tydzien" }) { await wczytajTydzien(limit: t.limit) }
         if konf.slownik("modules").b("events") || bloki.contains(where: { $0.typ == "events" }) {
             if let j = (try? await Siec.v1("events", ["limit": "20"])) as? Slownik {
                 wydarzenia = j.lista("items").map(Wydarzenie.init)
@@ -1488,7 +1492,7 @@ struct BlokStartu: Identifiable, Hashable {
         let p = j.slownik("props")
         let typ = j.s("type")
         guard ["hero", "weather", "alert", "video", "posts", "mostread", "gallery", "counties", "social", "classifieds", "events", "poll", "banner",
-               "web", "cards"].contains(typ) else { return nil }
+               "web", "cards", "tydzien"].contains(typ) else { return nil }
         // minVersion {"ios": "2.4"}: blok dla nowszej wersji aplikacji znika
         guard Wersja.spelnia(j["minVersion"]) else { return nil }
         // artykuły sponsorowane są w aplikacji wyłączone (Karol, 22.11.2026): bez bloku sponsored i bez list sponsorowanych

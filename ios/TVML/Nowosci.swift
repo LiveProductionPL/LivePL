@@ -27,8 +27,16 @@ extension Magazyn {
             }
         }
         var p: [PozycjaNowosci] = []
-        // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6)
-        if !Wersja.starsza(wersja, niz: "2.9") && zakladkiPogody {
+        // TVML 2.10: „Tydzień w regionie” na Starcie, gdy panel ma ten blok w układzie
+        if !Wersja.starsza(wersja, niz: "2.10") && bloki.contains(where: { $0.typ == "tydzien" }) {
+            p.append(PozycjaNowosci(id: "tydzien", tekst: NapisyPogody.t("app.whatsNew.week",
+                "„Tydzień w regionie” na ekranie Start: cotygodniowe wydanie wideo. Film rusza dopiero po stuknięciu.",
+                "“Week in the region” on the Home screen: a weekly video edition. The video starts only when you tap it.",
+                "«Тиждень у регіоні» на головному екрані: щотижневий відеовипуск. Відео запускається лише після натискання.")))
+        }
+        // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6); od 2.10 tylko dla tych, którzy karty 2.9 nie widzieli
+        let przed29 = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.9") } ?? true
+        if !Wersja.starsza(wersja, niz: "2.9") && (wersja == "2.9" || przed29) && zakladkiPogody {
             p.append(PozycjaNowosci(id: "pogoda29", tekst: NapisyPogody.t("app.whatsNew.weather29",
                 "Pogoda w zakładkach: Teraz, Mapa, Godziny, 14 dni i Wideo. Ruchome ikony i żywa mapa gmin, która płynnie przechodzi w noc.",
                 "Weather in tabs: Now, Map, Hours, 14 days and Video. Animated icons and a live municipality map that fades smoothly into night.",

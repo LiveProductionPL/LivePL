@@ -120,6 +120,10 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 50-tvml-pogoda29-mapa-godziny light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 2 -tvml-jezyk pl
   zrzut 51-tvml-pogoda29-mapa-zmierzch light -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 4 -tvml-jezyk pl
   zrzut 52-tvml-pogoda29-mapa-noc dark -ekran pogoda -pogoda-zakladki YES -pogoda-zakladka mapa -mapa-godziny-test YES -mapa-pozycja 9 -tvml-jezyk en
+  # TVML 2.10: blok „Tydzień w regionie” na górze Startu (prawdziwe odcinki z /api/v1/week; w panelu bloku jeszcze nie ma)
+  zrzut 53-tvml-tydzien light -ekran tydzien -tvml-jezyk pl
+  zrzut 54-tvml-tydzien-noc dark -ekran tydzien -tvml-jezyk en
+  zrzut 55-tvml-tydzien-uk light -ekran tydzien -tvml-jezyk uk
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

@@ -1365,9 +1365,11 @@ struct MiniaturaNagrania: View {
 struct PlikWideo: Identifiable { let adres: URL; var id: String { adres.absoluteString } }
 
 /// Nagranie prognozy z pliku (mp4 na tvml.pl) w odtwarzaczu systemu, z przyciskiem zamknięcia.
+/// TVML 2.10: poziomo = film na iPhonie od razu w poziomie, jak filmy z YouTube („Tydzień w regionie”).
 struct OdtwarzaczPliku: View {
     @Environment(\.dismiss) private var zamknij
     let adres: URL
+    var poziomo = false
     @State private var gracz: AVPlayer?
 
     var body: some View {
@@ -1382,11 +1384,19 @@ struct OdtwarzaczPliku: View {
             .accessibilityLabel(Napisy.t("app.done", "Gotowe"))
         }
         .onAppear {
+            if poziomo { Orientacja.ustaw(.landscape) }
+            // dźwięk filmu także przy przełączniku wyciszenia (jak w odtwarzaczu YouTube)
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
             let g = AVPlayer(url: adres)
             gracz = g
             g.play()
         }
-        .onDisappear { gracz?.pause() }
+        .onDisappear {
+            gracz?.pause()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            if poziomo { Orientacja.ustaw(.portrait) }
+        }
     }
 }
 
