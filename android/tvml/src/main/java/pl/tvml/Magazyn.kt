@@ -352,6 +352,12 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     }
     /** Film z linku (youtube.com/watch?v=…, push, kafelek) w odtwarzaczu nad całą aplikacją; null = zamknięty. */
     var film by mutableStateOf<String?>(null)
+    /** TVML 2.10: plik mp4 („Tydzień w regionie”) w odtwarzaczu nad całą aplikacją, w poziomie; null = zamknięty. */
+    var plikFilmu by mutableStateOf<String?>(null)
+    /** TVML 2.10: odcinki „Tydzień w regionie” (blok „tydzien”, /api/v1/week), najnowszy pierwszy. */
+    var tydzien by mutableStateOf<List<OdcinekTygodnia>>(emptyList())
+    /** TVML 2.10: okno „Poprzednie odcinki” „Tygodnia w regionie” (nad całą aplikacją, jak odtwarzacz). */
+    var arkuszTygodnia by mutableStateOf(false)
     /** Wyłączniki funkcji z panelu (config.features, API 1.11.0); bez pola wszystko jak dotąd. */
     var funkcje by mutableStateOf(Funkcje.wszystkie)
         private set
@@ -661,6 +667,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
                 Siec.v1Obiekt("classifieds", mapOf("limit" to (if (o.limit > 0) o.limit else 4).toString()))?.let { ogloszenia = it.lista("items").map(::Ogloszenie) }
             }
         }
+        // TVML 2.10: „Tydzień w regionie” tylko, gdy blok jest w układzie Startu
+        bloki.firstOrNull { it.typ == "tydzien" }?.let { t -> zakres.launch { wczytajTydzien(t.limit) } }
         // blok poll: sonda albo kalendarz; osobny blok events tylko bez bloku poll (bez podwójnego kalendarza)
         bloki.filter { it.typ == "poll" }.forEach { blok -> zakres.launch { wczytajSpotlight(blok) } }
         val blokWydarzen = bloki.firstOrNull { it.typ == "events" }

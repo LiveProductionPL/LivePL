@@ -68,8 +68,21 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
         if (pozycje.isNotEmpty()) return tytulSerwera.ifEmpty { tytul } to pozycje
     }
     val p = mutableListOf<PozycjaNowosci>()
-    // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6)
-    if (Wersja.conajmniej("2.9", wersja) && zakladkiPogody) {
+    // TVML 2.10: „Tydzień w regionie” na Starcie, gdy panel ma ten blok w układzie (jak iOS 1eef67d)
+    if (Wersja.conajmniej("2.10", wersja) && bloki.any { it.typ == "tydzien" }) {
+        p += PozycjaNowosci(
+            "tydzien",
+            tn(
+                "app.whatsNew.week",
+                "„Tydzień w regionie” na ekranie Start: cotygodniowe wydanie wideo. Film rusza dopiero po stuknięciu.",
+                "“Week in the region” on the Home screen: a weekly video edition. The video starts only when you tap it.",
+                "«Тиждень у регіоні» на головному екрані: щотижневий відеовипуск. Відео запускається лише після натискання.",
+            ),
+        )
+    }
+    // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6); od 2.10 tylko dla tych, którzy karty 2.9 nie widzieli
+    val przed29 = poprzednieNowosci?.let { !Wersja.conajmniej("2.9", it) } ?: true
+    if (Wersja.conajmniej("2.9", wersja) && (wersja == "2.9" || przed29) && zakladkiPogody) {
         p += PozycjaNowosci(
             "pogoda29",
             tn(

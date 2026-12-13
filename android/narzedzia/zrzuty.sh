@@ -99,14 +99,18 @@ if [ -n "$APK_TVML" ]; then
   # Limit czasu, bo zawieszony emulator nie odpowiada na adb; wcześniejsze zrzuty zostają.
   export -f zrzutTvml
   export ID_TVML WYJSCIE CZEKAJ
-  timeout 420 bash -c '
+  timeout 600 bash -c '
     zrzutTvml 11-tvml-start no &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 13-tvml-pogoda no --es ekran pogoda &&
     zrzutTvml 13b-tvml-pogoda-nagrania no --es ekran pogoda --ez pogodaZakladki true --es pogodaPrzewin zakladki --es zakladkaPogody prognozy &&
     zrzutTvml 14-tvml-wideo yes --es ekran wideo &&
     zrzutTvml 15-tvml-zima no --es motyw zima &&
-    zrzutTvml 16-tvml-noc yes --es motyw wigilia
+    zrzutTvml 16-tvml-noc yes --es motyw wigilia &&
+    zrzutTvml 17-tvml-tydzien no --es ekran tydzien &&
+    zrzutTvml 18-tvml-tydzien-noc yes --es ekran tydzien --es jezyk en &&
+    zrzutTvml 19-tvml-tydzien-uk no --es ekran tydzien --es jezyk uk &&
+    zrzutTvml 20-tvml-tydzien-poprzednie no --es ekran tydzien --ez tydzienLista true
   ' || echo "::warning::Emulator przestał odpowiadać przy zrzutach TVML; pozostałe zrzuty są."
 fi
 

@@ -1284,10 +1284,17 @@ private fun MiniaturaNagrania(n: SzczegolyPogody.Nagranie, duza: Boolean, modifi
 /**
  * Nagranie prognozy z pliku (mp4 na tvml.pl) na pełnym ekranie, z przyciskami odtwarzania systemu (VideoView
  * i MediaController) i przyciskiem zamknięcia, jak odtwarzacz systemu na iPhonie. Błąd = plik w przeglądarce.
+ * [poziomo]: od razu w poziomie, jak filmy z YouTube (TVML 2.10, „Tydzień w regionie”); po zamknięciu poprzednia orientacja.
  */
 @Composable
-fun OdtwarzaczPliku(adres: String, zamknij: () -> Unit) {
+fun OdtwarzaczPliku(adres: String, poziomo: Boolean = false, zamknij: () -> Unit) {
     val kontekst = LocalContext.current
+    val aktywnosc = androidx.activity.compose.LocalActivity.current
+    androidx.compose.runtime.DisposableEffect(aktywnosc, poziomo) {
+        val poprzednia = aktywnosc?.requestedOrientation
+        if (poziomo) aktywnosc?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { if (poziomo && aktywnosc != null && poprzednia != null) aktywnosc.requestedOrientation = poprzednia }
+    }
     Dialog(onDismissRequest = zamknij, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(

@@ -109,7 +109,11 @@ fun Glowny(m: Magazyn) {
     // i zasłaniałyby odtwarzacz, więc się zamykają.
     // Od 42 do 44 film otwierał się w aplikacji YouTube (czarny obraz w WebView osadzonym w Compose, Karol 3.12).
     LaunchedEffect(m.film) { if (m.film != null) { m.arkuszWideo = false; m.arkuszPogody = false } }
+    // TVML 2.10: „Poprzednie odcinki” „Tygodnia w regionie” pod odtwarzaczem (film z okna otwiera się nad nim)
+    if (m.arkuszTygodnia) PoprzednieOdcinkiArkusz(m)
     m.film?.let { Odtwarzacz(it) { m.film = null } }
+    // TVML 2.10: „Tydzień w regionie” (mp4) też nad całą aplikacją, bo Start to LazyColumn, a film obraca ekran do poziomu
+    m.plikFilmu?.let { OdtwarzaczPliku(it, poziomo = true) { m.plikFilmu = null } }
 }
 
 private fun klucz(e: Ekran): String = when (e) {

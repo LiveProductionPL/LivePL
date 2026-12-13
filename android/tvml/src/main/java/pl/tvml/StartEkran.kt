@@ -211,6 +211,8 @@ private fun BlokStartuWidok(m: Magazyn, blok: BlokStartu) {
                 }
             }
         }
+        // TVML 2.10: „Tydzień w regionie” (TydzienWRegionie.kt)
+        "tydzien" -> BlokTygodnia(m, blok)
         "posts" -> {
             val limit = if (blok.limit > 0) blok.limit else 4
             val lista = if (blok.kategoria != null) m.wKategorii[blok.kategoria].orEmpty().take(limit)

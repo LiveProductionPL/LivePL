@@ -243,6 +243,14 @@ class MainActivity : ComponentActivity() {
                 "wiecej" -> m.pokaz(ZakladkaApp.Cel.Wiecej)
                 "szukaj" -> m.arkuszSzukaj = true
                 "artykul" -> m.najnowsze.firstOrNull()?.let { m.otworz(it) }
+                // TVML 2.10 (jak -ekran tydzien na iPhonie): „Tydzień w regionie” z prawdziwymi odcinkami na górze Startu
+                "tydzien" -> if (BuildConfig.DEBUG) {
+                    val b = m.bloki.firstOrNull { it.typ == "tydzien" } ?: BlokStartu("tydzien-zrzut", "tydzien", "Tydzień w regionie", false, 7, null)
+                    m.bloki = listOf(b) + m.bloki.filter { it.typ != "tydzien" }
+                    m.wczytajTydzien(b.limit)
+                    // zrzut okna poprzednich odcinków (jak -tydzien-lista YES na iPhonie)
+                    if (i.getBooleanExtra("tydzienLista", false) && m.tydzien.size > 1) m.arkuszTygodnia = true
+                }
                 // jak stuknięcie „Zgłoś zdarzenie”: formularz w aplikacji albo strona (bez config.alerts.native i alertNatywny)
                 "alert" -> if (BuildConfig.DEBUG) m.zglosZdarzenie(this@MainActivity)
                 // TVML 2.8 (jak -ekran widzety / jak-dodac na iPhonie): pogoda do podglądu, potem galeria albo instrukcja
