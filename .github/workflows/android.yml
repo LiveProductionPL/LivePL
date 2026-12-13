@@ -93,6 +93,8 @@ jobs:
     name: Podpisany APK i AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      jest: ${{ steps.klucz.outputs.jest }}
     env:
       ANDROID_KLUCZ: ${{ secrets.ANDROID_KLUCZ }}
       ANDROID_KLUCZ_HASLO: ${{ secrets.ANDROID_KLUCZ_HASLO }}
@@ -212,9 +214,51 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/livepl.keystore" "$RUNNER_TEMP/livepl-aab.keystore" "$RUNNER_TEMP/tvml.keystore" "$RUNNER_TEMP/tvml-aab.keystore"
 
+  # Wersja sklepowa (z R8) musi się włączyć, zanim cokolwiek pójdzie do Google Play. TVML 2.9 (budowa 60)
+  # przeszło zrzuty z APK debug, a ze sklepu padało przy każdym starcie (R8 i baza WorkManagera widżetów).
+  start:
+    name: Start wersji sklepowej na emulatorze
+    needs: wydanie
+    if: needs.wydanie.outputs.jest == 'tak'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: android/narzedzia
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: livepl-wydanie-${{ github.run_number }}
+          path: wydanie
+
+      - name: KVM dla emulatora
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start każdej aplikacji
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          script: bash android/narzedzia/start-wydania.sh wydanie start-wydania
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: start-wydania-${{ github.run_number }}
+          path: start-wydania/
+          retention-days: 14
+
   play:
     name: Wysyłka do Google Play (test wewnętrzny)
-    needs: wydanie
+    needs: [wydanie, start]
     # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-tvml] TVML
     # (każda aplikacja musi już istnieć w Play Console)
     if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-tvml]')
