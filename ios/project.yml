@@ -310,6 +310,55 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
 
+  # Panel TVML: prywatna aplikacja redakcji (Karol 14.12.2026: „Tak” na etap 1). Panel tvml.pl/app/panel/ na cały ekran
+  # z blokadą Face ID, okienkami panelu i pobieraniem plików. Tylko TestFlight dla testerów wewnętrznych
+  # (ExportOptions-panel.plist: testFlightInternalTestingOnly), nie ma jej w App Store. Bez kodu przeglądarki LivePL
+  # (tylko Okna.swift z Wspolne). Profil „Panel TVML App Store” pobiera CI kluczem API (profil-z-asc.mjs).
+  PanelTVML:
+    type: application
+    platform: iOS
+    sources:
+      - path: PanelTVML
+      - path: Wspolne/Okna.swift
+    info:
+      path: Wsparcie/PanelTVML-Info.plist
+      properties:
+        CFBundleDisplayName: Panel TVML
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl]
+        LSRequiresIPhoneOS: true
+        LSApplicationCategoryType: public.app-category.news
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: TloStartu
+          UIImageName: LogoStartu
+          UIImageRespectsSafeAreaInsets: true
+        # granatowe tło pod paskiem stanu w dzień i w nocy
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSFaceIDUsageDescription: "Panel TVML pyta o Face ID, żeby nikt poza Tobą nie otworzył panelu redakcji."
+        NSCameraUsageDescription: "Panel prosi o aparat, gdy robisz zdjęcie albo film do artykułu lub rolki."
+        NSMicrophoneUsageDescription: "Panel prosi o mikrofon, gdy nagrywasz film albo lektora."
+        NSPhotoLibraryAddUsageDescription: "Panel zapisze w Zdjęciach film albo grafikę, które sam pobierzesz z panelu."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.PanelTVML
+        PRODUCT_NAME: PanelTVML
+        MARKETING_VERSION: "1.0"
+
 schemes:
   LivePL:
     build:
@@ -346,5 +395,13 @@ schemes:
       config: Debug
       targets:
         - TVMLTestyUI
+    archive:
+      config: Release
+  PanelTVML:
+    build:
+      targets:
+        PanelTVML: all
+    run:
+      config: Debug
     archive:
       config: Release

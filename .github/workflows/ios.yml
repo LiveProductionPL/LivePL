@@ -48,11 +48,11 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
 
-      - name: Budowa na symulator (LivePL, Poczta, Connect i TVML)
+      - name: Budowa na symulator (LivePL, Poczta, Connect, TVML i Panel TVML)
         run: |
           set -o pipefail
           : > build.log
-          for SCHEMAT in LivePL Poczta Connect TVML; do
+          for SCHEMAT in LivePL Poczta Connect TVML PanelTVML; do
             xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Debug \
               -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
               -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "build-$SCHEMAT.log" | grep -E "error:|warning:|BUILD" || true
@@ -69,6 +69,7 @@ jobs:
         run: |
           P=build/Build/Products/Debug-iphonesimulator
           bash ios/narzedzia/zrzuty.sh $P/LivePL.app zrzuty $P/Poczta.app $P/Connect.app $P/TVML.app
+          bash ios/narzedzia/zrzuty-panel.sh $P/PanelTVML.app zrzuty
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -140,7 +141,7 @@ jobs:
       - name: Budowa na symulator
         run: |
           set -o pipefail
-          for SCHEMAT in LivePL Poczta Connect TVML; do
+          for SCHEMAT in LivePL Poczta Connect TVML PanelTVML; do
             xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Debug \
               -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
               -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
@@ -199,6 +200,8 @@ jobs:
           cd ios && xcodegen generate
 
       - name: Certyfikat i profil do podpisu
+        env:
+          OPIS_ZMIANY: ${{ github.event.head_commit.message }}
         run: |
           KC="$RUNNER_TEMP/livepl.keychain-db"
           KCH=$(openssl rand -hex 24)
@@ -225,6 +228,13 @@ jobs:
               cp "$RUNNER_TEMP/tvml-widzety.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision"
             done
           fi
+          # Panel TVML (prywatna aplikacja redakcji): profil też z App Store Connect, tylko gdy [testflight: PanelTVML]
+          if printf '%s' "$OPIS_ZMIANY" | grep -q 'PanelTVML'; then
+            node ios/narzedzia/profil-z-asc.mjs "Panel TVML App Store" "$RUNNER_TEMP/panel-tvml.mobileprovision"
+            for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+              cp "$RUNNER_TEMP/panel-tvml.mobileprovision" "$d/panel-tvml-app-store.mobileprovision"
+            done
+          fi
 
       - name: Archiwum i wysyłka do App Store Connect
         env:
@@ -245,6 +255,9 @@ jobs:
           Connect|LivePL Connect App Store|ios/ExportOptions-connect.plist"; fi
           if [ -n "$APPLE_PROFIL_TVML" ]; then APLIKACJE="$APLIKACJE
           TVML|-|ios/ExportOptions-tvml.plist"; fi
+          # Panel TVML tylko na wyraźne życzenie ([testflight: PanelTVML]), nigdy z samym [testflight]
+          if printf ',%s,' "$WYBRANE" | grep -qi ',PanelTVML,'; then APLIKACJE="$APLIKACJE
+          PanelTVML|Panel TVML App Store|ios/ExportOptions-panel.plist"; fi
           echo "$APLIKACJE" | while IFS='|' read -r SCHEMAT PROFIL OPCJE; do
             SCHEMAT=$(echo "$SCHEMAT" | xargs)
             if [ -n "$WYBRANE" ] && ! printf ',%s,' "$WYBRANE" | grep -qi ",$SCHEMAT,"; then echo "Pomijam $SCHEMAT"; continue; fi
@@ -265,5 +278,5 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/livepl.keychain-db" 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/asc"
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-            rm -f "$d/livepl-app-store.mobileprovision" "$d/poczta-app-store.mobileprovision" "$d/connect-app-store.mobileprovision" "$d/tvml-app-store.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision"
+            rm -f "$d/livepl-app-store.mobileprovision" "$d/poczta-app-store.mobileprovision" "$d/connect-app-store.mobileprovision" "$d/tvml-app-store.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision" "$d/panel-tvml-app-store.mobileprovision"
           done

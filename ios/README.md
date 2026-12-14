@@ -36,6 +36,13 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
     `/api/v1/weather/details` ([WidzetPogody](WidzetPogody/WidzetDane.swift), wspólne z aplikacją). W aplikacji karta
     „Pogoda na ekranie głównym” i instrukcja „Jak dodać” ([WidzetyWAplikacji.swift](TVML/WidzetyWAplikacji.swift)).
   - Nie używa wspólnego kodu przeglądarki ani urzędu certyfikacji. Komentarze tylko do odczytu, ze zgłaszaniem do redakcji.
+- **Panel TVML** (`com.LiveProduction.PanelTVML`, folder [PanelTVML](PanelTVML)) to prywatna aplikacja redakcji:
+  panel tvml.pl/app/panel/ na cały ekran (od 14.12.2026).
+  - Blokada Face ID, Touch ID albo kodem przy starcie i po 3 minutach w tle; w przełączniku aplikacji widać logo, a nie panel ([Blokada.swift](PanelTVML/Blokada.swift)).
+  - Okienka panelu (potwierdzenia), pobrane pliki do arkusza „Udostępnij”, aparat do pól „Wybierz plik”, ekran „Przerwa w nadawaniu” bez sieci ([PanelWidok.swift](PanelTVML/PanelWidok.swift)).
+  - Linki do innych stron otwiera Safari. Identyfikator przeglądarki kończy się na „PanelTVML/<wersja>”.
+  - Tylko TestFlight dla testerów wewnętrznych ([ExportOptions-panel.plist](ExportOptions-panel.plist)); nie ma jej w App Store.
+    Wysyłka tylko z `[testflight: PanelTVML]`, profil „Panel TVML App Store” CI pobiera kluczem API.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
 i nie proponuje „Dodaj do ekranu” w Safari (livepl-settings.js na serwerze poczty).
