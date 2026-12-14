@@ -64,6 +64,9 @@ class PanelActivity : FragmentActivity() {
     private lateinit var komunikatBlokady: TextView
     private lateinit var bladSieci: View
     private lateinit var opisBledu: TextView
+    private lateinit var powloka: androidx.compose.ui.platform.ComposeView
+    private lateinit var pasekPanelu: androidx.compose.ui.platform.ComposeView
+    private val start by lazy { pl.tvml.panel.start.StartStan(this) }
 
     private var zablokowany = true
     private var pytamy = false
@@ -114,7 +117,8 @@ class PanelActivity : FragmentActivity() {
         pokazBlokade(zablokowany)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else {
+                if (start.sesja != null && start.otwarty != null) wrocDoStartu()
+                else if (web.canGoBack()) web.goBack() else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                     isEnabled = true
@@ -157,8 +161,39 @@ class PanelActivity : FragmentActivity() {
         web.evaluateJavascript(js, null)
     }
 
+    // MARK: natywny start (kafle, poddziały, Powiadomienia, Skróty — pl.tvml.panel.start)
+
+    private fun pokazStart() {
+        val zalogowany = start.sesja != null
+        val naStarcie = zalogowany && start.otwarty == null
+        powloka.visibility = if (naStarcie && bladSieci.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        pasekPanelu.visibility = if (zalogowany && start.otwarty != null) View.VISIBLE else View.GONE
+    }
+
+    private fun otworzWPanelu(js: String, tytul: String) {
+        start.otwarty = tytul
+        pokazStart()
+        web.evaluateJavascript(js, null)
+    }
+
+    private fun wrocDoStartu() {
+        start.otwarty = null
+        pokazStart()
+    }
+
     /** Most panel → natywne moduły: panel w aplikacji woła window.PanelTVMLNatywnie.studioRolek(id, token). */
     inner class Most {
+        @android.webkit.JavascriptInterface
+        fun panelSesja(json: String?) {
+            val s = pl.tvml.panel.start.Sesja.z(json ?: "")
+            runOnUiThread {
+                if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
+                if (s?.token != start.sesja?.token || s?.id != start.sesja?.id) start.otwarty = null
+                start.sesja = s
+                pokazStart()
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun studioRolek(id: String?, token: String?) {
             if (id.isNullOrBlank() || token.isNullOrBlank()) return
@@ -327,9 +362,31 @@ class PanelActivity : FragmentActivity() {
             addView(przycisk("Odblokuj", braz) { odblokuj() })
         }
 
+        start.otworz = { v, tytul ->
+            val w = v.replace(Regex("[^\\w-]"), "")
+            otworzWPanelu("(function(){var b=document.querySelector('.nav-item[data-view=\"$w\"]');if(b)b.click();else if(window.Router)Router.go('$w');})();", tytul)
+        }
+        start.otworzGo = { go, tytul ->
+            otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
+        }
+        pasekPanelu = androidx.compose.ui.platform.ComposeView(this).apply {
+            visibility = View.GONE
+            setContent { start.otwarty?.let { t -> pl.tvml.panel.start.PasekPanelu(t) { wrocDoStartu() } } }
+        }
+        powloka = androidx.compose.ui.platform.ComposeView(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.BLACK)
+            setContent { pl.tvml.panel.start.Powloka(start) }
+        }
+        val zPaskiem = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pasekPanelu, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(odswiez, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
         val korzen = FrameLayout(this).apply {
             setBackgroundColor(granat)
-            addView(odswiez, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(zPaskiem, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(powloka, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(bladSieci, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(blokada, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
@@ -411,6 +468,7 @@ class PanelActivity : FragmentActivity() {
 
         override fun onPageFinished(view: WebView, url: String?) {
             odswiez.isRefreshing = false
+            view.evaluateJavascript(pl.tvml.panel.start.StartStan.MOST, null)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

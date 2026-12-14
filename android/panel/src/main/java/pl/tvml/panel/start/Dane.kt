@@ -1,0 +1,185 @@
+package pl.tvml.panel.start
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Dane natywnego startu (jak DaneStartu.swift). Sesja i lista narzędzi przychodzą z panelu (most „panelSesja”),
+ * liczby z tych samych zapytań co Pulpit: tvml-db.php?action=todo, get-analytics i tvml-portal.php?action=weather.
+ * Na telefonie zapisujemy tylko wybrane skróty.
+ */
+data class WidokPanelu(val v: String, val g: String, val n: String, val l: Int)
+
+data class Sesja(val token: String, val imie: String, val id: String, val widoki: List<WidokPanelu>) {
+    val pierwszeImie get() = imie.split(" ").firstOrNull().orEmpty()
+    val inicjaly get() = imie.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "TV" }
+    fun widoki(g: String) = widoki.filter { it.g == g }
+    fun licznik(g: String) = widoki(g).sumOf { it.l }
+    fun widok(v: String) = widoki.firstOrNull { it.v == v }
+
+    companion object {
+        fun z(json: String): Sesja? = runCatching {
+            val o = JSONObject(json)
+            val w = o.optJSONArray("widoki") ?: JSONArray()
+            Sesja(o.optString("token"), o.optString("imie"), o.optString("id"), List(w.length()) { i ->
+                val x = w.getJSONObject(i)
+                WidokPanelu(x.optString("v"), x.optString("g"), x.optString("n"), x.optInt("l"))
+            })
+        }.getOrNull()?.takeIf { it.token.isNotEmpty() }
+    }
+}
+
+data class Zadanie(val tytul: String, val opis: String, val go: JSONObject) {
+    val widok get() = go.optString("view")
+}
+data class SekcjaTodo(val id: String, val tytul: String, val ile: Int, val zadania: List<Zadanie>)
+data class Pogoda(val temp: Double, val opis: String, val ikona: String, val max: Double?)
+
+class StartStan(private val kontekst: Context) {
+    var sesja by mutableStateOf<Sesja?>(null)
+    var otwarty by mutableStateOf<String?>(null)
+    var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
+    var todoRazem by mutableIntStateOf(0)
+    var pogoda by mutableStateOf<Pogoda?>(null)
+    var odslonyDzis by mutableStateOf<Int?>(null)
+    var odslonyWczoraj by mutableStateOf<Int?>(null)
+    var wykres by mutableStateOf<List<Int>>(emptyList())
+    val skroty = mutableStateListOf<String>()
+    private var ostatnio = 0L
+
+    /** Ustawia PanelActivity: otwiera narzędzie / pozycję „Do zrobienia” w panelu. */
+    var otworz: (String, String) -> Unit = { _, _ -> }
+    var otworzGo: (JSONObject, String) -> Unit = { _, _ -> }
+
+    private val prefs get() = kontekst.getSharedPreferences("start", Context.MODE_PRIVATE)
+    private val klucz get() = "skroty_" + (sesja?.id ?: "")
+
+    fun wczytajSkroty() {
+        val s = sesja ?: return
+        val zap = prefs.getString(klucz, null)?.split(",")?.filter { it.isNotBlank() } ?: Katalog.domyslneSkroty
+        skroty.clear()
+        skroty.addAll(zap.filter { s.widok(it) != null })
+    }
+
+    fun przelaczSkrot(v: String) {
+        if (!skroty.remove(v)) skroty.add(v)
+        prefs.edit().putString(klucz, skroty.joinToString(",")).apply()
+    }
+
+    fun przesunSkrot(v: String, o: Int) {
+        val i = skroty.indexOf(v)
+        val j = i + o
+        if (i < 0 || j !in skroty.indices) return
+        skroty.removeAt(i)
+        skroty.add(j, v)
+        prefs.edit().putString(klucz, skroty.joinToString(",")).apply()
+    }
+
+    val naTeraz: Pair<SekcjaTodo, Zadanie>? get() = todo.firstNotNullOfOrNull { s -> s.zadania.firstOrNull()?.let { s to it } }
+
+    suspend fun odswiez(wymus: Boolean = false) {
+        val s = sesja ?: return
+        val teraz = System.currentTimeMillis()
+        if (!wymus && teraz - ostatnio < 60_000) return
+        ostatnio = teraz
+        coroutineScope {
+            val a = async { pobierz("https://tvml.pl/tvml-db.php?action=todo&scope=mine" + if (wymus) "&fresh=1" else "", s) }
+            val b = async { pobierz("https://tvml.pl/tvml-portal.php?action=weather", null) }
+            val c = async { if (s.widok("analytics") != null) pobierz("https://tvml.pl/tvml-db.php?action=get-analytics&period=30d", s) else null }
+            a.await()?.let { czytajTodo(it) }
+            b.await()?.let { czytajPogode(it) }
+            c.await()?.let { czytajOdslony(it) }
+        }
+    }
+
+    private fun czytajTodo(j: JSONObject) {
+        val sek = j.optJSONArray("sections") ?: JSONArray()
+        val lista = List(sek.length()) { i ->
+            val d = sek.getJSONObject(i)
+            val el = d.optJSONArray("items") ?: JSONArray()
+            val zad = List(el.length()) { k ->
+                val z = el.getJSONObject(k)
+                Zadanie(z.optString("title"), z.optString("meta"), z.optJSONObject("go") ?: JSONObject())
+            }
+            SekcjaTodo(d.optString("id"), d.optString("title"), d.optInt("count", zad.size), zad)
+        }.filter { it.ile > 0 }
+        todo = lista
+        todoRazem = j.optInt("total", lista.sumOf { it.ile })
+    }
+
+    private fun czytajPogode(j: JSONObject) {
+        if (!j.has("temperature") && !j.has("temp")) return
+        val t = if (j.has("temperature")) j.optDouble("temperature") else j.optDouble("temp")
+        val p = j.optJSONArray("forecast")?.optJSONObject(0)
+        pogoda = Pogoda(t, j.optString("description").substringBefore(" - "), j.optString("icon"),
+            p?.takeIf { it.has("temp") }?.optDouble("temp"))
+    }
+
+    private fun czytajOdslony(j: JSONObject) {
+        val ch = j.optJSONArray("chart") ?: return
+        if (ch.length() == 0) return
+        val w = List(ch.length()) { ch.getJSONObject(it).optInt("pageviews") }
+        wykres = w.takeLast(7)
+        odslonyDzis = w.last()
+        odslonyWczoraj = w.getOrNull(w.size - 2)
+    }
+
+    private suspend fun pobierz(adres: String, s: Sesja?): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            val c = URL(adres).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 20000
+            c.setRequestProperty("Accept", "application/json")
+            if (s != null) {
+                c.setRequestProperty("X-TVML-Auth", s.token)
+                c.setRequestProperty("X-TVML-User-ID", s.id)
+            }
+            try {
+                if (c.responseCode !in 200..299) return@runCatching null
+                val o = JSONObject(c.inputStream.bufferedReader().readText())
+                if (o.has("success") && !o.optBoolean("success")) null else o
+            } finally { c.disconnect() }
+        }.getOrNull()
+    }
+
+    companion object {
+        /** Most panel → aplikacja (wstrzykiwany po każdym załadowaniu strony tvml.pl). */
+        const val MOST = """
+(function(){
+  if (window.__panelTVMLMost || !/(^|\.)tvml\.pl$/.test(location.hostname) || !window.PanelTVMLNatywnie) return;
+  window.__panelTVMLMost = 1;
+  var ost = '';
+  function zbierz(){
+    var t = '', s = {};
+    try { t = localStorage.getItem('tvml_auth_token') || ''; s = JSON.parse(localStorage.getItem('tvml_session') || '{}') || {}; } catch (e) {}
+    var w = [];
+    document.querySelectorAll('.sidebar-nav .nav-group[data-group]').forEach(function(g){
+      g.querySelectorAll('.nav-item[data-view]').forEach(function(b){
+        if (b.classList.contains('nav-dostosuj') || b.dataset.view === 'dashboard') return;
+        var ok = window.PanelNav ? PanelNav.widoczna(b) : b.style.display !== 'none';
+        if (!ok) return;
+        w.push({ v: b.dataset.view, g: g.dataset.group, n: window.PanelNav ? PanelNav.nazwa(b) : (b.getAttribute('title') || b.dataset.view), l: +b.dataset.licz || 0 });
+      });
+    });
+    if (t && !w.length) return;
+    var j = JSON.stringify({ token: t, imie: String(s.displayName || s.login || ''), id: String(s.userId || ''), widoki: w });
+    if (j !== ost) { ost = j; PanelTVMLNatywnie.panelSesja(j); }
+  }
+  setInterval(zbierz, 1500);
+  zbierz();
+})();
+"""
+    }
+}
