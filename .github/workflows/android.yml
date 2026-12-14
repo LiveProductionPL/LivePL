@@ -247,7 +247,8 @@ jobs:
           profile: pixel_7
           disable-animations: true
           emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: bash android/narzedzia/start-wydania.sh wydanie start-wydania
+          # TVML: też prawdziwy widżet pogody na ekranie głównym (widzet-wydania.sh), nie tylko start aplikacji
+          script: bash android/narzedzia/start-wydania.sh wydanie start-wydania && bash android/narzedzia/widzet-wydania.sh wydanie start-wydania
 
       - uses: actions/upload-artifact@v7
         if: always()
