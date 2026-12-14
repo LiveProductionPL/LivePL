@@ -4,7 +4,10 @@ import Foundation
 
 struct BladAPI: LocalizedError {
     let opis: String
+    var kod: Int = 0
     var errorDescription: String? { opis }
+    /// Czy warto spróbować jeszcze raz (sieć, przeciążenie serwera) — nie przy złym pliku albo braku uprawnień.
+    var ponowic: Bool { kod == 0 || kod == 429 || kod >= 500 }
 }
 
 final class RolkiAPI {
@@ -28,7 +31,7 @@ final class RolkiAPI {
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if kod == 401 { throw BladAPI(opis: "Sesja wygasła — zaloguj się ponownie w panelu.") }
         if !(200..<300).contains(kod) || (j["success"] as? Bool) == false {
-            throw BladAPI(opis: (j["message"] as? String) ?? "Błąd serwera (\(kod)).")
+            throw BladAPI(opis: (j["message"] as? String) ?? "Błąd serwera (\(kod)).", kod: kod)
         }
         return j
     }
@@ -54,9 +57,16 @@ final class RolkiAPI {
         return try JSONDecoder().decode(Rolka.self, from: JSONSerialization.data(withJSONObject: r))
     }
 
-    func zapisz(_ id: String, _ p: Projekt) async throws {
+    /// Zapis projektu; zwraca ostrzeżenie serwera (np. rolka ponad 10 minut), jeśli jest.
+    @discardableResult
+    func zapisz(_ id: String, _ p: Projekt) async throws -> String? {
         let projekt = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p))
-        _ = try await wyslij(["op": "zapisz", "id": id, "projekt": projekt])
+        let j = try await wyslij(["op": "zapisz", "id": id, "projekt": projekt])
+        return j["ostrzezenie"] as? String
+    }
+
+    func usunMedia(_ id: String, _ mid: String) async {
+        _ = try? await wyslij(["op": "usun_media", "id": id, "mid": mid])
     }
 
     func renderuj(_ id: String) async throws -> String {
@@ -91,8 +101,15 @@ final class RolkiAPI {
                 if let r = b.opis.range(of: #"oczekiwano (\d+)"#, options: .regularExpression),
                    let n = Int(b.opis[r].filter(\.isNumber)) { nr = n; continue }
                 proby += 1
-                if proby > 4 { throw b }
+                if !b.ponowic || proby > 4 { throw b }
                 try await Task.sleep(nanoseconds: UInt64(1_500_000_000 * proby))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // zanik zasięgu, uśpienie aplikacji itp. — ponów jak panel w przeglądarce
+                proby += 1
+                if proby > 6 { throw error }
+                try await Task.sleep(nanoseconds: UInt64(2_000_000_000 * proby))
             }
         }
         return nil

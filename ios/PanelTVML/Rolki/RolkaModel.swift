@@ -171,6 +171,10 @@ struct Media: Codable, Identifiable, Equatable {
     var gotowy: Bool
     var dlugosc: Double
     var src: String
+    /// Plik z telefonu przed wysłaniem — podgląd gra go od razu (nie wysyłany na serwer).
+    var lokalny: URL?
+
+    enum CodingKeys: String, CodingKey { case id, typ, nazwa, gotowy, dlugosc, src }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -186,7 +190,7 @@ struct Media: Codable, Identifiable, Equatable {
         self.id = id; self.typ = typ; self.nazwa = nazwa; self.gotowy = false; self.dlugosc = dlugosc; self.src = ""
     }
 
-    var url: URL? { src.isEmpty ? nil : URL(string: src, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL }
+    var url: URL? { lokalny ?? (src.isEmpty ? nil : URL(string: src, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL) }
 }
 
 struct Rolka: Decodable {

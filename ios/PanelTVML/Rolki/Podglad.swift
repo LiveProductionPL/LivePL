@@ -5,6 +5,15 @@ import AVFoundation
 import UIKit
 
 enum Podglad {
+    /// Raz wczytane nagrania (ścieżki, obrót, długość) — kolejne przebudowy podglądu nie ściągają ich od nowa.
+    private static let zasoby = NSCache<NSURL, AVURLAsset>()
+    static func asset(_ url: URL) -> AVURLAsset {
+        if let a = zasoby.object(forKey: url as NSURL) { return a }
+        let a = AVURLAsset(url: url)
+        zasoby.setObject(a, forKey: url as NSURL)
+        return a
+    }
+
     static func zbuduj(_ p: Projekt, media: [String: Media]) async -> AVPlayerItem? {
         let komp = AVMutableComposition()
         guard let wideo = komp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
@@ -23,13 +32,13 @@ enum Podglad {
             ins.timeRange = zakres
             ins.backgroundColor = UIColor.black.cgColor
             if let m = media[k.m], m.typ == "wideo", let url = m.url {
-                let asset = AVURLAsset(url: url)
+                let zasob = Podglad.asset(url)
                 let zrodlo = CMTimeRange(start: CMTime(seconds: k.od, preferredTimescale: skala),
                                          duration: CMTime(seconds: p.widoczne(i) * max(0.25, k.tempo), preferredTimescale: skala))
-                if let tv = try? await asset.loadTracks(withMediaType: .video).first {
+                if let tv = try? await zasob.loadTracks(withMediaType: .video).first {
                     do {
                         try wideo.insertTimeRange(zrodlo, of: tv, at: kursor)
-                        if let ta = try? await asset.loadTracks(withMediaType: .audio).first {
+                        if let ta = try? await zasob.loadTracks(withMediaType: .audio).first {
                             try? dzwiek.insertTimeRange(zrodlo, of: ta, at: kursor)
                         }
                         if abs(k.tempo - 1) > 0.01 {
@@ -63,7 +72,7 @@ enum Podglad {
 
         // Muzyka pod całą rolką
         if !p.muzyka.m.isEmpty, let mm = media[p.muzyka.m], let url = mm.url,
-           let ta = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio).first,
+           let ta = try? await Podglad.asset(url).loadTracks(withMediaType: .audio).first,
            let tm = komp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let calosc = (try? await ta.load(.timeRange).duration) ?? .zero
             let od = CMTime(seconds: p.muzyka.od, preferredTimescale: skala)
@@ -109,6 +118,22 @@ final class Miniatury: ObservableObject {
 
     func klucz(_ mid: String, _ t: Double) -> String { "\(mid)@\(Int(t * 2))" }
 
+    /// Zdjęcie w jakości do podglądu (do 1080 px), nie miniatura z osi.
+    func pelny(_ m: Media) -> UIImage? {
+        let k = m.id + "@pelny"
+        if let o = obrazy[k] { return o }
+        guard !trwa.contains(k), let url = m.url else { return nil }
+        trwa.insert(k)
+        Task {
+            let dane: Data? = url.isFileURL ? try? Data(contentsOf: url) : (try? await URLSession.shared.data(from: url))?.0
+            if let d = dane, let o = UIImage(data: d) {
+                obrazy[k] = o.preparingThumbnail(of: CGSize(width: 1080, height: 1080)) ?? o
+            }
+            trwa.remove(k)
+        }
+        return nil
+    }
+
     func obraz(_ m: Media, _ t: Double) -> UIImage? {
         let k = klucz(m.id, t)
         if let o = obrazy[k] { return o }
@@ -116,11 +141,12 @@ final class Miniatury: ObservableObject {
         trwa.insert(k)
         Task {
             if m.typ == "obraz" {
-                if let (d, _) = try? await URLSession.shared.data(from: url), let o = UIImage(data: d) {
+                let dane: Data? = url.isFileURL ? try? Data(contentsOf: url) : (try? await URLSession.shared.data(from: url))?.0
+                if let d = dane, let o = UIImage(data: d) {
                     obrazy[k] = o.preparingThumbnail(of: CGSize(width: 160, height: 160)) ?? o
                 }
             } else {
-                let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                let g = AVAssetImageGenerator(asset: Podglad.asset(url))
                 g.appliesPreferredTrackTransform = true
                 g.maximumSize = CGSize(width: 160, height: 160)
                 g.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)

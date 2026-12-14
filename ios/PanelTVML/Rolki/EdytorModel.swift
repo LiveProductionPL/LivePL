@@ -1,4 +1,6 @@
-// Natywne Studio Rolek — stan edytora: projekt, zaznaczenie, historia (cofnij/ponów), zapis na serwer, odtwarzacz.
+// Natywne Studio Rolek — stan edytora: projekt, zaznaczenie, historia (cofnij/ponów), zapis na serwer, odtwarzacz,
+// kolejka wysyłki nagrań. Zasady bezpieczeństwa: zapisujemy TYLKO po udanym wczytaniu i tylko gdy coś się zmieniło
+// (inaczej nieudane wczytanie nadpisałoby rolkę pustym projektem).
 import AVFoundation
 import Combine
 import SwiftUI
@@ -22,20 +24,29 @@ final class EdytorModel: ObservableObject {
     @Published var px: CGFloat = 60          // punktów na sekundę osi
     @Published var zapis = "Zapisano"
     @Published var blad: String?
+    /// Krótka podpowiedź na dole ekranu (znika sama).
+    @Published var komunikat: String?
     @Published var laduje = true
     @Published var wysylanie: [String: Double] = [:]
     @Published var render: (stan: String, postep: Int, komunikat: String)?
+    /// Pliki, których wysyłka się nie dokończyła (np. przerwana) — blokują render, do usunięcia.
+    @Published var niedokonczone: [String] = []
     let gracz = AVPlayer()
     let miniatury = Miniatury()
 
+    private(set) var wczytano = false
+    private var zmiany = 0          // licznik zmian projektu
+    private var zapisane = 0        // ile zmian już na serwerze
     private var historia: [Projekt] = []
     private var przyszlosc: [Projekt] = []
+    private var ostatniaScalana: (klucz: String, kiedy: Date)?
     private var zapisTask: Task<Void, Never>?
     private var budowaTask: Task<Void, Never>?
+    private var komunikatTask: Task<Void, Never>?
     private var obserwator: Any?
     private var subskrypcje = Set<AnyCancellable>()
-    /// Oś przewija się za odtwarzaniem; przy przewijaniu palcem odtwarzacz idzie za osią.
-    @Published var przewijaPalec = false
+    private var kolejka: [(mid: String, plik: URL, typ: String, nazwa: String, dlugosc: Double)] = []
+    private var wysylkaTrwa = false
 
     init(id: String, token: String) {
         self.id = id
@@ -58,7 +69,9 @@ final class EdytorModel: ObservableObject {
             tytul = r.tytul
             projekt = r.projekt ?? Projekt()
             media = Dictionary((r.media ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            niedokonczone = media.values.filter { !$0.gotowy }.map(\.id)
             if r.stan == "kolejka" || r.stan == "render" { render = (r.stan, r.postep, r.etap); sledzRender() }
+            wczytano = true
             przebuduj()
         } catch {
             blad = error.localizedDescription
@@ -66,34 +79,54 @@ final class EdytorModel: ObservableObject {
         laduje = false
     }
 
+    func pokaz(_ tekst: String) {
+        komunikat = tekst
+        komunikatTask?.cancel()
+        komunikatTask = Task { try? await Task.sleep(nanoseconds: 2_600_000_000); if !Task.isCancelled { komunikat = nil } }
+    }
+
     // MARK: zmiany i historia
 
     var mozeCofnac: Bool { !historia.isEmpty }
     var mozePonowic: Bool { !przyszlosc.isEmpty }
+    var saZmiany: Bool { zmiany != zapisane }
 
-    /// Każda zmiana projektu przechodzi tędy: historia, przebudowa podglądu, zapis po chwili.
-    func zmien(_ opis: String = "", _ f: (inout Projekt) -> Void) {
+    /// Każda zmiana projektu przechodzi tędy: historia, przebudowa podglądu (tylko gdy trzeba), zapis po chwili.
+    /// `scal`: kolejne zmiany z tym samym kluczem w ciągu 1,5 s to jeden krok cofania (suwak, kolor).
+    func zmien(scal: String? = nil, _ f: (inout Projekt) -> Void) {
+        guard wczytano else { return }
         let przed = projekt
         var p = projekt
         f(&p)
         guard p != przed else { return }
-        historia.append(przed)
-        if historia.count > 80 { historia.removeFirst() }
+        if let k = scal, let o = ostatniaScalana, o.klucz == k, Date().timeIntervalSince(o.kiedy) < 1.5 {
+            // ten sam ruch suwaka — bez nowego wpisu w historii
+        } else {
+            historia.append(przed)
+            if historia.count > 80 { historia.removeFirst() }
+        }
+        ostatniaScalana = scal.map { ($0, Date()) }
         przyszlosc.removeAll()
+        ustaw(p, przed: przed)
+    }
+
+    private func ustaw(_ p: Projekt, przed: Projekt) {
         projekt = p
         czas = min(czas, projekt.calosc)
-        przebuduj()
+        // napisy rysuje SwiftUI — podgląd składamy od nowa tylko przy zmianie klipów, muzyki albo formatu
+        if p.klipy != przed.klipy || p.muzyka != przed.muzyka || p.format != przed.format { przebuduj() }
+        zmiany += 1
         planujZapis()
     }
 
     func cofnij() {
         guard let p = historia.popLast() else { return }
-        przyszlosc.append(projekt); projekt = p; zaznaczenie = nil; przebuduj(); planujZapis()
+        przyszlosc.append(projekt); zaznaczenie = nil; ostatniaScalana = nil; ustaw(p, przed: projekt)
     }
 
     func ponow() {
         guard let p = przyszlosc.popLast() else { return }
-        historia.append(projekt); projekt = p; zaznaczenie = nil; przebuduj(); planujZapis()
+        historia.append(projekt); zaznaczenie = nil; ostatniaScalana = nil; ustaw(p, przed: projekt)
     }
 
     private func planujZapis() {
@@ -106,10 +139,16 @@ final class EdytorModel: ObservableObject {
         }
     }
 
+    /// Zapis na serwer — tylko po udanym wczytaniu i gdy są niezapisane zmiany.
     func zapiszTeraz() async {
+        zapisTask?.cancel()
+        guard wczytano, saZmiany else { if wczytano { zapis = "Zapisano" }; return }
+        let nr = zmiany, p = projekt
         do {
-            try await api.zapisz(id, projekt)
-            zapis = "Zapisano"
+            let ostrzezenie = try await api.zapisz(id, p)
+            zapisane = max(zapisane, nr)
+            zapis = saZmiany ? "Zapisywanie…" : "Zapisano"
+            if let o = ostrzezenie { pokaz(o) }
         } catch {
             zapis = "Nie zapisano"
             blad = error.localizedDescription
@@ -131,7 +170,8 @@ final class EdytorModel: ObservableObject {
 
     func graj() {
         if gra { pauza(); return }
-        if czas >= projekt.calosc - 0.05 { czas = 0; skocz(0) }
+        guard projekt.calosc > 0 else { return }
+        if czas >= projekt.calosc - 0.05 { skocz(0) }
         gra = true
         gracz.play()
     }
@@ -152,19 +192,39 @@ final class EdytorModel: ObservableObject {
     var zaznaczonyKlip: Int? { if case .klip(let i) = zaznaczenie, projekt.klipy.indices.contains(i) { return i }; return nil }
     var zaznaczonyNapis: Int? { if case .napis(let i) = zaznaczenie, projekt.napisy.indices.contains(i) { return i }; return nil }
 
+    func czyObraz(_ k: Klip) -> Bool { media[k.m]?.typ == "obraz" }
+
+    /// Zaznaczenie klipu: głowica wskakuje w ten klip, jeśli stoi poza nim (jak w panelu).
+    func zaznacz(klip i: Int) {
+        guard projekt.klipy.indices.contains(i) else { return }
+        if zaznaczenie == .klip(i) { zaznaczenie = nil; return }
+        zaznaczenie = .klip(i)
+        let s = projekt.poczatki[i], e = s + projekt.widoczne(i)
+        if czas < s || czas >= e { pauza(); skocz(s + min(0.5, projekt.widoczne(i) / 2)) }
+    }
+
     func podziel() {
-        guard let i = zaznaczonyKlip ?? projekt.klip(w: czas) else { return }
+        guard let i = zaznaczonyKlip ?? projekt.klip(w: czas) else { pokaz("Ustaw białą kreskę na klipie, który chcesz podzielić."); return }
         let start = projekt.poczatki[i], k = projekt.klipy[i]
-        let w = k.od + (czas - start) * max(0.25, k.tempo)
-        guard w > k.od + 0.2, w < k.koniec - 0.2 else { return }
+        let lok = czas - start
+        guard lok > 0.2, lok < k.dlugosc - 0.2 else { pokaz("Przesuń białą kreskę dalej od brzegu klipu."); return }
         zmien { p in
             var a = k, b = k
-            a.koniec = w; a.przejscie = "brak"
-            b.id = UUID(); b.od = w
+            b.id = UUID()
+            a.przejscie = "brak"
+            if czyObraz(k) {
+                // zdjęcie: serwer liczy tylko długość (od zawsze 0)
+                a.od = 0; a.koniec = lok
+                b.od = 0; b.koniec = k.koniec - k.od - lok
+            } else {
+                let w = k.od + lok * max(0.25, k.tempo)
+                a.koniec = w; b.od = w
+            }
             p.klipy[i] = a
             p.klipy.insert(b, at: i + 1)
         }
         zaznaczenie = .klip(i + 1)
+        pokaz("Podzielono klip.")
     }
 
     func usun() {
@@ -193,8 +253,7 @@ final class EdytorModel: ObservableObject {
         guard let i = zaznaczonyKlip, projekt.klipy.indices.contains(i + o) else { return }
         zmien { $0.klipy.swapAt(i, i + o) }
         zaznaczenie = .klip(i + o)
-        czas = projekt.poczatki[i + o] + 0.01
-        skocz(czas)
+        skocz(projekt.poczatki[i + o] + 0.01)
     }
 
     func dodajNapis() {
@@ -207,7 +266,7 @@ final class EdytorModel: ObservableObject {
 
     func renderuj() async {
         pauza()
-        zapisTask?.cancel()
+        if !niedokonczone.isEmpty { blad = "Najpierw usuń pliki, których wysyłka się nie dokończyła."; return }
         await zapiszTeraz()
         do {
             let msg = try await api.renderuj(id)
@@ -228,29 +287,75 @@ final class EdytorModel: ObservableObject {
         }
     }
 
-    // MARK: dodawanie nagrań z telefonu
+    // MARK: nagrania z telefonu — najpierw wszystkie klipy na oś, potem wysyłka po kolei
 
     func dodaj(plik: URL, typ: String, nazwa: String) async {
+        guard wczytano else { return }
         var dl = 0.0
         if typ == "wideo" { dl = (try? await AVURLAsset(url: plik).load(.duration).seconds) ?? 0 }
         let mid = RolkiAPI.nowyMid()
-        media[mid] = Media(id: mid, typ: typ, nazwa: nazwa, dlugosc: dl)
+        var md = Media(id: mid, typ: typ, nazwa: nazwa, dlugosc: dl)
+        md.lokalny = plik
+        media[mid] = md
         wysylanie[mid] = 0
         let na = projekt.klipy.count
         zmien { $0.klipy.append(Klip(m: mid, od: 0, koniec: typ == "obraz" ? 4 : max(0.5, dl), ruch: typ == "obraz" ? "najazd" : "brak")) }
         zaznaczenie = .klip(na)
-        do {
-            let gotowe = try await api.wgraj(id: id, mid: mid, plik: plik, nazwa: nazwa, typ: typ, dlugosc: dl) { [weak self] p in
-                self?.wysylanie[mid] = p
+        kolejka.append((mid, plik, typ, nazwa, dl))
+        if !wysylkaTrwa { Task { await wysylaj() } }
+    }
+
+    private func wysylaj() async {
+        wysylkaTrwa = true
+        defer { wysylkaTrwa = false }
+        while !kolejka.isEmpty {
+            let z = kolejka.removeFirst()
+            do {
+                let gotowe = try await api.wgraj(id: id, mid: z.mid, plik: z.plik, nazwa: z.nazwa, typ: z.typ, dlugosc: z.dlugosc) { [weak self] p in
+                    self?.wysylanie[z.mid] = p
+                }
+                if var g = gotowe {
+                    if g.dlugosc == 0 { g.dlugosc = z.dlugosc }
+                    g.lokalny = media[z.mid]?.lokalny
+                    media[z.mid] = g
+                } else {
+                    media[z.mid]?.gotowy = true
+                }
+                wysylanie[z.mid] = nil
+                await zapiszTeraz()
+            } catch {
+                // nieudany plik znika z rolki (i z serwera), żeby nie blokował renderu
+                wysylanie[z.mid] = nil
+                usunKlipyPliku(z.mid)
+                await api.usunMedia(id, z.mid)
+                media[z.mid] = nil
+                try? FileManager.default.removeItem(at: z.plik)
+                blad = "„\(z.nazwa)” nie wysłał się: \(error.localizedDescription)"
             }
-            if var g = gotowe { if g.dlugosc == 0 { g.dlugosc = dl }; media[mid] = g }
-            wysylanie[mid] = nil
-            przebuduj()
-            await zapiszTeraz()
-        } catch {
-            wysylanie[mid] = nil
-            blad = "„\(nazwa)”: \(error.localizedDescription)"
         }
-        try? FileManager.default.removeItem(at: plik)
+    }
+
+    private func usunKlipyPliku(_ mid: String) {
+        guard projekt.klipy.contains(where: { $0.m == mid }) else { return }
+        zmien { $0.klipy.removeAll { $0.m == mid } }
+        zaznaczenie = nil
+    }
+
+    /// Usuwa pliki po przerwanej wysyłce (z osi i z serwera).
+    func usunNiedokonczone() async {
+        for mid in niedokonczone {
+            usunKlipyPliku(mid)
+            await api.usunMedia(id, mid)
+            media[mid] = nil
+        }
+        niedokonczone = []
+        await zapiszTeraz()
+    }
+
+    /// Przed zamknięciem: zapis zmian i sprzątanie plików tymczasowych (wysyłki w toku przerywamy).
+    func zamykam() async {
+        pauza()
+        await zapiszTeraz()
+        for m in media.values { if let l = m.lokalny, wysylanie[m.id] == nil { try? FileManager.default.removeItem(at: l) } }
     }
 }

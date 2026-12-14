@@ -48,6 +48,23 @@ struct EdytorRolki: View {
         .alert("Studio Rolek", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(m.blad ?? "") }
+        .alert("Niedokończone pliki", isPresented: Binding(get: { !m.niedokonczone.isEmpty && m.blad == nil && !m.laduje },
+                                                          set: { _ in })) {
+            Button("Usuń je", role: .destructive) { Task { await m.usunNiedokonczone() } }
+            Button("Zostaw") { m.niedokonczone = [] }
+        } message: {
+            Text("Wysyłka \(m.niedokonczone.count == 1 ? "jednego pliku" : "\(m.niedokonczone.count) plików") się nie dokończyła. Dopóki są w rolce, film się nie złoży. Usunąć je? Potem dodaj je jeszcze raz.")
+        }
+        .overlay(alignment: .bottom) {
+            if let k = m.komunikat {
+                Text(k).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.black.opacity(0.85), in: Capsule())
+                    .padding(.bottom, 84).padding(.horizontal, 20)
+                    .transition(.opacity).allowsHitTesting(false)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: m.komunikat)
         .statusBarHidden(false)
     }
 
@@ -56,8 +73,7 @@ struct EdytorRolki: View {
     private var gora: some View {
         HStack(spacing: 12) {
             Button {
-                m.pauza()
-                Task { await m.zapiszTeraz(); zamknij() }
+                Task { await m.zamykam(); zamknij() }
             } label: { Image(systemName: "xmark").font(.title3.weight(.semibold)) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(m.tytul).font(.headline).lineLimit(1)
@@ -71,7 +87,7 @@ struct EdytorRolki: View {
                 Toggle("Logo TVML", isOn: Binding(get: { m.projekt.logo }, set: { v in m.zmien { $0.logo = v } }))
                 Toggle("Plansza końcowa", isOn: Binding(get: { m.projekt.koniec.on }, set: { v in m.zmien { $0.koniec.on = v } }))
                 Divider()
-                Button("Otwórz w edytorze panelu", systemImage: "safari") { m.pauza(); wPrzegladarce() }
+                Button("Otwórz w edytorze panelu", systemImage: "safari") { Task { await m.zamykam(); wPrzegladarce() } }
             } label: { Image(systemName: "ellipsis.circle").font(.title3) }
             Button {
                 Task { await m.renderuj() }
@@ -97,9 +113,19 @@ struct EdytorRolki: View {
             ZStack {
                 Color.black
                 VideoPlayerView(gracz: m.gracz)
-                if let i = m.projekt.klip(w: m.czas), let md = m.media[m.projekt.klipy[i].m], md.typ == "obraz",
-                   let o = m.miniatury.obraz(md, 0) {
-                    Image(uiImage: o).resizable().scaledToFill().clipped()
+                if let i = m.projekt.klip(w: m.czas), let md = m.media[m.projekt.klipy[i].m], md.typ == "obraz" {
+                    // zdjęcie w pełnej jakości, z kadrem i lustrem (czarne tło zakrywa poprzedni film)
+                    let k = m.projekt.klipy[i]
+                    Color.black
+                    if let o = m.miniatury.pelny(md) ?? m.miniatury.obraz(md, 0) {
+                        Group {
+                            if k.kadr == "dopasuj" { Image(uiImage: o).resizable().scaledToFit() }
+                            else { Image(uiImage: o).resizable().scaledToFill() }
+                        }
+                        .frame(width: R.width * s, height: R.height * s)
+                        .scaleEffect(x: k.lustro ? -1 : 1, y: 1)
+                        .clipped()
+                    }
                 }
                 ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { _, n in
                     if m.czas >= n.od && m.czas <= n.koniec { NapisPodglad(n: n, skala: s) }
@@ -110,6 +136,12 @@ struct EdytorRolki: View {
                         Text("Dodaj nagrania z telefonu").font(.headline)
                         Button("Dodaj nagrania") { pokazWybor = true }.buttonStyle(.borderedProminent)
                     }
+                }
+                if let i = m.projekt.klip(w: m.czas), m.projekt.klipy[i].filtr != "brak" {
+                    Text("Filtr „\(Slowniki.nazwa(m.projekt.klipy[i].filtr))” zobaczysz w gotowym filmie")
+                        .font(.caption2.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 8)
                 }
                 if let r = m.render { RenderNakladka(r: r) { m.render = nil } }
                 if m.laduje { ProgressView().controlSize(.large) }
@@ -152,14 +184,22 @@ struct EdytorRolki: View {
                 }
                 switch m.zaznaczenie {
                 case .klip(let i)?:
+                    let obraz = m.projekt.klipy.indices.contains(i) && m.czyObraz(m.projekt.klipy[i])
                     Narzedzie("Podziel", "scissors") { m.podziel() }
-                    Narzedzie("Prędkość", "speedometer") { suwak = .tempo }
-                    Narzedzie("Głośność", "speaker.wave.2") { suwak = .glos }
+                    if !obraz {
+                        Narzedzie("Prędkość", "speedometer") { suwak = .tempo }
+                        Narzedzie("Głośność", "speaker.wave.2") { suwak = .glos }
+                    }
                     Menu {
                         ForEach(Slowniki.filtr, id: \.self) { f in Button(Slowniki.nazwa(f)) { m.zmien { $0.klipy[i].filtr = f } } }
                     } label: { NarzedzieEtykieta("Filtr", "camera.filters") }
                     Menu {
-                        ForEach(Slowniki.przejscie, id: \.self) { f in Button(Slowniki.nazwa(f)) { m.zmien { $0.klipy[i].przejscie = f } } }
+                        ForEach(Slowniki.przejscie, id: \.self) { f in
+                            Button(Slowniki.nazwa(f)) {
+                                m.zmien { $0.klipy[i].przejscie = f }
+                                if f != "brak" { m.pokaz(i + 1 < m.projekt.klipy.count ? "Przejście do następnego klipu zobaczysz w gotowym filmie." : "Przejście działa tylko między klipami — ten jest ostatni.") }
+                            }
+                        }
                     } label: { NarzedzieEtykieta("Przejście", "square.on.square") }
                     Narzedzie("Kadr", "crop") { m.zmien { $0.klipy[i].kadr = $0.klipy[i].kadr == "dopasuj" ? "wypelnij" : "dopasuj" } }
                     Narzedzie("Lustro", "arrow.left.and.right.righttriangle.left.righttriangle.right") { m.zmien { $0.klipy[i].lustro.toggle() } }
@@ -340,7 +380,7 @@ struct BlokKlipu: View {
             .overlay(alignment: .leading) { if zazn { uchwyt(lewy: true) } }
             .overlay(alignment: .trailing) { if zazn { uchwyt(lewy: false) } }
             .contentShape(Rectangle())
-            .onTapGesture { m.zaznaczenie = zazn ? nil : .klip(i) }
+            .onTapGesture { m.zaznacz(klip: i) }
         }
     }
 
@@ -393,6 +433,7 @@ struct BlokKlipu: View {
 
 struct SciezkaNapisow: View {
     @ObservedObject var m: EdytorModel
+    @State private var przesuniecie: CGFloat = 0
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
@@ -402,9 +443,9 @@ struct SciezkaNapisow: View {
                     .frame(width: max(16, CGFloat(n.koniec - n.od) * m.px - 2), height: 28, alignment: .leading)
                     .background(Color(red: 0.43, green: 0.16, blue: 0.85), in: RoundedRectangle(cornerRadius: 7))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(zazn ? .white : .clear, lineWidth: 2))
-                    .offset(x: CGFloat(n.od) * m.px)
+                    .offset(x: CGFloat(n.od) * m.px + (zazn ? przesuniecie : 0))
                     .onTapGesture { m.zaznaczenie = zazn ? nil : .napis(i) }
-                    .gesture(zazn ? przesuwanie(i) : nil)
+                    .highPriorityGesture(zazn ? przesuwanie(i) : nil)
             }
         }
     }
@@ -412,7 +453,9 @@ struct SciezkaNapisow: View {
     /// Zaznaczony napis przesuwa się palcem po osi.
     private func przesuwanie(_ i: Int) -> some Gesture {
         DragGesture(minimumDistance: 4)
+            .onChanged { v in przesuniecie = v.translation.width }
             .onEnded { v in
+                przesuniecie = 0
                 let dt = Double(v.translation.width / m.px)
                 m.zmien { p in
                     let d = p.napisy[i].koniec - p.napisy[i].od
@@ -547,11 +590,11 @@ struct EdycjaNapisu: View {
                             .pickerStyle(.segmented)
                         ColorPicker("Kolor", selection: Binding(
                             get: { Color(hex: m.projekt.napisy[i].kolor) ?? .white },
-                            set: { c in let h = c.hex; m.zmien { $0.napisy[i].kolor = h } }), supportsOpacity: false)
+                            set: { c in let h = c.hex; m.zmien(scal: "kolor\(i)") { $0.napisy[i].kolor = h } }), supportsOpacity: false)
                         VStack(alignment: .leading) {
                             Text("Wielkość")
                             Slider(value: Binding(get: { m.projekt.napisy[i].rozmiar },
-                                                  set: { v in m.zmien { $0.napisy[i].rozmiar = (v * 10).rounded() / 10 } }), in: 0.6...1.8)
+                                                  set: { v in m.zmien(scal: "rozmiar\(i)") { $0.napisy[i].rozmiar = (v * 10).rounded() / 10 } }), in: 0.6...1.8)
                         }
                     }
                 }
