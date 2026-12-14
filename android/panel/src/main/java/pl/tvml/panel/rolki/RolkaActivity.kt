@@ -22,7 +22,7 @@ class RolkaActivity : ComponentActivity() {
         setContent {
             EdytorRolki(stan,
                 zamknij = { zakoncz(id, false) },
-                wPrzegladarce = { stan.zapiszIZamknij { zakoncz(id, true) } })
+                wPrzegladarce = { zakoncz(id, true) })
         }
     }
 

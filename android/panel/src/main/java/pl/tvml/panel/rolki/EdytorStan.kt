@@ -1,21 +1,27 @@
 // Natywne Studio Rolek (Android) — stan edytora: projekt, zaznaczenie, historia (cofnij/ponów), zapis po chwili,
-// zegar podglądu (własny, bo zdjęcia nie są w odtwarzaczu) i wysyłka nagrań z telefonu.
+// zegar podglądu i kolejka wysyłki nagrań z telefonu. Zasady bezpieczeństwa jak na iPhonie: zapis TYLKO po udanym
+// wczytaniu i tylko gdy coś się zmieniło (nieudane wczytanie nie może nadpisać rolki pustym projektem).
 package pl.tvml.panel.rolki
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.math.max
@@ -41,18 +47,34 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     var px by mutableStateOf(60f)            // dp na sekundę osi
     var zapis by mutableStateOf("Zapisano")
     var blad by mutableStateOf<String?>(null)
+    /** Krótka podpowiedź na dole ekranu (znika sama). */
+    var komunikat by mutableStateOf<String?>(null)
     var laduje by mutableStateOf(true)
     val wysylanie = mutableStateMapOf<String, Float>()
     var render by mutableStateOf<StanRenderu?>(null)
-    /** Zwiększany przy każdej zmianie, po której podgląd trzeba złożyć od nowa. */
+    /** Pliki po przerwanej wysyłce — blokują render, do usunięcia. */
+    val niedokonczone = mutableStateListOf<String>()
+    /** Zwiększany, gdy podgląd trzeba złożyć od nowa (klipy, muzyka, format). */
     var wersjaPodgladu by mutableStateOf(0)
         private set
+    /** Odtwarzacz czeka na dane — zegar stoi. */
+    var buforuje by mutableStateOf(false)
 
+    var wczytano = false
+        private set
+    private var zmiany = 0
+    private var zapisane = 0
     private val historia = ArrayDeque<Projekt>()
     private val przyszlosc = ArrayDeque<Projekt>()
+    private var ostatniaScalana: Pair<String, Long>? = null
     private var zapisJob: Job? = null
     private var zegar: Job? = null
+    private var komunikatJob: Job? = null
     private var start = false
+    private val kolejka = ArrayDeque<Wysylka>()
+    private var wysylkaTrwa = false
+
+    private class Wysylka(val mid: String, val plik: File, val typ: String, val nazwa: String, val dlugosc: Double)
 
     fun start(id: String, token: String) {
         if (start) return
@@ -65,7 +87,9 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
                 tytul = r.tytul
                 projekt = r.projekt
                 r.media.forEach { media[it.id] = it }
+                niedokonczone.addAll(r.media.filter { !it.gotowy }.map { it.id })
                 if (r.stan.stan == "kolejka" || r.stan.stan == "render") { render = r.stan; sledzRender() }
+                wczytano = true
                 wersjaPodgladu++
             } catch (e: Exception) {
                 blad = e.message ?: "Nie udało się otworzyć rolki."
@@ -74,20 +98,40 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun pokaz(t: String) {
+        komunikat = t
+        komunikatJob?.cancel()
+        komunikatJob = viewModelScope.launch { delay(2600); komunikat = null }
+    }
+
     // ── zmiany i historia ──
     val mozeCofnac get() = historia.isNotEmpty()
     val mozePonowic get() = przyszlosc.isNotEmpty()
+    val saZmiany get() = zmiany != zapisane
 
-    fun zmien(f: (Projekt) -> Projekt) {
+    /** `scal`: kolejne zmiany z tym samym kluczem w ciągu 1,5 s to jeden krok cofania (suwak, kolor). */
+    fun zmien(scal: String? = null, f: (Projekt) -> Projekt) {
+        if (!wczytano) return
         val przed = projekt
         val po = f(przed)
         if (po == przed) return
-        historia.addLast(przed)
-        if (historia.size > 80) historia.removeFirst()
+        val teraz = System.currentTimeMillis()
+        val o = ostatniaScalana
+        if (!(scal != null && o != null && o.first == scal && teraz - o.second < 1500)) {
+            historia.addLast(przed)
+            if (historia.size > 80) historia.removeFirst()
+        }
+        ostatniaScalana = scal?.let { it to teraz }
         przyszlosc.clear()
+        ustaw(po, przed)
+    }
+
+    private fun ustaw(po: Projekt, przed: Projekt) {
         projekt = po
         czas = min(czas, projekt.calosc)
-        wersjaPodgladu++
+        // napisy rysuje Compose — odtwarzacz składamy od nowa tylko przy zmianie klipów, muzyki albo formatu
+        if (po.klipy != przed.klipy || po.muzyka != przed.muzyka || po.format != przed.format) wersjaPodgladu++
+        zmiany++
         planujZapis()
     }
 
@@ -96,12 +140,12 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
 
     fun cofnij() {
         val p = historia.removeLastOrNull() ?: return
-        przyszlosc.addLast(projekt); projekt = p; zaznaczenie = null; wersjaPodgladu++; planujZapis()
+        przyszlosc.addLast(projekt); zaznaczenie = null; ostatniaScalana = null; ustaw(p, projekt)
     }
 
     fun ponow() {
         val p = przyszlosc.removeLastOrNull() ?: return
-        historia.addLast(projekt); projekt = p; zaznaczenie = null; wersjaPodgladu++; planujZapis()
+        historia.addLast(projekt); zaznaczenie = null; ostatniaScalana = null; ustaw(p, projekt)
     }
 
     private fun planujZapis() {
@@ -111,16 +155,37 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun zapiszTeraz() {
-        try { api.zapisz(id, projekt); zapis = "Zapisano" } catch (e: Exception) { zapis = "Nie zapisano"; blad = e.message }
+        if (!wczytano) return
+        if (!saZmiany) { zapis = "Zapisano"; return }
+        val nr = zmiany
+        try {
+            val ostrzezenie = api.zapisz(id, projekt)
+            zapisane = max(zapisane, nr)
+            zapis = if (saZmiany) "Zapisywanie…" else "Zapisano"
+            if (!ostrzezenie.isNullOrEmpty()) pokaz(ostrzezenie)
+        } catch (e: Exception) { zapis = "Nie zapisano"; blad = e.message }
     }
 
-    fun zapiszIZamknij(potem: () -> Unit) {
+    /** Zamknięcie edytora: nie w trakcie wysyłki (przerwałaby się), zapis tylko zmian, sprzątanie kopii plików. */
+    fun zamknij(potem: () -> Unit) {
+        if (wysylanie.isNotEmpty()) { pokaz("Poczekaj, aż nagrania się wyślą — inaczej wysyłka się przerwie."); return }
         pauza()
         zapisJob?.cancel()
-        viewModelScope.launch { zapiszTeraz(); potem() }
+        viewModelScope.launch {
+            zapiszTeraz()
+            sprzataj()
+            potem()
+        }
     }
 
-    // ── zegar podglądu ──
+    private fun sprzataj() {
+        lokalne.values.forEach { runCatching { it.delete() } }
+        lokalne.clear()
+    }
+
+    override fun onCleared() { sprzataj() }
+
+    // ── zegar podglądu (stoi, gdy odtwarzacz buforuje) ──
     fun graj() {
         if (gra) { pauza(); return }
         if (projekt.calosc <= 0) return
@@ -132,7 +197,7 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
             while (isActive && gra) {
                 delay(16)
                 val teraz = System.nanoTime()
-                czas = min(projekt.calosc, czas + (teraz - ostatni) / 1e9)
+                if (!buforuje) czas = min(projekt.calosc, czas + (teraz - ostatni) / 1e9)
                 ostatni = teraz
                 if (czas >= projekt.calosc - 0.01) pauza()
             }
@@ -147,21 +212,37 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     val zaznaczonyKlip: Int? get() = (zaznaczenie as? Zaznaczenie.KlipZ)?.i?.takeIf { it in projekt.klipy.indices }
     val zaznaczonyNapis: Int? get() = (zaznaczenie as? Zaznaczenie.NapisZ)?.i?.takeIf { it in projekt.napisy.indices }
 
-    fun zmienKlip(i: Int, f: (Klip) -> Klip) = zmien { p -> p.copy(klipy = p.klipy.toMutableList().also { it[i] = f(it[i]) }) }
-    fun zmienNapis(i: Int, f: (Napis) -> Napis) = zmien { p -> p.copy(napisy = p.napisy.toMutableList().also { it[i] = f(it[i]) }) }
+    fun czyObraz(k: Klip) = media[k.m]?.typ == "obraz"
+
+    fun zmienKlip(i: Int, scal: String? = null, f: (Klip) -> Klip) =
+        zmien(scal) { p -> if (i !in p.klipy.indices) p else p.copy(klipy = p.klipy.toMutableList().also { it[i] = f(it[i]) }) }
+    fun zmienNapis(i: Int, scal: String? = null, f: (Napis) -> Napis) =
+        zmien(scal) { p -> if (i !in p.napisy.indices) p else p.copy(napisy = p.napisy.toMutableList().also { it[i] = f(it[i]) }) }
+
+    /** Zaznaczenie klipu: głowica wskakuje w ten klip, jeśli stoi poza nim (jak w panelu). */
+    fun zaznaczKlip(i: Int) {
+        if (i !in projekt.klipy.indices) return
+        if (zaznaczenie == Zaznaczenie.KlipZ(i)) { zaznaczenie = null; return }
+        zaznaczenie = Zaznaczenie.KlipZ(i)
+        val s = projekt.poczatki[i]; val e = s + projekt.widoczne(i)
+        if (czas < s || czas >= e) { pauza(); skocz(s + min(0.5, projekt.widoczne(i) / 2)) }
+    }
 
     fun podziel() {
-        val i = zaznaczonyKlip ?: projekt.klipW(czas) ?: return
+        val i = zaznaczonyKlip ?: projekt.klipW(czas) ?: run { pokaz("Ustaw białą kreskę na klipie, który chcesz podzielić."); return }
         val k = projekt.klipy[i]
-        val w = k.od + (czas - projekt.poczatki[i]) * max(0.25, k.tempo)
-        if (w <= k.od + 0.2 || w >= k.koniec - 0.2) return
-        zmien { p ->
-            p.copy(klipy = p.klipy.toMutableList().apply {
-                this[i] = k.copy(koniec = w, przejscie = "brak")
-                add(i + 1, k.copy(od = w, klucz = UUID.randomUUID().toString()))
-            })
+        val lok = czas - projekt.poczatki[i]
+        if (lok <= 0.2 || lok >= k.dlugosc - 0.2) { pokaz("Przesuń białą kreskę dalej od brzegu klipu."); return }
+        val (a, b) = if (czyObraz(k)) {
+            // zdjęcie: serwer liczy tylko długość (od zawsze 0)
+            k.copy(od = 0.0, koniec = lok, przejscie = "brak") to k.copy(od = 0.0, koniec = k.koniec - k.od - lok, klucz = UUID.randomUUID().toString())
+        } else {
+            val w = k.od + lok * max(0.25, k.tempo)
+            k.copy(koniec = w, przejscie = "brak") to k.copy(od = w, klucz = UUID.randomUUID().toString())
         }
+        zmien { p -> p.copy(klipy = p.klipy.toMutableList().apply { this[i] = a; add(i + 1, b) }) }
         zaznaczenie = Zaznaczenie.KlipZ(i + 1)
+        pokaz("Podzielono klip.")
     }
 
     fun usun() {
@@ -198,6 +279,7 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     }
 
     fun dodajNapis() {
+        if (!wczytano) return
         val od = if (projekt.calosc > 0) min(czas, max(0.0, projekt.calosc - 1)) else 0.0
         zmien { p -> p.copy(napisy = p.napisy + Napis("Twój napis", od, od + 3)) }
         zaznaczenie = Zaznaczenie.NapisZ(projekt.napisy.size - 1)
@@ -209,12 +291,12 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     fun uzyjMuzyki(u: Utwor, potem: () -> Unit) {
         pauza()
         viewModelScope.launch {
-            zapisJob?.cancel()
             zapiszTeraz()
             try {
                 val md = api.muzykaUzyj(id, u.id)
                 media[md.id] = md
                 zmien { it.copy(muzyka = it.muzyka.copy(m = md.id)) }
+                pokaz("♪ „${u.tytul}” gra pod rolką.")
             } catch (e: Exception) { blad = e.message }
             potem()
         }
@@ -223,7 +305,7 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
     // ── film na serwerze ──
     fun renderuj() {
         pauza()
-        zapisJob?.cancel()
+        if (niedokonczone.isNotEmpty()) { blad = "Najpierw usuń pliki, których wysyłka się nie dokończyła."; return }
         viewModelScope.launch {
             zapiszTeraz()
             try { render = StanRenderu("kolejka", 0, api.renderuj(id)); sledzRender() } catch (e: Exception) { blad = e.message }
@@ -239,8 +321,9 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ── nagrania z telefonu ──
+    // ── nagrania z telefonu: najpierw wszystkie klipy na oś, potem wysyłka po kolei ──
     fun dodaj(uris: List<Uri>) {
+        if (!wczytano) return
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             for (u in uris) {
@@ -250,38 +333,81 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
                 ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) nazwa = c.getString(0) ?: nazwa
                 }
-                val plik = File(ctx.cacheDir, UUID.randomUUID().toString() + "-" + nazwa.replace(Regex("[^\\w.\\-]"), "_"))
-                try {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        ctx.contentResolver.openInputStream(u)?.use { i -> plik.outputStream().use { i.copyTo(it) } }
-                    }
-                } catch (e: Exception) { blad = "„$nazwa”: nie udało się odczytać pliku."; continue }
+                // zdjęcia wysyłamy jako JPG, więc i nazwa z .jpg
+                val nazwaWys = if (typ == "obraz") nazwa.substringBeforeLast('.') + ".jpg" else nazwa
+                val plik = File(ctx.cacheDir, UUID.randomUUID().toString() + "-" + nazwaWys.replace(Regex("[^\\w.\\-]"), "_"))
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (typ == "obraz") {
+                            // zdjęcia (też HEIC) zawsze jako JPG — serwer przyjmuje JPG, PNG i WebP
+                            val bmp = ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } ?: error("brak obrazu")
+                            plik.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                            bmp.recycle()
+                        } else {
+                            ctx.contentResolver.openInputStream(u)?.use { i -> plik.outputStream().use { i.copyTo(it) } } ?: error("brak pliku")
+                        }
+                    }.isSuccess
+                }
+                if (!ok) { blad = "„$nazwa”: nie udało się odczytać pliku."; runCatching { plik.delete() }; continue }
                 var dl = 0.0
-                if (typ == "wideo") runCatching {
+                if (typ == "wideo") withContext(Dispatchers.IO) {
                     val r = MediaMetadataRetriever()
                     try {
                         r.setDataSource(plik.path)
                         dl = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0) / 1000
-                    } finally { r.release() }
+                    } catch (_: Exception) {} finally { r.release() }
                 }
                 val mid = RolkiApi.nowyMid()
-                media[mid] = Media(mid, typ, nazwa, false, dl, "")
+                media[mid] = Media(mid, typ, nazwaWys, false, dl, "")
                 lokalne[mid] = plik
                 wysylanie[mid] = 0f
                 val na = projekt.klipy.size
                 zmien { p -> p.copy(klipy = p.klipy + Klip(mid, 0.0, if (typ == "obraz") 4.0 else max(0.5, dl), ruch = if (typ == "obraz") "najazd" else "brak")) }
                 zaznaczenie = Zaznaczenie.KlipZ(na)
-                try {
-                    val g = api.wgraj(id, mid, plik, nazwa, typ, dl) { p -> wysylanie[mid] = p }
-                    if (g != null) media[mid] = if (g.dlugosc == 0.0) g.copy(dlugosc = dl) else g
-                    wysylanie.remove(mid)
-                    wersjaPodgladu++
-                    zapiszTeraz()
-                } catch (e: Exception) {
-                    wysylanie.remove(mid)
-                    blad = "„$nazwa”: ${e.message}"
-                }
+                kolejka.addLast(Wysylka(mid, plik, typ, nazwaWys, dl))
+                if (!wysylkaTrwa) wysylaj()
             }
+        }
+    }
+
+    private fun wysylaj() {
+        wysylkaTrwa = true
+        viewModelScope.launch {
+            try {
+                while (kolejka.isNotEmpty()) {
+                    val z = kolejka.removeFirst()
+                    try {
+                        val g = api.wgraj(id, z.mid, z.plik, z.nazwa, z.typ, z.dlugosc) { p -> wysylanie[z.mid] = p }
+                        media[z.mid] = g?.let { if (it.dlugosc == 0.0) it.copy(dlugosc = z.dlugosc) else it } ?: media[z.mid]!!.copy(gotowy = true)
+                        wysylanie.remove(z.mid)
+                        zapiszTeraz()
+                    } catch (e: Exception) {
+                        // nieudany plik znika z rolki (i z serwera), żeby nie blokował renderu
+                        wysylanie.remove(z.mid)
+                        usunKlipyPliku(z.mid)
+                        api.usunMedia(id, z.mid)
+                        media.remove(z.mid)
+                        lokalne.remove(z.mid)?.let { runCatching { it.delete() } }
+                        blad = "„${z.nazwa}” nie wysłał się: ${e.message}"
+                    }
+                }
+            } finally { wysylkaTrwa = false }
+        }
+    }
+
+    private fun usunKlipyPliku(mid: String) {
+        if (projekt.klipy.none { it.m == mid }) return
+        zmien { p -> p.copy(klipy = p.klipy.filter { it.m != mid }) }
+        zaznaczenie = null
+    }
+
+    /** Usuwa pliki po przerwanej wysyłce (z osi i z serwera). */
+    fun usunNiedokonczone() {
+        val lista = niedokonczone.toList()
+        niedokonczone.clear()
+        viewModelScope.launch {
+            for (mid in lista) { usunKlipyPliku(mid); api.usunMedia(id, mid); media.remove(mid) }
+            zapiszTeraz()
         }
     }
 

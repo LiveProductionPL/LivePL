@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -66,12 +67,14 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
         if (uris.isNotEmpty()) s.dodaj(uris)
     }
     fun dodaj() = wybor.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+    // systemowe „wstecz” = ✕ (zapis zmian, nie w trakcie wysyłki)
+    androidx.activity.compose.BackHandler { s.zamknij(zamknij) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Zloty, background = Tlo, surface = Color(0xFF171A21))) {
         Column(Modifier.fillMaxSize().background(Tlo).systemBarsPadding()) {
             // ── górny pasek ──
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButtonTekst("✕") { s.zapiszIZamknij(zamknij) }
+                IconButtonTekst("✕") { s.zamknij(zamknij) }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(s.tytul, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.zapis, color = Color.Gray, fontSize = 12.sp)
@@ -88,7 +91,7 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
                         DropdownMenuItem({ Text("Plansza końcowa" + if (s.projekt.koniecOn) "  ✓" else "") },
                             { menu = false; s.zmien { it.copy(koniecOn = !it.koniecOn) } })
                         HorizontalDivider()
-                        DropdownMenuItem({ Text("Otwórz w edytorze panelu") }, { menu = false; s.pauza(); wPrzegladarce() })
+                        DropdownMenuItem({ Text("Otwórz w edytorze panelu") }, { menu = false; s.zamknij(wPrzegladarce) })
                     }
                 }
                 val renderTrwa = s.render?.stan == "kolejka" || s.render?.stan == "render"
@@ -121,6 +124,19 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
         if (s.blad != null) {
             AlertDialog({ s.blad = null }, confirmButton = { TextButton({ s.blad = null }) { Text("OK") } },
                 title = { Text("Studio Rolek") }, text = { Text(s.blad ?: "") })
+        } else if (s.niedokonczone.isNotEmpty() && !s.laduje) {
+            val n = s.niedokonczone.size
+            AlertDialog({ s.niedokonczone.clear() },
+                confirmButton = { TextButton({ s.usunNiedokonczone() }) { Text("Usuń je") } },
+                dismissButton = { TextButton({ s.niedokonczone.clear() }) { Text("Zostaw") } },
+                title = { Text("Niedokończone pliki") },
+                text = { Text("Wysyłka " + (if (n == 1) "jednego pliku" else "$n plików") + " się nie dokończyła. Dopóki są w rolce, film się nie złoży. Usunąć je? Potem dodaj je jeszcze raz.") })
+        }
+        s.komunikat?.let { t ->
+            Box(Modifier.fillMaxSize().padding(bottom = 90.dp, start = 20.dp, end = 20.dp), contentAlignment = Alignment.BottomCenter) {
+                Text(t, Modifier.background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
         }
         arkusz?.let { a ->
             ModalBottomSheet({ arkusz = null }) {
@@ -149,7 +165,15 @@ private fun IconButtonTekst(t: String, wlaczony: Boolean = true, akcja: () -> Un
 private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val gracz = remember { ExoPlayer.Builder(ctx).build().apply { repeatMode = Player.REPEAT_MODE_OFF } }
-    DisposableEffect(Unit) { onDispose { gracz.release() } }
+    val muzyka = remember { ExoPlayer.Builder(ctx).build() }
+    DisposableEffect(Unit) {
+        // zegar edytora stoi, gdy odtwarzacz czeka na dane z sieci (inaczej obraz by się rozjechał z osią)
+        val sluchacz = object : Player.Listener {
+            override fun onPlaybackStateChanged(stan: Int) { s.buforuje = stan == Player.STATE_BUFFERING && gracz.playWhenReady }
+        }
+        gracz.addListener(sluchacz)
+        onDispose { gracz.removeListener(sluchacz); gracz.release(); muzyka.release(); s.buforuje = false }
+    }
     val p = s.projekt
     // Odtwarzacz dostaje tylko klipy wideo (przycięte); zdjęcia rysuje Compose. indeksy[i] = pozycja klipu i na liście.
     val indeksy = remember(s.wersjaPodgladu, s.media.size) {
@@ -166,33 +190,62 @@ private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
         }
         gracz.setMediaItems(lista)
         gracz.prepare()
+        // muzyka pod całą rolką
+        val mm = s.media[p.muzyka.m]?.let { s.zrodlo(it) }
+        if (mm != null) { muzyka.setMediaItem(MediaItem.fromUri(mm)); muzyka.prepare() } else muzyka.clearMediaItems()
         mapa
     }
     val i = p.klipW(s.czas)
     val k = i?.let { p.klipy.getOrNull(it) }
     val md = k?.let { s.media[it.m] }
-    // Zegar edytora prowadzi odtwarzacz: właściwy klip, pozycja, tempo i głośność.
+    // Zegar edytora prowadzi odtwarzacz: właściwy klip, pozycja, tempo i głośność. W trakcie grania przeskakujemy tylko
+    // przy zmianie klipu albo dużym rozjeździe (częste seekTo zacina obraz).
     LaunchedEffect(s.czas, s.gra, indeksy) {
         val idx = i?.let { indeksy[it] }
-        if (k == null || idx == null) { gracz.pause(); return@LaunchedEffect }
-        val poz = ((s.czas - p.poczatki[i]) * maxOf(0.25, k.tempo) * 1000).toLong()
-        gracz.playbackParameters = PlaybackParameters(k.tempo.toFloat())
-        gracz.volume = k.glos.toFloat().coerceIn(0f, 1f)
-        if (gracz.currentMediaItemIndex != idx || abs(gracz.currentPosition - poz) > (if (s.gra) 300 else 30)) gracz.seekTo(idx, poz)
-        gracz.playWhenReady = s.gra
+        if (i == null || k == null || idx == null) {
+            gracz.playWhenReady = false
+        } else {
+            val poz = ((s.czas - p.poczatki[i]) * maxOf(0.25, k.tempo) * 1000).toLong()   // pozycja w przyciętym klipie
+            gracz.playbackParameters = PlaybackParameters(k.tempo.toFloat())
+            gracz.volume = k.glos.toFloat().coerceIn(0f, 1f)
+            val rozjazd = abs(gracz.currentPosition - poz)
+            if (gracz.currentMediaItemIndex != idx || (!s.gra && rozjazd > 40) || (s.gra && rozjazd > 1000)) gracz.seekTo(idx, poz)
+            gracz.playWhenReady = s.gra
+        }
+        if (muzyka.mediaItemCount > 0) {
+            val pm = ((p.muzyka.od + s.czas) * 1000).toLong()
+            muzyka.volume = p.muzyka.glos.toFloat().coerceIn(0f, 1f)
+            if ((!s.gra && abs(muzyka.currentPosition - pm) > 40) || (s.gra && abs(muzyka.currentPosition - pm) > 1000)) muzyka.seekTo(pm)
+            muzyka.playWhenReady = s.gra && !s.buforuje
+        }
     }
-    val gestosc = LocalDensity.current
     BoxWithConstraints(mod.clip(RoundedCornerShape(10.dp)).background(Color.Black).clickable { s.graj() }, contentAlignment = Alignment.Center) {
-        val skala = with(gestosc) { maxWidth.toPx() } / (if (p.proporcje < 1f) 1080f else 1920f)
-        AndroidView({ c -> PlayerView(c).apply { useController = false; player = gracz; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM } },
-            Modifier.fillMaxSize())
+        // dp podglądu na 1 piksel gotowego filmu (napisy w tych samych proporcjach co w filmie)
+        val skala = maxWidth.value / (if (p.format == "16x9") 1920f else 1080f)
+        val dopasuj = k?.kadr == "dopasuj"
+        val lustro = k?.lustro == true
+        AndroidView({ c -> PlayerView(c).apply { useController = false; player = gracz; setShutterBackgroundColor(android.graphics.Color.BLACK) } },
+            Modifier.fillMaxSize(),
+            update = { v ->
+                v.resizeMode = if (dopasuj) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                v.scaleX = if (lustro) -1f else 1f
+            })
         if (md?.typ == "obraz") {
-            AsyncImage(s.zrodlo(md), null, Modifier.fillMaxSize(), contentScale = if (k.kadr == "dopasuj") ContentScale.Fit else ContentScale.Crop)
+            // czarne tło zakrywa ostatnią klatkę poprzedniego filmu
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            AsyncImage(s.zrodlo(md), null, Modifier.fillMaxSize().graphicsLayer { scaleX = if (lustro) -1f else 1f },
+                contentScale = if (dopasuj) ContentScale.Fit else ContentScale.Crop)
         } else if (k == null || md == null || s.zrodlo(md) == null) {
             Box(Modifier.fillMaxSize().background(Color.Black))
         }
         p.napisy.forEach { n -> if (s.czas >= n.od && s.czas <= n.koniec) NapisNaPodgladzie(n, skala) }
-        if (p.klipy.isEmpty() && !s.laduje) {
+        if (k != null && k.filtr != "brak") {
+            Text("Filtr „${Slowniki.nazwa(k.filtr)}” zobaczysz w gotowym filmie", Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
+                color = Color.White, fontSize = 11.sp)
+        }
+        if (s.buforuje && s.gra) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
+        if (p.klipy.isEmpty() && !s.laduje && s.wczytano) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Dodaj nagrania z telefonu", color = Color.White, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
@@ -213,9 +266,10 @@ private fun BoxScope.NapisNaPodgladzie(n: Napis, skala: Float) {
         else -> Color.Transparent to null
     }
     val wyrownanie = when (n.poz) { "gora" -> Alignment.TopCenter; "srodek" -> Alignment.Center; else -> Alignment.BottomCenter }
-    Text(n.t, Modifier.align(wyrownanie).padding(vertical = (180 * skala).dp.coerceAtLeast(24.dp), horizontal = 16.dp)
-        .background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-        color = kolorTekstu ?: kolor(n.kolor), fontSize = (64 * skala * n.rozmiar).sp.coerceAtLeastSp(12f),
+    // skala = dp na piksel filmu, więc rozmiary jak w gotowym filmie (64 px tekstu, 180 px marginesu)
+    Text(n.t, Modifier.align(wyrownanie).padding(vertical = (180 * skala).dp, horizontal = (40 * skala).dp)
+        .background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
+        color = kolorTekstu ?: kolor(n.kolor), fontSize = (64 * skala * n.rozmiar).sp.coerceAtLeastSp(9f),
         fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f)))
 }
@@ -333,7 +387,7 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
     Box(mod) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF262626))
             .border(2.dp, if (zazn) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-            .clickable { s.zaznaczenie = if (zazn) null else Zaznaczenie.KlipZ(i) }) {
+            .clickable { s.zaznaczKlip(i) }) {
             Miniatury(s, k)
             s.wysylanie[k.m]?.let { w ->
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
@@ -347,6 +401,8 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
         }
         if (zazn) {
             // Uchwyty przycinania: lewy zmienia początek, prawy koniec (w sekundach nagrania, z tempem).
+            // aktualny klip (np. po zmianie prędkości) — gest nie może liczyć ze starego tempa
+            val biezacy by rememberUpdatedState(k)
             for (lewy in listOf(true, false)) {
                 var start by remember { mutableStateOf<Pair<Double, Double>?>(null) }
                 var dx by remember { mutableStateOf(0f) }
@@ -354,7 +410,7 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
                     .width(18.dp).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Color.White)
                     .pointerInput(i, lewy) {
                         detectHorizontalDragGestures(
-                            onDragStart = { val kk = s.projekt.klipy[i]; start = kk.od to kk.koniec; dx = 0f; s.pauza() },
+                            onDragStart = { s.projekt.klipy.getOrNull(i)?.let { kk -> start = kk.od to kk.koniec; dx = 0f; s.pauza() } },
                             onDragEnd = {
                                 val nowy = s.projekt.klipy.getOrNull(i); val st = start
                                 if (nowy != null && st != null) {
@@ -367,10 +423,11 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
                             ch.consume()
                             val st = start ?: return@detectHorizontalDragGestures
                             dx += d
-                            val dt = dx / with(gestosc) { s.px.dp.toPx() } * maxOf(0.25, k.tempo)
-                            val obraz = s.media[k.m]?.typ == "obraz"
-                            val maks = if (obraz) 30.0 else maxOf(s.media[k.m]?.dlugosc ?: 0.0, st.second)
-                            val kk = s.projekt.klipy[i]
+                            val kb = biezacy
+                            val dt = dx / with(gestosc) { s.px.dp.toPx() } * maxOf(0.25, kb.tempo)
+                            val obraz = s.media[kb.m]?.typ == "obraz"
+                            val maks = if (obraz) 30.0 else maxOf(s.media[kb.m]?.dlugosc ?: 0.0, st.second)
+                            val kk = s.projekt.klipy.getOrNull(i) ?: return@detectHorizontalDragGestures
                             val nowy = if (lewy) {
                                 if (obraz) kk.copy(od = 0.0, koniec = (st.second - dt).coerceIn(0.5, 30.0))
                                 else kk.copy(od = (st.first + dt).coerceIn(0.0, st.second - 0.3))
@@ -479,9 +536,13 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
         when (val z = s.zaznaczenie) {
             is Zaznaczenie.KlipZ -> {
                 val i = z.i
+                val obraz = s.projekt.klipy.getOrNull(i)?.let { s.czyObraz(it) } == true
                 Narzedzie("Podziel", "✂") { s.podziel() }
-                Narzedzie("Prędkość", "⏩") { otworz("tempo") }
-                Narzedzie("Głośność", "🔊") { otworz("glos") }
+                if (!obraz) {
+                    // zdjęcie nie ma tempa ani dźwięku (serwer i tak ustawia tempo 1)
+                    Narzedzie("Prędkość", "⏩") { otworz("tempo") }
+                    Narzedzie("Głośność", "🔊") { otworz("glos") }
+                }
                 Box {
                     Narzedzie("Filtr", "◐") { menuFiltr = true }
                     DropdownMenu(menuFiltr, { menuFiltr = false }) {
@@ -491,7 +552,10 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                 Box {
                     Narzedzie("Przejście", "⧉") { menuPrzejscie = true }
                     DropdownMenu(menuPrzejscie, { menuPrzejscie = false }) {
-                        Slowniki.przejscie.forEach { f -> DropdownMenuItem({ Text(Slowniki.nazwa(f)) }, { menuPrzejscie = false; s.zmienKlip(i) { it.copy(przejscie = f) } }) }
+                        Slowniki.przejscie.forEach { f -> DropdownMenuItem({ Text(Slowniki.nazwa(f)) }, {
+                            menuPrzejscie = false; s.zmienKlip(i) { it.copy(przejscie = f) }
+                            if (f != "brak") s.pokaz(if (i + 1 < s.projekt.klipy.size) "Przejście do następnego klipu zobaczysz w gotowym filmie." else "Przejście działa tylko między klipami — ten jest ostatni.")
+                        }) }
                     }
                 }
                 Narzedzie("Kadr", "⛶") { s.zmienKlip(i) { it.copy(kadr = if (it.kadr == "dopasuj") "wypelnij" else "dopasuj") } }
