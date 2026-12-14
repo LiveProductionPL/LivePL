@@ -47,16 +47,15 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
+        // Bez systemowych gestów wstecz/dalej i bez „pociągnij, aby odświeżyć”:
+        // przejmowały przesuwanie palcem w panelu (oś czasu i pasek narzędzi Studia Rolek).
+        webView.allowsBackForwardNavigationGestures = false
         webView.allowsLinkPreview = false
         webView.isOpaque = false
         webView.backgroundColor = .clear
         #if DEBUG
         webView.isInspectable = true
         #endif
-        let odswiezanie = UIRefreshControl()
-        odswiezanie.addTarget(self, action: #selector(odswiezPrzeciagnieciem), for: .valueChanged)
-        webView.scrollView.refreshControl = odswiezanie
         webView.load(URLRequest(url: Panel.start))
     }
 
@@ -70,13 +69,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
     }
 
-    @objc private func odswiezPrzeciagnieciem() {
-        if blad != nil { sprobujPonownie() } else { webView.reload() }
-    }
-
-    private func koniecOdswiezania() {
-        webView.scrollView.refreshControl?.endRefreshing()
-    }
+    private func koniecOdswiezania() {}
 
     // MARK: - WKNavigationDelegate
 
