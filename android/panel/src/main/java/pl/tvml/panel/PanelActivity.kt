@@ -64,8 +64,10 @@ class PanelActivity : FragmentActivity() {
     private lateinit var komunikatBlokady: TextView
     private lateinit var bladSieci: View
     private lateinit var opisBledu: TextView
-    private lateinit var powloka: androidx.compose.ui.platform.ComposeView
-    private lateinit var pasekPanelu: androidx.compose.ui.platform.ComposeView
+    private lateinit var korzen: FrameLayout
+    // Natywny start dokładany dopiero po zalogowaniu — ekran logowania zostaje taki jak w wersji 88.
+    private var powloka: androidx.compose.ui.platform.ComposeView? = null
+    private var pasekPanelu: androidx.compose.ui.platform.ComposeView? = null
     private val start by lazy { pl.tvml.panel.start.StartStan(this) }
 
     private var zablokowany = true
@@ -166,8 +168,26 @@ class PanelActivity : FragmentActivity() {
     private fun pokazStart() {
         val zalogowany = start.sesja != null
         val naStarcie = zalogowany && start.otwarty == null
-        powloka.visibility = if (naStarcie && bladSieci.visibility != View.VISIBLE) View.VISIBLE else View.GONE
-        pasekPanelu.visibility = if (zalogowany && start.otwarty != null) View.VISIBLE else View.GONE
+        val wys = (48 * resources.displayMetrics.density).toInt()
+        if (zalogowany && powloka == null) {
+            val p = androidx.compose.ui.platform.ComposeView(this).apply {
+                setContent { start.otwarty?.let { t -> pl.tvml.panel.start.PasekPanelu(t) { wrocDoStartu() } } }
+            }
+            val w = androidx.compose.ui.platform.ComposeView(this).apply {
+                setBackgroundColor(Color.BLACK)
+                setContent { pl.tvml.panel.start.Powloka(start) }
+            }
+            val i = korzen.indexOfChild(odswiez) + 1
+            korzen.addView(p, i, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wys, android.view.Gravity.TOP))
+            korzen.addView(w, i + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            pasekPanelu = p; powloka = w
+        }
+        val zPaskiem = zalogowany && start.otwarty != null
+        powloka?.visibility = if (naStarcie && bladSieci.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        pasekPanelu?.visibility = if (zPaskiem) View.VISIBLE else View.GONE
+        val lp = odswiez.layoutParams as FrameLayout.LayoutParams
+        val gora = if (zPaskiem) wys else 0
+        if (lp.topMargin != gora) { lp.topMargin = gora; odswiez.layoutParams = lp }
     }
 
     private fun otworzWPanelu(js: String, tytul: String) {
@@ -369,24 +389,9 @@ class PanelActivity : FragmentActivity() {
         start.otworzGo = { go, tytul ->
             otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
         }
-        pasekPanelu = androidx.compose.ui.platform.ComposeView(this).apply {
-            visibility = View.GONE
-            setContent { start.otwarty?.let { t -> pl.tvml.panel.start.PasekPanelu(t) { wrocDoStartu() } } }
-        }
-        powloka = androidx.compose.ui.platform.ComposeView(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(Color.BLACK)
-            setContent { pl.tvml.panel.start.Powloka(start) }
-        }
-        val zPaskiem = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(pasekPanelu, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(odswiez, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
-        val korzen = FrameLayout(this).apply {
+        korzen = FrameLayout(this).apply {
             setBackgroundColor(granat)
-            addView(zPaskiem, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            addView(powloka, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(odswiez, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(bladSieci, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(blokada, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
