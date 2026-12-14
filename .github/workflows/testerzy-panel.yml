@@ -1,0 +1,30 @@
+# Testerzy Panelu TVML w TestFlight — szybko, bez budowania aplikacji (Karol 14.12: „po prostu go dopisz”).
+# Uruchamia się przy zmianie skryptu albo ręcznie.
+name: Testerzy Panelu TVML
+
+on:
+  push:
+    paths:
+      - ios/narzedzia/testerzy-panel.py
+      - .github/workflows/testerzy-panel.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testerzy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dopisz testerów do grupy „Redakcja”
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TESTERZY: ${{ vars.PANEL_TVML_TESTERZY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/t"
+          "$RUNNER_TEMP/t/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/t/bin/python" ios/narzedzia/testerzy-panel.py

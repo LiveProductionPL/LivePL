@@ -84,6 +84,14 @@ def main():
     for email, imie, nazwisko in osoby:
         s, d = api("GET", "/users?filter[username]=" + q(email))
         if s == 200 and d.get("data"):
+            uzyt = d["data"][0]
+            # Tester wewnętrzny musi widzieć aplikację w App Store Connect — bez tego Apple odpowiada 409 „Tester(s) cannot be assigned”.
+            if not uzyt["attributes"].get("allAppsVisible"):
+                s2, d2 = api("GET", f"/users/{uzyt['id']}/visibleApps?limit=200")
+                if app not in [a["id"] for a in d2.get("data", [])]:
+                    s2, d2 = api("POST", f"/users/{uzyt['id']}/relationships/visibleApps", {"data": [{"type": "apps", "id": app}]})
+                    print(f"{email}: nadany wgląd w Panel TVML ({s2})." if s2 in (200, 201, 204) else f"::warning::{email}: nie udało się nadać wglądu w Panel TVML: {s2} {d2}")
+            print(f"{email}: role {uzyt['attributes'].get('roles')}, wszystkie aplikacje: {uzyt['attributes'].get('allAppsVisible')}")
             s, d = api("POST", "/betaTesters", {"data": {"type": "betaTesters",
                        "attributes": {"email": email, "firstName": imie, "lastName": nazwisko},
                        "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": grupa}]}}}})
@@ -92,6 +100,8 @@ def main():
             elif s == 409:
                 # Tester już istnieje (np. w innej aplikacji) — dopisz go do grupy tej aplikacji.
                 s, d = api("GET", "/betaTesters?filter[email]=" + q(email) + "&limit=5")
+                for t in (d.get("data") or []):
+                    print(f"{email}: rekord testera {t['id']} — {t['attributes'].get('inviteType')}, stan {t['attributes'].get('state')}")
                 ids = [t["id"] for t in (d.get("data") or [])] if s == 200 else []
                 if not ids:
                     print(f"::warning::{email}: tester istnieje, ale nie udało się go znaleźć: {s}")
