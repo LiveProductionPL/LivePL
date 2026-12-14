@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// TVML 2.7 (Karol 5.12.2026: „Tak zrób w 2.7”): użytkownik dowiaduje się o nowej wersji w samej aplikacji, bez powiadomień.
-/// 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z nowymi funkcjami (od 2.11 bez pogody, która nie jest już
-///    nowością) i iPadem na iPadzie. Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
+/// 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z tym, co nowe w tej wersji (od 2.11 bez pogody i iPada,
+///    które nie są już nowością). Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
 /// 2) „Dostępna nowa wersja” — spokojny pasek na Starcie, gdy w App Store jest nowsza wersja (sprawdzane raz na dobę
 ///    w publicznym wyszukiwaniu App Store, bez danych o użytkowniku) albo config.latestVersion.ios jest wyższe.
 
@@ -36,16 +36,9 @@ extension Magazyn {
                 "“Week in the region” on the Home screen: a weekly video edition. The video starts only when you tap it.",
                 "«Тиждень у регіоні» на головному екрані: щотижневий відеовипуск. Відео запускається лише після натискання.")))
         }
-        // Pogody (zakładki, żywa mapa, widżety, ostrzeżenia IMGW) już tu nie ma — Karol 14.12.2026: „w nowosciach nie podawaj
-        // juz pogody bo to juz nie nowosc”. Napisy app.whatsNew.weather*, .widgets, .homeWarnings i .seeWeather nieużywane.
-        // nowości z 2.7 tylko dla tych, którzy karty 2.7 nie widzieli (aktualizacja np. z 2.5 prosto do 2.8)
-        let stare = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.7") } ?? true
-        if ipad && stare {
-            p.append(PozycjaNowosci(id: "ipad", tekst: NapisyPogody.t("app.whatsNew.ipad",
-                "Na iPadzie aplikacja zajmuje cały ekran.",
-                "On iPad the app now uses the whole screen.",
-                "На iPad застосунок займає весь екран.")))
-        }
+        // Pogody (zakładki, żywa mapa, widżety, ostrzeżenia IMGW) i iPada na cały ekran już tu nie ma — Karol 14.12.2026:
+        // „w nowosciach nie podawaj juz pogody bo to juz nie nowosc”; 1:1 z Androidem (b75228d, tam też bez tabletu).
+        // Napisy app.whatsNew.weather*, .widgets, .homeWarnings, .ipad i .seeWeather nieużywane.
         return (NapisyPogody.t("app.whatsNew.title", "Nowości w TVML {v}", "What's new in TVML {v}", "Що нового в TVML {v}", ["v": wersja]), p)
     }
 
@@ -99,9 +92,10 @@ struct KartaNowosci: View {
             Spacer(minLength: 0)
             VStack(spacing: 10) {
                 Button { zamknij() } label: {
-                    Text(Napisy.t("app.done", "Gotowe")).czcionka(16, .semibold).foregroundStyle(Barwy.tekst)
+                    // od 2.11 jedyny przycisk, w kolorze akcentu jak na Androidzie
+                    Text(Napisy.t("app.done", "Gotowe")).czcionka(16, .bold).foregroundStyle(m.motyw.napisNaAkcencie)
                         .frame(maxWidth: .infinity).frame(minHeight: 50)
-                        .overlay(Capsule().stroke(Barwy.ramka))
+                        .background(m.motyw.akcent, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
