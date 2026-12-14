@@ -733,14 +733,31 @@ struct ArkuszFiltra: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
         }
         .task {
-            guard m.projekt.klipy.indices.contains(i), let md = m.media[m.projekt.klipy[i].m] else { return }
-            for _ in 0..<40 {
-                if let o = m.miniatury.obraz(md, md.typ == "obraz" ? 0 : m.projekt.klipy[i].od) {
-                    for f in Filtry.filtry { podglady[f.id] = Filtry.podglad(o, f.id) }
-                    return
+            // Własna klatka klipu (300 px) — nie czekamy na pamięć miniatur z osi, która potrafi jej nie mieć.
+            guard m.projekt.klipy.indices.contains(i), let md = m.media[m.projekt.klipy[i].m], let url = md.url else { return }
+            let od = m.projekt.klipy[i].od
+            var o: UIImage?
+            for _ in 0..<3 where o == nil {
+                if md.typ == "obraz" {
+                    let dane: Data? = url.isFileURL ? try? Data(contentsOf: url) : (try? await URLSession.shared.data(from: url))?.0
+                    if let d = dane, let pelny = UIImage(data: d) {
+                        o = pelny.preparingThumbnail(of: CGSize(width: 300, height: 300)) ?? pelny
+                    }
+                } else {
+                    let g = AVAssetImageGenerator(asset: Podglad.asset(url))
+                    g.appliesPreferredTrackTransform = true
+                    g.maximumSize = CGSize(width: 300, height: 300)
+                    g.requestedTimeToleranceBefore = CMTime(seconds: 1, preferredTimescale: 600)
+                    g.requestedTimeToleranceAfter = CMTime(seconds: 1, preferredTimescale: 600)
+                    if let (cg, _) = try? await g.image(at: CMTime(seconds: od + 0.2, preferredTimescale: 600)) {
+                        o = UIImage(cgImage: cg)
+                    }
                 }
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                if o == nil { o = m.miniatury.obraz(md, md.typ == "obraz" ? 0 : od) }
+                if o == nil { try? await Task.sleep(nanoseconds: 700_000_000) }
             }
+            guard let o else { return }
+            for f in Filtry.filtry { podglady[f.id] = Filtry.podglad(o, f.id) }
         }
     }
 }
