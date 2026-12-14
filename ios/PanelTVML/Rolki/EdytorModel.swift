@@ -131,28 +131,38 @@ final class EdytorModel: ObservableObject {
 
     private func planujZapis() {
         zapis = "Zapisywanie…"
-        zapisTask?.cancel()
+        zapisTask?.cancel()          // przesuwa tylko odliczanie — nie przerywa zapisu, który już leci
         zapisTask = Task {
             try? await Task.sleep(nanoseconds: 900_000_000)
             if Task.isCancelled { return }
-            await zapiszTeraz()
+            Task { await self.zapiszTeraz() }   // osobne zadanie: kolejna zmiana go nie anuluje
         }
     }
 
-    /// Zapis na serwer — tylko po udanym wczytaniu i gdy są niezapisane zmiany.
+    private var zapisTrwa = false
+
+    /// Zapis na serwer — tylko po udanym wczytaniu i gdy są niezapisane zmiany. Zapisy idą po kolei.
     func zapiszTeraz() async {
         zapisTask?.cancel()
+        while zapisTrwa { try? await Task.sleep(nanoseconds: 100_000_000) }
         guard wczytano, saZmiany else { if wczytano { zapis = "Zapisano" }; return }
+        zapisTrwa = true
+        defer { zapisTrwa = false }
         let nr = zmiany, p = projekt
         do {
             let ostrzezenie = try await api.zapisz(id, p)
             zapisane = max(zapisane, nr)
             zapis = saZmiany ? "Zapisywanie…" : "Zapisano"
             if let o = ostrzezenie { pokaz(o) }
+        } catch is CancellationError {
+            zapis = "Nie zapisano"
+        } catch let e as URLError where e.code == .cancelled {
+            zapis = "Nie zapisano"
         } catch {
             zapis = "Nie zapisano"
             blad = error.localizedDescription
         }
+        if saZmiany && zapis == "Zapisywanie…" { planujZapis() }
     }
 
     // MARK: odtwarzacz
