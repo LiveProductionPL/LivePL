@@ -26,7 +26,7 @@ struct Dzial: Identifiable, Hashable {
     let kolor: Color
 }
 
-struct Narzedzie: Hashable {
+struct NarzedziePanelu: Hashable {
     let ikona: String
     let kolor: Color
     let nazwa: String?      // nazwa zamiast tej z panelu (np. „Studio” zamiast „Studio Rolek”)
@@ -46,35 +46,35 @@ enum Katalog {
 
     static func dzial(_ id: String) -> Dzial? { dzialy.first { $0.id == id } }
 
-    static let narzedzia: [String: Narzedzie] = [
-        "editor": Narzedzie(ikona: "square.and.pencil", kolor: Kolory.hex(0xD4AF37), nazwa: "Nowy artykuł"),
-        "articles": Narzedzie(ikona: "doc.on.doc.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
-        "categories": Narzedzie(ikona: "square.grid.2x2.fill", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
-        "tags": Narzedzie(ikona: "tag.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
-        "images": Narzedzie(ikona: "photo.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
-        "zrodla": Narzedzie(ikona: "books.vertical.fill", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
-        "uwagi": Narzedzie(ikona: "text.bubble.fill", kolor: Kolory.hex(0xFF453A), nazwa: nil),
-        "zlecenia-ai": Narzedzie(ikona: "sparkles", kolor: Kolory.hex(0xBF5AF2), nazwa: nil),
-        "pogoda": Narzedzie(ikona: "photo.on.rectangle.angled", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
-        "pogoda-kasia": Narzedzie(ikona: "doc.richtext.fill", kolor: Kolory.hex(0x64D2FF), nazwa: nil),
-        "pogoda-nagrania": Narzedzie(ikona: "video.fill", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
-        "studio-rolek": Narzedzie(ikona: "video.fill", kolor: Kolory.hex(0xFF375F), nazwa: "Studio"),
-        "tydzien": Narzedzie(ikona: "calendar", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
-        "karuzela": Narzedzie(ikona: "rectangle.stack.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
-        "classifieds": Narzedzie(ikona: "megaphone.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
-        "polls": Narzedzie(ikona: "chart.bar.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
-        "comments": Narzedzie(ikona: "bubble.left.and.bubble.right.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
-        "events": Narzedzie(ikona: "calendar.badge.clock", kolor: Kolory.hex(0xFF375F), nazwa: nil),
-        "ads": Narzedzie(ikona: "rectangle.on.rectangle", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
-        "alerts": Narzedzie(ikona: "exclamationmark.triangle.fill", kolor: Kolory.hex(0xFF453A), nazwa: nil),
-        "contact": Narzedzie(ikona: "tray.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
-        "sms": Narzedzie(ikona: "message.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
-        "heatmap": Narzedzie(ikona: "hand.tap.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
-        "analytics": Narzedzie(ikona: "chart.line.uptrend.xyaxis", kolor: Kolory.hex(0x64D2FF), nazwa: nil),
-        "mobile-app": Narzedzie(ikona: "iphone", kolor: Kolory.hex(0x8E8E93), nazwa: nil),
-        "serwery-prognoz": Narzedzie(ikona: "server.rack", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
-        "help": Narzedzie(ikona: "book.fill", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
-        "settings": Narzedzie(ikona: "gearshape.fill", kolor: Kolory.hex(0x8E8E93), nazwa: nil),
+    static let narzedzia: [String: NarzedziePanelu] = [
+        "editor": NarzedziePanelu(ikona: "square.and.pencil", kolor: Kolory.hex(0xD4AF37), nazwa: "Nowy artykuł"),
+        "articles": NarzedziePanelu(ikona: "doc.on.doc.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
+        "categories": NarzedziePanelu(ikona: "square.grid.2x2.fill", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
+        "tags": NarzedziePanelu(ikona: "tag.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
+        "images": NarzedziePanelu(ikona: "photo.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
+        "zrodla": NarzedziePanelu(ikona: "books.vertical.fill", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
+        "uwagi": NarzedziePanelu(ikona: "text.bubble.fill", kolor: Kolory.hex(0xFF453A), nazwa: nil),
+        "zlecenia-ai": NarzedziePanelu(ikona: "sparkles", kolor: Kolory.hex(0xBF5AF2), nazwa: nil),
+        "pogoda": NarzedziePanelu(ikona: "photo.on.rectangle.angled", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
+        "pogoda-kasia": NarzedziePanelu(ikona: "doc.richtext.fill", kolor: Kolory.hex(0x64D2FF), nazwa: nil),
+        "pogoda-nagrania": NarzedziePanelu(ikona: "video.fill", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
+        "studio-rolek": NarzedziePanelu(ikona: "video.fill", kolor: Kolory.hex(0xFF375F), nazwa: "Studio"),
+        "tydzien": NarzedziePanelu(ikona: "calendar", kolor: Kolory.hex(0x5E5CE6), nazwa: nil),
+        "karuzela": NarzedziePanelu(ikona: "rectangle.stack.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
+        "classifieds": NarzedziePanelu(ikona: "megaphone.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
+        "polls": NarzedziePanelu(ikona: "chart.bar.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
+        "comments": NarzedziePanelu(ikona: "bubble.left.and.bubble.right.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
+        "events": NarzedziePanelu(ikona: "calendar.badge.clock", kolor: Kolory.hex(0xFF375F), nazwa: nil),
+        "ads": NarzedziePanelu(ikona: "rectangle.on.rectangle", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
+        "alerts": NarzedziePanelu(ikona: "exclamationmark.triangle.fill", kolor: Kolory.hex(0xFF453A), nazwa: nil),
+        "contact": NarzedziePanelu(ikona: "tray.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
+        "sms": NarzedziePanelu(ikona: "message.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
+        "heatmap": NarzedziePanelu(ikona: "hand.tap.fill", kolor: Kolory.hex(0xFF9F0A), nazwa: nil),
+        "analytics": NarzedziePanelu(ikona: "chart.line.uptrend.xyaxis", kolor: Kolory.hex(0x64D2FF), nazwa: nil),
+        "mobile-app": NarzedziePanelu(ikona: "iphone", kolor: Kolory.hex(0x8E8E93), nazwa: nil),
+        "serwery-prognoz": NarzedziePanelu(ikona: "server.rack", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
+        "help": NarzedziePanelu(ikona: "book.fill", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
+        "settings": NarzedziePanelu(ikona: "gearshape.fill", kolor: Kolory.hex(0x8E8E93), nazwa: nil),
     ]
 
     static func ikona(_ v: String) -> String { narzedzia[v]?.ikona ?? "square.fill" }
