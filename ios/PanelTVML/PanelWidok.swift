@@ -42,7 +42,9 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // jak Safari na tym iPhonie, a na końcu „PanelTVML/…”, żeby panel wiedział, że jest w aplikacji
         let ios = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let wersja = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        k.applicationNameForUserAgent = "Version/\(ios).0 Mobile/15E148 Safari/604.1 PanelTVML/\(wersja)"
+        let budowa = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        // „PanelTVML/1.0 (166)” — panel pokazuje numer budowy przy logo
+        k.applicationNameForUserAgent = "Version/\(ios).0 Mobile/15E148 Safari/604.1 PanelTVML/\(wersja) (\(budowa))"
         webView = WKWebView(frame: .zero, configuration: k)
         super.init()
         webView.navigationDelegate = self
