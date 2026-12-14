@@ -1,6 +1,7 @@
 // Natywne Studio Rolek — „Rolka z AI” (op ai_montaz, jak w panelu): redaktor wybiera nagrania, pisze jednym zdaniem,
 // o czym jest rolka, wybiera styl i długość. Telefon wycina po kilka kadrów z nagrań (JPEG ~384 px), AI na serwerze
 // wybiera ujęcia, układa je z przejściami, dopisuje napisy i planszę. Wynik zastępuje oś czasu (da się cofnąć ↶).
+// Limit serwera: 20 próśb na godzinę na redakcję (jak w panelu).
 import AVFoundation
 import SwiftUI
 
