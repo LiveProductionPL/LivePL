@@ -37,6 +37,11 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var laduje = true
     @Published var pobieranie = false
     @Published var rolka: OtwartaRolka?
+    /// Zalogowana osoba i jej narzędzia (z panelu, most „panelSesja”); nil = ekran logowania panelu.
+    @Published var sesja: Sesja?
+    /// Tytuł narzędzia otwartego z natywnego startu (panel na wierzchu z paskiem „‹ Panel”); nil = natywny start.
+    @Published var otwarty: String?
+    private var ostatniaSesja = ""
     private var pobierane: [WKDownload: URL] = [:]
 
     override init() {
@@ -58,6 +63,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView = WKWebView(frame: .zero, configuration: k)
         super.init()
         most.add(self, name: "studioRolek")
+        most.add(self, name: "panelSesja")
+        most.addUserScript(WKUserScript(source: Self.mostSesji, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // Bez systemowych gestów wstecz/dalej i bez „pociągnij, aby odświeżyć”:
@@ -87,6 +94,14 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     // MARK: - natywne Studio Rolek
 
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "panelSesja" {
+            guard let t = message.body as? String, t != ostatniaSesja else { return }
+            ostatniaSesja = t
+            let s = try? JSONDecoder().decode(Sesja.self, from: Data(t.utf8))
+            sesja = (s?.token.isEmpty ?? true) ? nil : s
+            if sesja == nil { otwarty = nil }
+            return
+        }
         guard message.name == "studioRolek", let d = message.body as? [String: Any],
               let id = d["id"] as? String, let token = d["token"] as? String, !token.isEmpty else { return }
         rolka = OtwartaRolka(id: id, token: token)
@@ -99,6 +114,61 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             ? "window.PanelStudioRolek && PanelStudioRolek.otworzWPrzegladarce && PanelStudioRolek.otworzWPrzegladarce('\(id)')"
             : "window.PanelStudioRolek && PanelStudioRolek.poNatywnym && PanelStudioRolek.poNatywnym('\(id)')"
         webView.evaluateJavaScript(js)
+    }
+
+    // MARK: - natywny start
+
+    /// Panel (tylko tvml.pl) co 1,5 s podaje sesję i widoczne pozycje menu — wysyła tylko zmiany.
+    static let mostSesji = """
+    (function(){
+      if (window.__panelTVMLMost || !/(^|\\.)tvml\\.pl$/.test(location.hostname)) return;
+      window.__panelTVMLMost = 1;
+      var ost = '';
+      function zbierz(){
+        var t = '', s = {};
+        try { t = localStorage.getItem('tvml_auth_token') || ''; s = JSON.parse(localStorage.getItem('tvml_session') || '{}') || {}; } catch (e) {}
+        var w = [];
+        document.querySelectorAll('.sidebar-nav .nav-group[data-group]').forEach(function(g){
+          g.querySelectorAll('.nav-item[data-view]').forEach(function(b){
+            if (b.classList.contains('nav-dostosuj') || b.dataset.view === 'dashboard') return;
+            var ok = window.PanelNav ? PanelNav.widoczna(b) : b.style.display !== 'none';
+            if (!ok) return;
+            w.push({ v: b.dataset.view, g: g.dataset.group, n: window.PanelNav ? PanelNav.nazwa(b) : (b.getAttribute('title') || b.dataset.view), l: +b.dataset.licz || 0 });
+          });
+        });
+        if (t && !w.length) return;
+        var d = { token: t, imie: String(s.displayName || s.login || ''), id: String(s.userId || ''), widoki: w };
+        var j = JSON.stringify(d);
+        if (j !== ost) { ost = j; window.webkit.messageHandlers.panelSesja.postMessage(j); }
+      }
+      setInterval(zbierz, 1500);
+      zbierz();
+    })();
+    """
+
+    /// Otwiera narzędzie panelu (klik w jego pozycję menu — te same uprawnienia i zachowanie co w przeglądarce).
+    func otworz(_ widok: String, tytul: String) {
+        let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        otwarty = tytul
+        webView.evaluateJavaScript("""
+        (function(){ var b = document.querySelector('.nav-item[data-view="\(v)"]');
+          if (b) b.click(); else if (window.Router) Router.go('\(v)'); })();
+        """)
+    }
+
+    /// Otwiera pozycję z „Do zrobienia” tak jak Pulpit (DashboardTodo.go: szkic w edytorze, zakładka Zleceń AI…).
+    func otworzGo(_ go: [String: Any], tytul: String) {
+        guard let d = try? JSONSerialization.data(withJSONObject: go), let j = String(data: d, encoding: .utf8) else { return }
+        otwarty = tytul
+        webView.evaluateJavaScript("""
+        (function(g){ if (window.DashboardTodo && DashboardTodo.go) DashboardTodo.go(g);
+          else if (window.Router && g.view) Router.go(g.view); })(\(j));
+        """)
+    }
+
+    func wrocDoStartu() {
+        otwarty = nil
+        webView.evaluateJavaScript("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
     }
 
     // MARK: - WKNavigationDelegate
@@ -263,8 +333,18 @@ struct PanelWidok: View {
 
     var body: some View {
         ZStack {
-            WidokStrony(webView: model.webView)
-                .ignoresSafeArea(edges: .bottom)
+            VStack(spacing: 0) {
+                if model.sesja != nil, let t = model.otwarty {
+                    PasekPanelu(tytul: t) { withAnimation(.easeOut(duration: 0.25)) { model.wrocDoStartu() } }
+                }
+                WidokStrony(webView: model.webView)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            if let s = model.sesja, model.otwarty == nil, model.blad == nil {
+                Powloka(sesja: s)
+                    .environmentObject(model)
+                    .transition(.move(edge: .leading))
+            }
             if let blad = model.blad {
                 EkranBledu(blad: blad) { model.sprobujPonownie() }
             } else if model.laduje && model.webView.url == nil {
@@ -289,6 +369,32 @@ struct PanelWidok: View {
                         zamknij: { model.poRolce(r.id, wPrzegladarce: false) },
                         wPrzegladarce: { model.poRolce(r.id, wPrzegladarce: true) })
         }
+    }
+}
+
+/// Pasek nad panelem otwartym z natywnego startu: „‹ Panel” wraca do kafli.
+struct PasekPanelu: View {
+    let tytul: String
+    let wroc: () -> Void
+
+    var body: some View {
+        ZStack {
+            Text(tytul).font(.headline).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 90)
+            HStack {
+                Button(action: wroc) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left").font(.system(size: 19, weight: .semibold))
+                        Text("Panel")
+                    }
+                    .foregroundStyle(Kolory.zloty)
+                }
+                .accessibilityLabel("Wróć do startu")
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+        }
+        .frame(height: 44)
+        .background(Color.black)
     }
 }
 
