@@ -13,6 +13,7 @@ struct EdytorRolki: View {
     @State private var wybor: [PhotosPickerItem] = []
     @State private var pokazWybor = false
     @State private var suwak: Suwak?
+    @State private var galeria = false
 
     enum Suwak: String, Identifiable { case tempo, glos, muzyka; var id: String { rawValue } }
 
@@ -42,6 +43,7 @@ struct EdytorRolki: View {
             Task { for el in lista { await dodaj(el) } }
         }
         .sheet(isPresented: $edytujNapis) { EdycjaNapisu(m: m).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $galeria) { GaleriaMuzyki(m: m).presentationDetents([.medium, .large]) }
         .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(220)]) }
         .alert("Studio Rolek", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK", role: .cancel) {}
@@ -177,7 +179,7 @@ struct EdytorRolki: View {
                     Narzedzie("Tekst", "textformat") { m.dodajNapis(); edytujNapis = true }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
-                    Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); wPrzegladarce() }
+                    Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); galeria = true }
                 }
             }
             .padding(.horizontal, 6)
