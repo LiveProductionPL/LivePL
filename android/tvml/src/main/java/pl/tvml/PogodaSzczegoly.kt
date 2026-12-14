@@ -1283,13 +1283,16 @@ private fun MiniaturaNagrania(n: SzczegolyPogody.Nagranie, duza: Boolean, modifi
 
 /**
  * Nagranie prognozy z pliku (mp4 na tvml.pl) na pełnym ekranie, z przyciskami odtwarzania systemu (VideoView
- * i MediaController) i przyciskiem zamknięcia, jak odtwarzacz systemu na iPhonie. Błąd = plik w przeglądarce.
+ * i MediaController) i przyciskiem zamknięcia, jak odtwarzacz systemu na iPhonie.
  * [poziomo]: od razu w poziomie, jak filmy z YouTube (TVML 2.10, „Tydzień w regionie”); po zamknięciu poprzednia orientacja.
+ * TVML 2.10.1 (jak iOS 18309a7): kółko, dopóki film się wczytuje (wcześniej sam czarny ekran), a gdy pliku nie da się
+ * odtworzyć — napis w odtwarzaczu zamiast przejścia do przeglądarki.
  */
 @Composable
 fun OdtwarzaczPliku(adres: String, poziomo: Boolean = false, zamknij: () -> Unit) {
-    val kontekst = LocalContext.current
     val aktywnosc = androidx.activity.compose.LocalActivity.current
+    var laduje by remember(adres) { mutableStateOf(true) }
+    var blad by remember(adres) { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(aktywnosc, poziomo) {
         val poprzednia = aktywnosc?.requestedOrientation
         if (poziomo) aktywnosc?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1303,14 +1306,38 @@ fun OdtwarzaczPliku(adres: String, poziomo: Boolean = false, zamknij: () -> Unit
                         val sterowanie = android.widget.MediaController(k)
                         sterowanie.setAnchorView(this)
                         setMediaController(sterowanie)
-                        setOnPreparedListener { start(); sterowanie.show(3000) }
-                        setOnErrorListener { _, _, _ -> otworzStrone(kontekst, adres); zamknij(); true }
+                        setOnPreparedListener {
+                            start()
+                            laduje = false
+                            sterowanie.show(3000)
+                        }
+                        setOnErrorListener { _, _, _ ->
+                            blad = true
+                            sterowanie.hide()
+                            true
+                        }
                         setVideoURI(android.net.Uri.parse(adres))
                     }
                 },
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
                 onRelease = { it.stopPlayback() },
             )
+            if (blad) {
+                Text(
+                    NapisyPogody.t(
+                        "app.video.error", "Nie udało się wczytać filmu. Spróbuj ponownie później.",
+                        "The video could not be loaded. Please try again later.",
+                        "Не вдалося завантажити відео. Спробуйте пізніше.",
+                    ),
+                    Modifier.align(Alignment.Center).padding(32.dp),
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                )
+            } else if (laduje) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    Modifier.align(Alignment.Center).size(44.dp).clearAndSetSemantics { },
+                    color = Color.White,
+                )
+            }
             Box(
                 Modifier.padding(16.dp).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
                     .clickable(role = Role.Button, onClick = zamknij)

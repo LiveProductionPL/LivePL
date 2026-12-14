@@ -250,6 +250,8 @@ class MainActivity : ComponentActivity() {
                     m.wczytajTydzien(b.limit)
                     // zrzut okna poprzednich odcinków (jak -tydzien-lista YES na iPhonie)
                     if (i.getBooleanExtra("tydzienLista", false) && m.tydzien.size > 1) m.arkuszTygodnia = true
+                    // TVML 2.10.1 (jak -tydzien-film YES na iPhonie): najnowszy film od razu, w poziomie; zrzut sprawdza, że się nie zamyka
+                    if (i.getBooleanExtra("tydzienFilm", false)) m.tydzien.firstOrNull()?.let { m.plikFilmu = it.url }
                 }
                 // jak stuknięcie „Zgłoś zdarzenie”: formularz w aplikacji albo strona (bez config.alerts.native i alertNatywny)
                 "alert" -> if (BuildConfig.DEBUG) m.zglosZdarzenie(this@MainActivity)
