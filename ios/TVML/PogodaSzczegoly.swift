@@ -1371,11 +1371,25 @@ struct OdtwarzaczPliku: View {
     let adres: URL
     var poziomo = false
     @State private var gracz: AVPlayer?
+    /// kółko, dopóki film się wczytuje (wcześniej był sam czarny ekran), i napis, gdy pliku nie da się odtworzyć
+    @State private var laduje = true
+    @State private var blad = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             if let gracz { VideoPlayer(player: gracz).ignoresSafeArea() }
+            if blad {
+                Text(NapisyPogody.t("app.video.error", "Nie udało się wczytać filmu. Spróbuj ponownie później.",
+                                    "The video could not be loaded. Please try again later.",
+                                    "Не вдалося завантажити відео. Спробуйте пізніше."))
+                    .czcionka(15, .semibold).foregroundStyle(.white).multilineTextAlignment(.center).padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if laduje {
+                ProgressView().controlSize(.large).tint(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+            }
             Button { zamknij() } label: {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 44, height: 44).background(.black.opacity(0.55), in: Circle())
@@ -1391,6 +1405,19 @@ struct OdtwarzaczPliku: View {
             let g = AVPlayer(url: adres)
             gracz = g
             g.play()
+        }
+        .task(id: gracz == nil) {
+            // do pierwszej klatki kółko; dalej (pauza, doczytywanie) pokazuje już odtwarzacz systemu
+            guard let g = gracz else { return }
+            while !Task.isCancelled && laduje && !blad {
+                let pozycja = g.currentItem
+                if pozycja?.status == .failed {
+                    blad = true
+                } else if g.timeControlStatus == .playing || (pozycja?.status == .readyToPlay && g.timeControlStatus == .paused) {
+                    laduje = false
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
         }
         .onDisappear {
             gracz?.pause()

@@ -127,6 +127,31 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 56-tvml-tydzien-poprzednie light -ekran tydzien -tydzien-lista YES -tvml-jezyk pl
   # Start bez przewijania: co widać od razu po otwarciu (karuzela, pogoda, Alert, początek „Tygodnia”)
   zrzut 57-tvml-start-gora light -ekran tydzien -tvml-jezyk pl
+  # TVML 2.10.1 (Karol 14.12: „Nie można włączyć tydzień w regionie od razu się wyłącza”): film „Tygodnia” otwarty sam
+  # (-tydzien-film YES). 58: iPhone Pro Max — w poziomie miał klasę regular, Start przechodził na układ iPada i film
+  # się zamykał; na zrzucie po 30 s ma być odtwarzacz w poziomie, nie Start. 59: zwykły iPhone Pro.
+  MAX=$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+dane = json.load(sys.stdin)["devices"]
+def wersja(r):
+    m = re.search(r"iOS-(\d+)-(\d+)", r)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+k = sorted((wersja(r), u["name"], u["udid"]) for r, l in dane.items() if "iOS" in r for u in l if "Pro Max" in u["name"])
+print(k[-1][2] if k else "")
+')
+  if [ -n "$MAX" ]; then
+    xcrun simctl boot "$MAX" 2>/dev/null || true
+    xcrun simctl bootstatus "$MAX" -b || true
+    xcrun simctl install "$MAX" "$5" || true
+    xcrun simctl launch "$MAX" "$ID" -ekran tydzien -start-przewin tydzien -tydzien-film YES -tvml-jezyk pl || true
+    sleep 30
+    xcrun simctl io "$MAX" screenshot "$WYJSCIE/58-tvml-tydzien-film-promax.png" || true
+    xcrun simctl shutdown "$MAX" 2>/dev/null || true
+    echo "zrzut: 58-tvml-tydzien-film-promax"
+  else
+    echo "zrzut 58: brak symulatora iPhone'a Pro Max"
+  fi
+  zrzut 59-tvml-tydzien-film light -ekran tydzien -start-przewin tydzien -tydzien-film YES -tvml-jezyk pl
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

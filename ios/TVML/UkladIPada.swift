@@ -4,9 +4,12 @@ import SwiftUI
 /// iPhone i wąskie okno iPada (Split View, klasa compact) zostają jak dotąd. Na szerokim ekranie treść zajmuje całą
 /// szerokość: Start w dwóch kolumnach jak tvml.pl na komputerze, wpisy i filmy w siatce, artykuł z panelem najnowszych.
 enum UkladIPada {
-    /// Szeroki ekran: iPad na całym ekranie albo szerokie okno (klasa regular i co najmniej 700 pt).
+    /// Szeroki ekran: iPad na całym ekranie albo szerokie okno (klasa regular i co najmniej 700 pt). Nigdy iPhone:
+    /// duży iPhone (Plus, Pro Max) w poziomie też ma klasę regular, a TVML na iPhonie obraca się tylko przy filmie.
+    /// Przełączenie Startu i artykułu na układ iPada budowało bloki od nowa i zamykało otwarty film
+    /// (Karol 14.12.2026: „Nie można włączyć tydzień w regionie od razu się wyłącza”).
     static func szeroki(_ klasa: UserInterfaceSizeClass?, _ szerokosc: CGFloat) -> Bool {
-        klasa == .regular && szerokosc >= 700
+        UIDevice.current.userInterfaceIdiom != .phone && klasa == .regular && szerokosc >= 700
     }
 
     /// Kolumny siatki wpisów i filmów dla danej szerokości: 3 od 1000 pt, 2 od 600 pt, inaczej 1.

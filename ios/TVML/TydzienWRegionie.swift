@@ -97,12 +97,23 @@ struct BlokTygodnia: View {
             }
         }
         .task { if m.tydzien.isEmpty { await m.wczytajTydzien(limit: blok.limit) } }
-        // zrzut CI: -tydzien-lista YES otwiera od razu okno poprzednich odcinków
-        .onAppear { if UserDefaults.standard.bool(forKey: "tydzien-lista") && m.tydzien.count > 1 { poprzednie = true } }
-        .onChange(of: m.tydzien.count) { _, n in if UserDefaults.standard.bool(forKey: "tydzien-lista") && n > 1 { poprzednie = true } }
+        .onAppear { otworzDoZrzutu() }
+        .onChange(of: m.tydzien.count) { _, _ in otworzDoZrzutu() }
         .sheet(isPresented: $poprzednie) { PoprzednieOdcinki(odcinki: Array(lista.dropFirst())) }
         .fullScreenCover(item: $odtwarzany) { o in OdtwarzaczPliku(adres: o.url, poziomo: true) }
     }
+
+    /// Zrzuty CI: -tydzien-lista YES otwiera okno poprzednich odcinków, -tydzien-film YES najnowszy film
+    /// (raz na uruchomienie; sprawdza, że film na dużym iPhonie w poziomie nie zamyka się sam).
+    private func otworzDoZrzutu() {
+        let d = UserDefaults.standard
+        if d.bool(forKey: "tydzien-lista") && m.tydzien.count > 1 { poprzednie = true }
+        if d.bool(forKey: "tydzien-film"), !Self.filmDoZrzutu, let o = lista.first {
+            Self.filmDoZrzutu = true
+            odtwarzany = o
+        }
+    }
+    private static var filmDoZrzutu = false
 
     /// Odcinki bloku: tyle, ile ustawia panel (props.limit, domyślnie 7, najwyżej 30), najnowszy pierwszy.
     private var lista: [OdcinekTygodnia] { Array(m.tydzien.prefix(min(max(blok.limit > 0 ? blok.limit : 7, 1), 30))) }
