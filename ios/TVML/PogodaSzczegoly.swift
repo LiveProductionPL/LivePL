@@ -1372,6 +1372,7 @@ struct OdtwarzaczPliku: View {
     var poziomo = false
     @State private var gracz: AVPlayer?
     /// kółko, dopóki film się wczytuje (wcześniej był sam czarny ekran), i napis, gdy pliku nie da się odtworzyć
+    /// (TVML 2.10.1, razem z Androidem)
     @State private var laduje = true
     @State private var blad = false
 
