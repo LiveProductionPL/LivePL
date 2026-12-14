@@ -1,10 +1,11 @@
 // Studio — natywny start (Karol 14.12.2026: „w aplikacji Studio tylko natywnie, bez www”).
 // Lista rolek z serwera (op list), nowa rolka, rolka z montażem AI, kopia, usuwanie i wejście w „Na żywo”.
 // Rolkę otwiera natywny EdytorRolki; panel w przeglądarce służy tylko reżyserce transmisji.
+import AVFoundation
 import SwiftUI
 
 struct RolkaSkrot: Decodable, Identifiable, Equatable {
-    struct Podglad: Decodable, Equatable { let src: String; let typ: String }
+    struct Podglad: Decodable, Equatable { let src: String; let typ: String; let t: Double? }
     let id: String
     let tytul: String
     let autor: String
@@ -19,6 +20,12 @@ struct RolkaSkrot: Decodable, Identifiable, Equatable {
     var obrazek: URL? {
         let s = !plakat.isEmpty ? plakat : (podglad?.typ == "obraz" ? podglad?.src ?? "" : "")
         return s.isEmpty ? nil : URL(string: s, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL
+    }
+    /// Klatka z pierwszego klipu wideo (robocza rolka bez okładki).
+    var klatka: (URL, Double)? {
+        guard plakat.isEmpty, let p = podglad, p.typ == "wideo", !p.src.isEmpty,
+              let u = URL(string: p.src, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL else { return nil }
+        return (u, p.t ?? 0.1)
     }
     var nazwaStanu: String {
         switch stan {
@@ -130,6 +137,8 @@ struct StudioStart: View {
                     Kolory.karta2
                     if let u = r.obrazek {
                         AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
+                    } else if let k = r.klatka {
+                        KlatkaWideo(url: k.0, t: k.1)
                     } else {
                         Image(systemName: "film").font(.title).foregroundStyle(Kolory.tekst2)
                     }
@@ -174,5 +183,35 @@ struct StudioStart: View {
         do { _ = try await api.wyslij(["op": "usun", "id": r.id]); rolki.removeAll { $0.id == r.id } }
         catch { blad = error.localizedDescription }
         doUsuniecia = nil
+    }
+}
+
+/// Miniatura z klatki wideo na serwerze (AVAssetImageGenerator czyta tylko potrzebny fragment pliku); pamięć podręczna na czas działania aplikacji.
+struct KlatkaWideo: View {
+    let url: URL
+    let t: Double
+    @State private var obraz: UIImage?
+    @MainActor static var pamiec: [String: UIImage] = [:]
+
+    var body: some View {
+        ZStack {
+            if let obraz {
+                Image(uiImage: obraz).resizable().scaledToFill()
+            } else {
+                Image(systemName: "film").font(.title).foregroundStyle(Kolory.tekst2)
+            }
+        }
+        .task(id: url) {
+            let klucz = url.absoluteString + "#\(t)"
+            if let o = Self.pamiec[klucz] { obraz = o; return }
+            let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            g.appliesPreferredTrackTransform = true
+            g.maximumSize = CGSize(width: 400, height: 400)
+            if let (cg, _) = try? await g.image(at: CMTime(seconds: t, preferredTimescale: 600)) {
+                let o = UIImage(cgImage: cg)
+                Self.pamiec[klucz] = o
+                obraz = o
+            }
+        }
     }
 }
