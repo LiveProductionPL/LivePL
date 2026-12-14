@@ -199,3 +199,55 @@ private fun Przelacznik(t: String, v: Boolean, z: (Boolean) -> Unit) {
         Switch(v, z)
     }
 }
+
+/** „Szablony i plansze” jak w panelu: kolory szablonu, ramka, logo, plansza tytułowa i końcowa (składa je serwer). */
+private val SZABLONY = listOf(
+    Triple("tvml", "TVML", "#d4af37" to "#0b1124"), Triple("na-sygnale", "Na sygnale", "#e11d2e" to "#120708"),
+    Triple("sport", "Sport", "#22c55e" to "#06170d"), Triple("pogoda", "Pogoda", "#38bdf8" to "#071a2b"),
+    Triple("kultura", "Kultura", "#a78bfa" to "#140d27"), Triple("czysty", "Czysty", "#ffffff" to "#000000"),
+)
+private val RAMKI = listOf(
+    "brak" to "Bez ramki", "biala" to "Biała", "czarna" to "Czarna", "kolor" to "W kolorze szablonu",
+    "polaroid" to "Polaroid", "kino" to "Kinowe pasy", "okno" to "Okno na rozmytym tle", "tvml" to "TVML z paskiem",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ArkuszSzablonow(s: EdytorStan) {
+    val p = s.projekt
+    var tytul by remember { mutableStateOf(p.intro.optString("tytul")) }
+    var pod by remember { mutableStateOf(p.intro.optString("pod")) }
+    var koniec by remember { mutableStateOf(p.koniecTekst) }
+    fun intro(k: String, v: Any) = s.zmien("intro.$k") { it.copy(intro = org.json.JSONObject(it.intro.toString()).put(k, v)) }
+    Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+        Text("Szablony i plansze", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Szablon (kolory napisów, belek i planszy)", Modifier.padding(top = 12.dp, bottom = 6.dp), color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SZABLONY.forEach { (id, nazwa, k) ->
+                val tak = p.szablon == id
+                Column(Modifier.width(100.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (tak) ZlotyA.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                    .border(2.dp, if (tak) ZlotyA else Color.Transparent, RoundedCornerShape(12.dp))
+                    .clickable { s.zmien { it.copy(szablon = id) } }.padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(kolor(k.second)),
+                        contentAlignment = Alignment.Center) { Text("Aa", color = kolor(k.first), fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                    Text(nazwa, color = Color.White, fontSize = 12.sp, fontWeight = if (tak) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                }
+            }
+        }
+        Text("Ramka rolki", Modifier.padding(top = 14.dp, bottom = 6.dp), color = Color.Gray)
+        Kafelki(RAMKI, p.ramka) { v -> s.zmien { it.copy(ramka = v) } }
+        Spacer(Modifier.height(10.dp))
+        Przelacznik("Logo TVML w rogu (białe)", p.logo) { v -> s.zmien { it.copy(logo = v) } }
+        Text("Plansza tytułowa (pierwsze 3 s)", Modifier.padding(top = 14.dp), color = Color.Gray)
+        Przelacznik("Pokaż", p.intro.optBoolean("on")) { v -> intro("on", v) }
+        OutlinedTextField(tytul, { tytul = it.take(90); intro("tytul", tytul) }, Modifier.fillMaxWidth(), label = { Text("Tytuł") }, singleLine = true)
+        OutlinedTextField(pod, { pod = it.take(90); intro("pod", pod) }, Modifier.fillMaxWidth(), label = { Text("Podtytuł (np. miejsce i dzień)") }, singleLine = true)
+        Text("Plansza końcowa z logo (2,5 s)", Modifier.padding(top = 14.dp), color = Color.Gray)
+        Przelacznik("Pokaż", p.koniecOn) { v -> s.zmien { it.copy(koniecOn = v) } }
+        OutlinedTextField(koniec, { koniec = it.take(60); s.zmien("koniec.tekst") { pr -> pr.copy(koniecTekst = koniec) } },
+            Modifier.fillMaxWidth(), label = { Text("Napis") }, singleLine = true)
+        Text("Szablon, ramkę i plansze składa serwer — zobaczysz je w gotowym filmie.", Modifier.padding(top = 10.dp), color = Color.Gray, fontSize = 12.sp)
+    }
+}

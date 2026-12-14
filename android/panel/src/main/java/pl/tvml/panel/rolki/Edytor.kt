@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -145,6 +146,7 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
                     "napis" -> EdycjaNapisu(s) { arkusz = null }
                     "galeria" -> GaleriaMuzyki(s) { arkusz = null }
                     "ai" -> MontazAI(s) { arkusz = null }
+                    "szablony" -> ArkuszSzablonow(s)
                     else -> when {
                         a.startsWith("filtr:") -> ArkuszFiltra(s, a.substringAfter(':').toInt())
                         a.startsWith("przejscie:") -> ArkuszPrzejscia(s, a.substringAfter(':').toInt())
@@ -174,7 +176,8 @@ private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
         // dp podglądu na 1 piksel gotowego filmu (napisy w tych samych proporcjach co w filmie)
         val skala = maxWidth.value / (if (p.format == "16x9") 1920f else 1080f)
         ObrazPodgladu(s)
-        p.napisy.forEach { n -> if (s.czas >= n.od && s.czas <= n.koniec) NapisNaPodgladzie(n, skala) }
+        val wysokoscPx = constraints.maxHeight.toFloat()
+        p.napisy.forEachIndexed { i, n -> if (s.czas >= n.od && s.czas <= n.koniec) NapisNaPodgladzie(s, i, n, skala, wysokoscPx) }
         if (s.buforuje && s.gra) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
         if (p.klipy.isEmpty() && !s.laduje && s.wczytano) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -189,7 +192,32 @@ private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
 }
 
 @Composable
-private fun BoxScope.NapisNaPodgladzie(n: Napis, skala: Float) {
+private fun BoxScope.NapisNaPodgladzie(s: EdytorStan, i: Int, n: Napis, skala: Float, wysokoscPx: Float) {
+    // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem w górę/dół: góra, środek, dół.
+    val zazn = s.zaznaczenie == Zaznaczenie.NapisZ(i)
+    var dy by remember(i) { mutableStateOf(0f) }
+    val gest = Modifier
+        .pointerInput(i) {
+            detectTapGestures {
+                s.pauza()
+                if (s.zaznaczenie == Zaznaczenie.NapisZ(i)) s.arkuszZOsi = "napis" else s.zaznaczenie = Zaznaczenie.NapisZ(i)
+            }
+        }
+        .pointerInput(i) {
+            detectDragGestures(onDragStart = { dy = 0f; s.pauza(); s.zaznaczenie = Zaznaczenie.NapisZ(i) }) { zmiana, d ->
+                zmiana.consume()
+                dy += d.y
+                val akt = s.projekt.napisy.getOrNull(i) ?: return@detectDragGestures
+                val baza = when (akt.poz) { "gora" -> 0.17f; "srodek" -> 0.5f; else -> 0.83f }
+                val f = baza + dy / wysokoscPx.coerceAtLeast(1f)
+                val nowa = if (f < 0.36f) "gora" else if (f < 0.64f) "srodek" else "dol"
+                if (nowa != akt.poz) {
+                    dy += (baza - when (nowa) { "gora" -> 0.17f; "srodek" -> 0.5f; else -> 0.83f }) * wysokoscPx
+                    s.zmienNapis(i, "poz$i") { it.copy(poz = nowa) }
+                }
+            }
+        }
+        .then(if (zazn) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
     val (tlo, kolorTekstu) = when (n.styl) {
         "tabliczka", "pilne", "czarny_pasek" -> Color.Black.copy(alpha = 0.75f) to null
         "bialy_pasek" -> Color.White.copy(alpha = 0.9f) to Color.Black
@@ -199,7 +227,7 @@ private fun BoxScope.NapisNaPodgladzie(n: Napis, skala: Float) {
     val wyrownanie = when (n.poz) { "gora" -> Alignment.TopCenter; "srodek" -> Alignment.Center; else -> Alignment.BottomCenter }
     // skala = dp na piksel filmu, więc rozmiary jak w gotowym filmie (64 px tekstu, 180 px marginesu)
     Text(n.t, Modifier.align(wyrownanie).padding(vertical = (180 * skala).dp, horizontal = (40 * skala).dp)
-        .background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
+        .then(gest).background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
         color = kolorTekstu ?: kolor(n.kolor), fontSize = (64 * skala * n.rozmiar).sp.coerceAtLeastSp(9f),
         fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f)))
@@ -502,6 +530,7 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                 Narzedzie("Montaż AI", "✨", Color(0xFFBF5AF2)) { s.pauza(); otworz("ai") }
                 Narzedzie("Dodaj", "＋") { dodaj() }
                 Narzedzie("Tekst", "T") { s.dodajNapis(); otworz("napis") }
+                Narzedzie("Szablony", "▦") { s.pauza(); otworz("szablony") }
                 Narzedzie("Podziel", "✂") { s.podziel() }
                 if (s.projekt.muzyka.m.isNotEmpty()) Narzedzie("Muzyka", "♪") { otworz("muzyka") }
                 Narzedzie("Muzyka z galerii", "♫") { s.pauza(); otworz("galeria") }
@@ -586,7 +615,7 @@ private fun ArkuszSuwaka(s: EdytorStan, rodzaj: String) {
     }
 }
 
-private fun kolor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.White)
+internal fun kolor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.White)
 
 private fun czasTekst(t: Double): String {
     val s = maxOf(0.0, t)
