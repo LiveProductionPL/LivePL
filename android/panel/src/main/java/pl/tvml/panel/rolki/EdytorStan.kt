@@ -203,6 +203,23 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
         zaznaczenie = Zaznaczenie.NapisZ(projekt.napisy.size - 1)
     }
 
+    fun api(): RolkiApi = api
+
+    /** Utwór z galerii redakcji → kopia w rolce → muzyka pod całością. */
+    fun uzyjMuzyki(u: Utwor, potem: () -> Unit) {
+        pauza()
+        viewModelScope.launch {
+            zapisJob?.cancel()
+            zapiszTeraz()
+            try {
+                val md = api.muzykaUzyj(id, u.id)
+                media[md.id] = md
+                zmien { it.copy(muzyka = it.muzyka.copy(m = md.id)) }
+            } catch (e: Exception) { blad = e.message }
+            potem()
+        }
+    }
+
     // ── film na serwerze ──
     fun renderuj() {
         pauza()

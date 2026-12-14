@@ -126,6 +126,7 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
             ModalBottomSheet({ arkusz = null }) {
                 when (a) {
                     "napis" -> EdycjaNapisu(s) { arkusz = null }
+                    "galeria" -> GaleriaMuzyki(s) { arkusz = null }
                     else -> ArkuszSuwaka(s, a)
                 }
                 Spacer(Modifier.height(24.dp))
@@ -514,7 +515,7 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                 Narzedzie("Tekst", "T") { s.dodajNapis(); otworz("napis") }
                 Narzedzie("Podziel", "✂") { s.podziel() }
                 if (s.projekt.muzyka.m.isNotEmpty()) Narzedzie("Muzyka", "♪") { otworz("muzyka") }
-                Narzedzie("Muzyka z galerii", "♫") { wPrzegladarce() }
+                Narzedzie("Muzyka z galerii", "♫") { s.pauza(); otworz("galeria") }
             }
         }
     }
