@@ -9,7 +9,7 @@ struct BladAPI: LocalizedError {
 
 final class RolkiAPI {
     let token: String
-    private let adres = URL(string: "tvml-db.php?action=reels", relativeTo: Panel.start)!.absoluteURL
+    private let adres = URL(string: "https://tvml.pl/tvml-db.php?action=reels")!   // panel ma <base href="/">
     static let kawalek = 8 * 1024 * 1024
 
     init(token: String) { self.token = token }

@@ -186,7 +186,7 @@ struct Media: Codable, Identifiable, Equatable {
         self.id = id; self.typ = typ; self.nazwa = nazwa; self.gotowy = false; self.dlugosc = dlugosc; self.src = ""
     }
 
-    var url: URL? { src.isEmpty ? nil : URL(string: src, relativeTo: Panel.start)?.absoluteURL }
+    var url: URL? { src.isEmpty ? nil : URL(string: src, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL }
 }
 
 struct Rolka: Decodable {
