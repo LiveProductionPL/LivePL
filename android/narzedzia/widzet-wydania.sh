@@ -60,6 +60,31 @@ adb shell am force-stop "$PAKIET"
 adb shell am start -n "$PAKIET/.MainActivity" --es ekran jak-dodac > /dev/null 2>&1
 sleep 15
 adb exec-out screencap -p > "$WYJSCIE/TVML-arkusz.png" 2>/dev/null || true
+# przycisk dodania w oknie ekranu głównego (pakiet inny niż TVML, bo arkusz TVML ma nagłówek „ADD TO HOME SCREEN”):
+# „x y” środka przycisku, „-” gdy okna nie ma, pusto gdy nie udało się odczytać ekranu (np. w czasie animacji)
+DODAJ="Add to home screen|Add automatically|Dodaj do ekranu głównego|Dodaj automatycznie"
+przyciskOkna() {
+  ekran "$WYJSCIE/ui-ostatni.xml"
+  grep -q "<node " "$WYJSCIE/ui-ostatni.xml" || return 0
+  local xy
+  xy=$(grep -iE "text=\"($DODAJ)\"" "$WYJSCIE/ui-ostatni.xml" | grep -v "package=\"$PAKIET\"" | head -1 \
+    | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' \
+    | sed -E 's/.*\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\].*/\1 \2 \3 \4/' \
+    | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }')
+  echo "${xy:--}"
+}
+# widżety TVML w systemie (dumpsys appwidget, część „Widgets”): „wszystkie z_obrazem”. Kółko ładowania = brak „views=”,
+# bo TVML jeszcze nie przysłało obrazu widżetu (budowy 61–77); działający widżet ma views=RemoteViews.
+widzety() {
+  adb shell dumpsys appwidget 2>/dev/null | tr -d '\r' | awk '
+    /^ *\[[0-9]+\] id=[0-9]+$/ { if (t) { n++; if (v) z++ } t = 0; v = 0; next }
+    /provider=ProviderId.*pl\.tvml\// { t = 1 }
+    /^ *views=android\.widget\.RemoteViews/ { v = 1 }
+    END { if (t) { n++; if (v) z++ } print n + 0, z + 0 }'
+}
+DODANE=0
+
+# bez stałych przerw: na wolnym emulatorze okno pojawiało się później, stuknięcie przepadało i widżet znikał (budowa 82)
 for rozmiar in "Small|Mały" "Large|Duży"; do
   nazwa=${rozmiar%%|*}
   echo "== widżet $nazwa"
@@ -68,18 +93,52 @@ for rozmiar in "Small|Mały" "Large|Duży"; do
     BLAD=1
     continue
   fi
-  sleep 4
+  # czekaj na okno ekranu głównego (do ok. 40 s), potem jeszcze chwila, aż się wsunie
+  xy=""
+  for _ in $(seq 1 20); do
+    sleep 2
+    xy=$(przyciskOkna)
+    case "$xy" in [0-9]*) break ;; esac
+  done
+  case "$xy" in
+    [0-9]*) ;;
+    *)
+      adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa.png" 2>/dev/null || true
+      echo "::error::TVML: ekran główny nie pokazał okna dodania widżetu $nazwa."
+      BLAD=1
+      continue
+      ;;
+  esac
+  sleep 3
   adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa.png" 2>/dev/null || true
-  # okno ekranu głównego (nie TVML, które też ma napis „Add to home screen”)
-  ekran "$WYJSCIE/ui-okno-$nazwa.xml"
-  launcher=$(grep -oE 'package="[^"]+"' "$WYJSCIE/ui-okno-$nazwa.xml" | sort | uniq -c | sort -rn | awk '{print $2}' | sed -E 's/package="(.*)"/\1/' | grep -v "^$PAKIET$" | head -1)
-  echo "okno: ${launcher:-?}"
-  if [ -z "$launcher" ] || ! stuknij "Add to home screen|Add automatically|Add|Dodaj do ekranu głównego|Dodaj automatycznie|Dodaj" "$launcher"; then
-    echo "::error::TVML: ekran główny nie pokazał okna dodania widżetu $nazwa."
+  # stuknij „dodaj” i czekaj, aż okno zniknie; gdy stuknięcie przepadło, stuknij jeszcze raz (do 3 razy)
+  zamkniete=0
+  for proba in 1 2 3; do
+    xy=$(przyciskOkna)
+    case "$xy" in
+      -) zamkniete=1; break ;;
+      [0-9]*)
+        # shellcheck disable=SC2086
+        adb shell input tap $xy
+        echo "stuknięte „dodaj” ($xy), próba $proba"
+        ;;
+    esac
+    for _ in $(seq 1 8); do
+      sleep 2
+      if [ "$(przyciskOkna)" = "-" ]; then zamkniete=1; break 2; fi
+    done
+  done
+  sleep 3
+  # anulowane okno usuwa swój widżet, więc liczba widżetów TVML mówi, czy dodanie się udało
+  read -r jest _ <<< "$(widzety)"
+  if [ "$zamkniete" -ne 1 ] || [ "${jest:-0}" -le "$DODANE" ]; then
+    adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa-po.png" 2>/dev/null || true
+    echo "::error::TVML: widżet $nazwa nie trafił na ekran główny (okno zamknięte: $zamkniete, widżetów TVML: ${jest:-0})."
     BLAD=1
     continue
   fi
-  sleep 4
+  DODANE=$jest
+  echo "dodany widżet $nazwa (widżetów TVML: $jest)"
 done
 
 adb shell input keyevent KEYCODE_HOME
@@ -111,7 +170,9 @@ echo "widżety z pogodą: $zPogoda, kółka ładowania: $kolka, bez danych: $bez
 if [ "$BLAD" -ne 0 ]; then
   exit 1
 fi
-if [ "${zPogoda:-0}" -lt 1 ] || [ "${kolka:-0}" -gt 0 ]; then
+read -r wszystkie zObrazem <<< "$(widzety)"
+echo "widżety TVML: $wszystkie, z obrazem od TVML: $zObrazem"
+if [ "${wszystkie:-0}" -lt 2 ] || [ "${zObrazem:-0}" -lt "${wszystkie:-0}" ] || [ "${zPogoda:-0}" -lt 1 ] || [ "${kolka:-0}" -gt 0 ]; then
   echo "::error::TVML: widżet pogody na ekranie głównym nie pokazał pogody po ${CZEKAJ} s (wersja sklepowa)."
   exit 1
 fi
