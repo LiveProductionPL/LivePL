@@ -102,8 +102,6 @@ struct EdytorRolki: View {
                 }
                 Toggle("Logo TVML", isOn: Binding(get: { m.projekt.logo }, set: { v in m.zmien { $0.logo = v } }))
                 Toggle("Plansza końcowa", isOn: Binding(get: { m.projekt.koniec.on }, set: { v in m.zmien { $0.koniec.on = v } }))
-                Divider()
-                Button("Otwórz w edytorze panelu", systemImage: "safari") { Task { await m.zamykam(); wPrzegladarce() } }
             } label: { Image(systemName: "ellipsis.circle").font(.title3) }
             Button {
                 Task { await m.renderuj() }

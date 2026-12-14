@@ -40,6 +40,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var rolka: OtwartaRolka?
     /// Natywny ekran „Na żywo” (Live/NaZywo.swift).
     @Published var naZywo = false
+    /// Natywne Studio (Rolki/StudioStart.swift) — w aplikacji Studio nie otwiera się w panelu www.
+    @Published var studio = false
     /// Zalogowana osoba i jej narzędzia (z panelu, most „panelSesja”); nil = ekran logowania panelu.
     @Published var sesja: Sesja?
     /// Tytuł narzędzia otwartego z natywnego startu (panel na wierzchu z paskiem „‹ Panel”); nil = natywny start.
@@ -68,6 +70,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         most.add(self, name: "studioRolek")
         most.add(self, name: "panelSesja")
         most.addUserScript(WKUserScript(source: Self.mostSesji, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        // Ta wersja aplikacji ma natywne Studio — panel www oddaje mu zakładkę Studio (panel-studio-rolek.js, doAplikacji).
+        most.addUserScript(WKUserScript(source: "window.TVML_NATYWNE_STUDIO = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // Bez systemowych gestów wstecz/dalej i bez „pociągnij, aby odświeżyć”:
@@ -103,6 +107,11 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             let s = try? JSONDecoder().decode(Sesja.self, from: Data(t.utf8))
             sesja = (s?.token.isEmpty ?? true) ? nil : s
             if sesja == nil { otwarty = nil }
+            return
+        }
+        if message.name == "studioRolek", let d = message.body as? [String: Any], (d["studio"] as? Bool) == true {
+            otwarty = nil
+            studio = true
             return
         }
         guard message.name == "studioRolek", let d = message.body as? [String: Any],
@@ -152,6 +161,11 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Otwiera narzędzie panelu (klik w jego pozycję menu — te same uprawnienia i zachowanie co w przeglądarce).
     func otworz(_ widok: String, tytul: String) {
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        if v == "studio-rolek" { studio = true; return }
+        otworzWWW(v, tytul: tytul)
+    }
+
+    private func otworzWWW(_ v: String, tytul: String) {
         otwarty = tytul
         webView.evaluateJavaScript("""
         (function(){ var b = document.querySelector('.nav-item[data-view="\(v)"]');
@@ -163,11 +177,18 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Reżyserka transmisji — panel w przeglądarce (Studio → Na żywo), także z telefonu.
     func otworzRezyserke() {
         naZywo = false
-        otworz("studio-rolek", tytul: "Studio — reżyserka")
-        webView.evaluateJavaScript("setTimeout(function(){ if (window.PanelStudioLive) { PanelStudioLive.zakladki(); PanelStudioLive.przelacz('live'); } }, 400);")
+        studio = false
+        otwarty = "Studio — reżyserka"
+        webView.evaluateJavaScript("""
+        (function(){ window.TVML_REZYSERKA = true;
+          var b = document.querySelector('.nav-item[data-view="studio-rolek"]'); if (b) b.click();
+          setTimeout(function(){ if (window.PanelStudioLive) { PanelStudioLive.zakladki(); PanelStudioLive.przelacz('live'); } }, 400); })();
+        """)
     }
 
+
     func otworzGo(_ go: [String: Any], tytul: String) {
+        if (go["view"] as? String) == "studio-rolek" { studio = true; return }
         guard let d = try? JSONSerialization.data(withJSONObject: go), let j = String(data: d, encoding: .utf8) else { return }
         otwarty = tytul
         webView.evaluateJavaScript("""
@@ -178,7 +199,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func wrocDoStartu() {
         otwarty = nil
-        webView.evaluateJavaScript("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
+        webView.evaluateJavaScript("window.TVML_REZYSERKA = false; document.activeElement && document.activeElement.blur && document.activeElement.blur()")
     }
 
     // MARK: - WKNavigationDelegate
@@ -373,6 +394,10 @@ struct PanelWidok: View {
                         .padding(.bottom, 24)
                 }
             }
+        }
+        .fullScreenCover(isPresented: $model.studio) {
+            StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
+                        rezyserka: { model.otworzRezyserke() }, zamknij: { model.studio = false })
         }
         .fullScreenCover(isPresented: $model.naZywo) {
             NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
