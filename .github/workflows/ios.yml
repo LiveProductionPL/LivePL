@@ -66,6 +66,8 @@ jobs:
           grep -E "(error|warning): " build.log | grep "/ios/" | sort -u || echo "brak"
 
       - name: Zrzuty ekranu
+        # Build do TestFlight bez zrzutów (Karol 14.12: zrzuty trwały prawie godzinę, a testerzy czekali).
+        if: ${{ !contains(github.event.head_commit.message, '[testflight') && !(github.event_name == 'workflow_dispatch' && inputs.testflight) }}
         run: |
           P=build/Build/Products/Debug-iphonesimulator
           bash ios/narzedzia/zrzuty.sh $P/LivePL.app zrzuty $P/Poczta.app $P/Connect.app $P/TVML.app
