@@ -230,7 +230,9 @@ jobs:
           fi
           # Panel TVML (prywatna aplikacja redakcji): profil też z App Store Connect, tylko gdy [testflight: PanelTVML]
           if printf '%s' "$OPIS_ZMIANY" | grep -q 'PanelTVML'; then
-            node ios/narzedzia/profil-z-asc.mjs "Panel TVML App Store" "$RUNNER_TEMP/panel-tvml.mobileprovision"
+            # przy pierwszej wysyłce zakłada identyfikator com.LiveProduction.PanelTVML i profil (certyfikat Apple Distribution do 11.2027)
+            UTWORZ="com.LiveProduction.PanelTVML|Panel TVML" CERTYFIKAT=SYK5R9JWL4 \
+              node ios/narzedzia/profil-z-asc.mjs "Panel TVML App Store" "$RUNNER_TEMP/panel-tvml.mobileprovision"
             for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
               cp "$RUNNER_TEMP/panel-tvml.mobileprovision" "$d/panel-tvml-app-store.mobileprovision"
             done

@@ -14,10 +14,40 @@ const b = (x) => Buffer.from(x).toString('base64url');
 const t = Math.floor(Date.now() / 1000);
 const dane = b(JSON.stringify({ alg: 'ES256', kid, typ: 'JWT' })) + '.' + b(JSON.stringify({ iss, iat: t, exp: t + 600, aud: 'appstoreconnect-v1' }));
 const jwt = dane + '.' + b(crypto.sign('sha256', Buffer.from(dane), { key: klucz, dsaEncoding: 'ieee-p1363' }));
-const odp = await fetch('https://api.appstoreconnect.apple.com/v1/profiles?filter[name]=' + encodeURIComponent(nazwa) + '&fields[profiles]=name,profileState,profileContent,expirationDate',
-  { headers: { Authorization: 'Bearer ' + jwt } });
-const j = await odp.json();
-const p = (j.data || []).find((x) => x.attributes.name === nazwa && x.attributes.profileState === 'ACTIVE');
+const API = 'https://api.appstoreconnect.apple.com/v1/';
+const zapytaj = async (adres, tresc) => {
+  const odp = await fetch(API + adres, {
+    method: tresc ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' },
+    body: tresc ? JSON.stringify(tresc) : undefined,
+  });
+  return odp.json();
+};
+const szukaj = async () => {
+  const j = await zapytaj('profiles?filter[name]=' + encodeURIComponent(nazwa) + '&fields[profiles]=name,profileState,profileContent,expirationDate');
+  return { j, p: (j.data || []).find((x) => x.attributes.name === nazwa && x.attributes.profileState === 'ACTIVE') };
+};
+let { j, p } = await szukaj();
+
+// Panel TVML (14.12.2026): UTWORZ="<bundle id>|<nazwa>" i CERTYFIKAT=<id certyfikatu Apple Distribution>
+// zakładają brakujący identyfikator aplikacji i profil App Store (raz, przy pierwszej wysyłce).
+if (!p && process.env.UTWORZ && process.env.CERTYFIKAT) {
+  const [bundle, nazwaAplikacji] = process.env.UTWORZ.split('|');
+  const ist = await zapytaj('bundleIds?filter[identifier]=' + encodeURIComponent(bundle));
+  let idBundle = (ist.data || []).find((x) => x.attributes.identifier === bundle)?.id;
+  if (!idBundle) {
+    const nowy = await zapytaj('bundleIds', { data: { type: 'bundleIds', attributes: { identifier: bundle, name: nazwaAplikacji, platform: 'IOS' } } });
+    idBundle = nowy.data?.id;
+    if (!idBundle) { console.error('Nie udało się założyć identyfikatora ' + bundle, JSON.stringify(nowy.errors || [])); process.exit(1); }
+    console.log('Założony identyfikator aplikacji ' + bundle);
+  }
+  const prof = await zapytaj('profiles', { data: { type: 'profiles', attributes: { name: nazwa, profileType: 'IOS_APP_STORE' },
+    relationships: { bundleId: { data: { type: 'bundleIds', id: idBundle } },
+      certificates: { data: [{ type: 'certificates', id: process.env.CERTYFIKAT }] } } } });
+  if (!prof.data) { console.error('Nie udało się założyć profilu „' + nazwa + '”', JSON.stringify(prof.errors || [])); process.exit(1); }
+  console.log('Założony profil „' + nazwa + '”');
+  ({ j, p } = await szukaj());
+}
 if (!p) {
   console.error('Nie ma aktywnego profilu „' + nazwa + '”', JSON.stringify(j.errors || []));
   process.exit(1);
