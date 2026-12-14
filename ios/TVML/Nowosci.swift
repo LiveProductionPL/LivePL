@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// TVML 2.7 (Karol 5.12.2026: „Tak zrób w 2.7”): użytkownik dowiaduje się o nowej wersji w samej aplikacji, bez powiadomień.
-/// 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z funkcjami włączonymi w panelu (zakładki pogody, ostrzeżenia
-///    na Starcie) i iPadem na iPadzie. Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
+/// 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z nowymi funkcjami (od 2.11 bez pogody, która nie jest już
+///    nowością) i iPadem na iPadzie. Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
 /// 2) „Dostępna nowa wersja” — spokojny pasek na Starcie, gdy w App Store jest nowsza wersja (sprawdzane raz na dobę
 ///    w publicznym wyszukiwaniu App Store, bez danych o użytkowniku) albo config.latestVersion.ios jest wyższe.
 
@@ -27,43 +27,19 @@ extension Magazyn {
             }
         }
         var p: [PozycjaNowosci] = []
-        // TVML 2.10: „Tydzień w regionie” na Starcie, gdy panel ma ten blok w układzie
-        if !Wersja.starsza(wersja, niz: "2.10") && bloki.contains(where: { $0.typ == "tydzien" }) {
+        // TVML 2.10: „Tydzień w regionie” na Starcie, gdy panel ma ten blok w układzie; w kolejnych wersjach tylko dla tych,
+        // którzy karty 2.10 nie widzieli
+        let przed210 = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.10") } ?? true
+        if !Wersja.starsza(wersja, niz: "2.10") && (wersja == "2.10" || przed210) && bloki.contains(where: { $0.typ == "tydzien" }) {
             p.append(PozycjaNowosci(id: "tydzien", tekst: NapisyPogody.t("app.whatsNew.week",
                 "„Tydzień w regionie” na ekranie Start: cotygodniowe wydanie wideo. Film rusza dopiero po stuknięciu.",
                 "“Week in the region” on the Home screen: a weekly video edition. The video starts only when you tap it.",
                 "«Тиждень у регіоні» на головному екрані: щотижневий відеовипуск. Відео запускається лише після натискання.")))
         }
-        // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6); od 2.10 tylko dla tych, którzy karty 2.9 nie widzieli
-        let przed29 = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.9") } ?? true
-        if !Wersja.starsza(wersja, niz: "2.9") && (wersja == "2.9" || przed29) && zakladkiPogody {
-            p.append(PozycjaNowosci(id: "pogoda29", tekst: NapisyPogody.t("app.whatsNew.weather29",
-                "Pogoda w zakładkach: Teraz, Mapa, Godziny, 14 dni i Wideo. Ruchome ikony i żywa mapa gmin, która płynnie przechodzi w noc.",
-                "Weather in tabs: Now, Map, Hours, 14 days and Video. Animated icons and a live municipality map that fades smoothly into night.",
-                "Погода у вкладках: Зараз, Мапа, Години, 14 днів і Відео. Анімовані іконки та жива мапа гмін, що плавно переходить у ніч.")))
-        }
-        // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); w 2.9 tylko dla tych, którzy karty 2.8 nie widzieli
-        let przed28 = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.8") } ?? true
-        if !Wersja.starsza(wersja, niz: "2.8") && (wersja == "2.8" || przed28) {
-            p.append(PozycjaNowosci(id: "widzety", tekst: NapisyPogody.t("app.whatsNew.widgets",
-                "Widżety pogody na ekranie głównym i ekranie blokady: temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna albo Twojej gminy.",
-                "Weather widgets for the Home Screen and Lock Screen: temperature, the next hours and IMGW warnings for Leszno or your municipality.",
-                "Віджети погоди на головному екрані та екрані блокування: температура, найближчі години та попередження IMGW для Лешна або вашої гміни.")))
-        }
+        // Pogody (zakładki, żywa mapa, widżety, ostrzeżenia IMGW) już tu nie ma — Karol 14.12.2026: „w nowosciach nie podawaj
+        // juz pogody bo to juz nie nowosc”. Napisy app.whatsNew.weather*, .widgets, .homeWarnings i .seeWeather nieużywane.
         // nowości z 2.7 tylko dla tych, którzy karty 2.7 nie widzieli (aktualizacja np. z 2.5 prosto do 2.8)
         let stare = Magazyn.poprzednieNowosci.map { Wersja.starsza($0, niz: "2.7") } ?? true
-        if zakladkiPogody && stare {
-            p.append(PozycjaNowosci(id: "pogoda", tekst: NapisyPogody.t("app.whatsNew.weather",
-                "Nowa pogoda: mapa Leszna i gmin powiatu, prognoza na 48 godzin, pomiary ze stacji, prognozy Kasi i ostrzeżenia IMGW.",
-                "New weather: map of Leszno and the county, 48-hour forecast, live station data, Kasia's forecasts and IMGW warnings.",
-                "Нова погода: мапа Лешна та гмін повіту, прогноз на 48 годин, дані зі станцій, прогнози Касі та попередження IMGW.")))
-        }
-        if ostrzezeniaNaStarcie && stare {
-            p.append(PozycjaNowosci(id: "imgw", tekst: NapisyPogody.t("app.whatsNew.homeWarnings",
-                "Ostrzeżenia IMGW na ekranie Start, nad pogodą.",
-                "IMGW warnings on the Home screen, above the weather.",
-                "Попередження IMGW на головному екрані, над погодою.")))
-        }
         if ipad && stare {
             p.append(PozycjaNowosci(id: "ipad", tekst: NapisyPogody.t("app.whatsNew.ipad",
                 "Na iPadzie aplikacja zajmuje cały ekran.",
@@ -102,7 +78,7 @@ extension Magazyn {
     }
 }
 
-/// Karta „Nowości w TVML 2.7”: krótka lista i przycisk do pogody. Wygląd jak reszta aplikacji, bez ozdobników.
+/// Karta „Nowości w TVML 2.7”: krótka lista i „Gotowe” (od 2.11 bez przycisku do pogody). Wygląd jak reszta aplikacji, bez ozdobników.
 struct KartaNowosci: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dismiss) private var zamknij
@@ -122,18 +98,6 @@ struct KartaNowosci: View {
             }
             Spacer(minLength: 0)
             VStack(spacing: 10) {
-                if m.zakladkiPogody || m.ostrzezeniaNaStarcie {
-                    Button {
-                        zamknij()
-                        m.pokaz(.pogoda)
-                    } label: {
-                        Text(NapisyPogody.t("app.whatsNew.seeWeather", "Zobacz pogodę", "See the weather", "Переглянути погоду"))
-                            .czcionka(16, .bold).foregroundStyle(m.motyw.napisNaAkcencie)
-                            .frame(maxWidth: .infinity).frame(minHeight: 50)
-                            .background(m.motyw.akcent, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
                 Button { zamknij() } label: {
                     Text(Napisy.t("app.done", "Gotowe")).czcionka(16, .semibold).foregroundStyle(Barwy.tekst)
                         .frame(maxWidth: .infinity).frame(minHeight: 50)
