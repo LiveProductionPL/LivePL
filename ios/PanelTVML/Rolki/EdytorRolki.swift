@@ -14,6 +14,7 @@ struct EdytorRolki: View {
     @State private var pokazWybor = false
     @State private var suwak: Suwak?
     @State private var galeria = false
+    @State private var arkusz: Arkusz?
 
     enum Suwak: String, Identifiable { case tempo, glos, muzyka; var id: String { rawValue } }
 
@@ -44,6 +45,16 @@ struct EdytorRolki: View {
         }
         .sheet(isPresented: $edytujNapis) { EdycjaNapisu(m: m).presentationDetents([.medium, .large]) }
         .sheet(isPresented: $galeria) { GaleriaMuzyki(m: m).presentationDetents([.medium, .large]) }
+        .sheet(item: $arkusz) { a in
+            switch a {
+            case .filtr(let i): ArkuszFiltra(m: m, i: i).presentationDetents([.medium, .large])
+            case .przejscie(let i): ArkuszPrzejscia(m: m, i: i).presentationDetents([.medium, .large])
+            case .ai: MontazAI(m: m).presentationDetents([.large])
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pokazPrzejscie)) { n in
+            if let i = n.object as? Int { arkusz = .przejscie(i) }
+        }
         .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(220)]) }
         .alert("Studio Rolek", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK", role: .cancel) {}
@@ -113,20 +124,6 @@ struct EdytorRolki: View {
             ZStack {
                 Color.black
                 VideoPlayerView(gracz: m.gracz)
-                if let i = m.projekt.klip(w: m.czas), let md = m.media[m.projekt.klipy[i].m], md.typ == "obraz" {
-                    // zdjęcie w pełnej jakości, z kadrem i lustrem (czarne tło zakrywa poprzedni film)
-                    let k = m.projekt.klipy[i]
-                    Color.black
-                    if let o = m.miniatury.pelny(md) ?? m.miniatury.obraz(md, 0) {
-                        Group {
-                            if k.kadr == "dopasuj" { Image(uiImage: o).resizable().scaledToFit() }
-                            else { Image(uiImage: o).resizable().scaledToFill() }
-                        }
-                        .frame(width: R.width * s, height: R.height * s)
-                        .scaleEffect(x: k.lustro ? -1 : 1, y: 1)
-                        .clipped()
-                    }
-                }
                 ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { _, n in
                     if m.czas >= n.od && m.czas <= n.koniec { NapisPodglad(n: n, skala: s) }
                 }
@@ -136,12 +133,6 @@ struct EdytorRolki: View {
                         Text("Dodaj nagrania z telefonu").font(.headline)
                         Button("Dodaj nagrania") { pokazWybor = true }.buttonStyle(.borderedProminent)
                     }
-                }
-                if let i = m.projekt.klip(w: m.czas), m.projekt.klipy[i].filtr != "brak" {
-                    Text("Filtr „\(Slowniki.nazwa(m.projekt.klipy[i].filtr))” zobaczysz w gotowym filmie")
-                        .font(.caption2.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.black.opacity(0.6), in: Capsule())
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 8)
                 }
                 if let r = m.render { RenderNakladka(r: r) { m.render = nil } }
                 if m.laduje { ProgressView().controlSize(.large) }
@@ -190,17 +181,8 @@ struct EdytorRolki: View {
                         Narzedzie("Prędkość", "speedometer") { suwak = .tempo }
                         Narzedzie("Głośność", "speaker.wave.2") { suwak = .glos }
                     }
-                    Menu {
-                        ForEach(Slowniki.filtr, id: \.self) { f in Button(Slowniki.nazwa(f)) { m.zmien { $0.klipy[i].filtr = f } } }
-                    } label: { NarzedzieEtykieta("Filtr", "camera.filters") }
-                    Menu {
-                        ForEach(Slowniki.przejscie, id: \.self) { f in
-                            Button(Slowniki.nazwa(f)) {
-                                m.zmien { $0.klipy[i].przejscie = f }
-                                if f != "brak" { m.pokaz(i + 1 < m.projekt.klipy.count ? "Przejście do następnego klipu zobaczysz w gotowym filmie." : "Przejście działa tylko między klipami — ten jest ostatni.") }
-                            }
-                        }
-                    } label: { NarzedzieEtykieta("Przejście", "square.on.square") }
+                    Narzedzie("Filtr", "camera.filters") { arkusz = .filtr(i) }
+                    if i + 1 < m.projekt.klipy.count { Narzedzie("Przejście", "square.on.square") { arkusz = .przejscie(i) } }
                     Narzedzie("Kadr", "crop") { m.zmien { $0.klipy[i].kadr = $0.klipy[i].kadr == "dopasuj" ? "wypelnij" : "dopasuj" } }
                     Narzedzie("Lustro", "arrow.left.and.right.righttriangle.left.righttriangle.right") { m.zmien { $0.klipy[i].lustro.toggle() } }
                     Narzedzie("W lewo", "arrow.left") { m.przesun(-1) }
@@ -215,6 +197,7 @@ struct EdytorRolki: View {
                     Narzedzie("Głośność", "speaker.wave.2") { suwak = .muzyka }
                     Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
                 case nil:
+                    Narzedzie("Montaż AI", "sparkles", kolor: .purple) { m.pauza(); arkusz = .ai }
                     Narzedzie("Dodaj", "plus.rectangle.on.rectangle") { pokazWybor = true }
                     Narzedzie("Tekst", "textformat") { m.dodajNapis(); edytujNapis = true }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
@@ -347,6 +330,23 @@ struct SciezkaKlipow: View {
                     .frame(width: max(8, CGFloat(p.widoczne(i)) * m.px - 2), height: 62)
                     .offset(x: CGFloat(starty[i]) * m.px)
             }
+            // Przycisk między klipami: stuknięcie otwiera wybór przejścia (jak w panelu).
+            ForEach(Array(p.klipy.indices.dropLast()), id: \.self) { i in
+                let jest = p.klipy[i].przejscie != "brak"
+                Button {
+                    m.pauza(); m.zaznaczenie = .klip(i)
+                    NotificationCenter.default.post(name: .pokazPrzejscie, object: i)
+                } label: {
+                    Image(systemName: jest ? "square.on.square.fill" : "plus")
+                        .font(.system(size: 11, weight: .heavy))
+                        .frame(width: 24, height: 24)
+                        .background(jest ? Color.yellow : Color.white, in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(.black)
+                        .shadow(radius: 2)
+                }
+                .buttonStyle(.plain)
+                .offset(x: CGFloat(starty[i + 1] + p.przejscieDl(i + 1) / 2) * m.px - 13, y: 19)
+            }
         }
     }
 }
@@ -369,11 +369,6 @@ struct BlokKlipu: View {
                 Text(String(format: "%.1f s", k.dlugosc))
                     .font(.system(size: 10, weight: .bold)).padding(.horizontal, 4).padding(.vertical, 1)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4)).padding(4)
-                if k.przejscie != "brak" {
-                    Image(systemName: "square.on.square").font(.system(size: 10, weight: .bold))
-                        .padding(3).background(.white, in: Circle()).foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(3)
-                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(zazn ? .white : .clear, lineWidth: 2))
@@ -678,5 +673,107 @@ extension Color {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         c.getRed(&r, green: &g, blue: &b, alpha: &a)
         return String(format: "#%02x%02x%02x", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
+    }
+}
+
+
+extension Notification.Name {
+    static let pokazPrzejscie = Notification.Name("tvml.rolki.pokazPrzejscie")
+}
+
+enum Arkusz: Identifiable {
+    case filtr(Int), przejscie(Int), ai
+    var id: String {
+        switch self {
+        case .filtr(let i): return "f\(i)"
+        case .przejscie(let i): return "p\(i)"
+        case .ai: return "ai"
+        }
+    }
+}
+
+/// Filtry jako kafle z podglądem na klatce tego klipu (jak w panelu).
+struct ArkuszFiltra: View {
+    @ObservedObject var m: EdytorModel
+    let i: Int
+    @Environment(\.dismiss) private var zamknij
+    @State private var podglady: [String: UIImage] = [:]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if m.projekt.klipy.indices.contains(i) {
+                    let k = m.projekt.klipy[i]
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 12) {
+                        ForEach(Filtry.filtry, id: \.id) { f in
+                            Button { m.zmien { $0.klipy[i].filtr = f.id } } label: {
+                                VStack(spacing: 4) {
+                                    Group {
+                                        if let o = podglady[f.id] { Image(uiImage: o).resizable().scaledToFill() }
+                                        else { Color.gray.opacity(0.3) }
+                                    }
+                                    .frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(k.filtr == f.id ? Color.yellow : .clear, lineWidth: 3))
+                                    Text(f.nazwa).font(.caption.weight(k.filtr == f.id ? .bold : .regular)).lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding()
+                    Button("Ten filtr na wszystkie klipy") {
+                        let f = k.filtr
+                        m.zmien { p in for j in p.klipy.indices { p.klipy[j].filtr = f } }
+                        m.pokaz("Filtr „\(Filtry.nazwaFiltra(f))” na wszystkich klipach.")
+                    }
+                    .buttonStyle(.bordered).padding(.bottom)
+                }
+            }
+            .navigationTitle("Filtr").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+        }
+        .task {
+            guard m.projekt.klipy.indices.contains(i), let md = m.media[m.projekt.klipy[i].m] else { return }
+            for _ in 0..<40 {
+                if let o = m.miniatury.obraz(md, md.typ == "obraz" ? 0 : m.projekt.klipy[i].od) {
+                    for f in Filtry.filtry { podglady[f.id] = Filtry.podglad(o, f.id) }
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
+}
+
+/// Przejścia jako kafle; po wyborze podgląd od razu pokazuje to przejście.
+struct ArkuszPrzejscia: View {
+    @ObservedObject var m: EdytorModel
+    let i: Int
+    @Environment(\.dismiss) private var zamknij
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if m.projekt.klipy.indices.contains(i) {
+                    Text("Między klipem \(i + 1) a \(i + 2). Stuknij, żeby zobaczyć w podglądzie.")
+                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
+                    Kafelki(opcje: Filtry.przejscia.map { ($0.id, $0.nazwa) },
+                            wybrana: Binding(get: { m.projekt.klipy.indices.contains(i) ? m.projekt.klipy[i].przejscie : "brak" },
+                                             set: { v in
+                                                 m.zmien { $0.klipy[i].przejscie = v }
+                                                 if v != "brak" { m.pokazPrzejscie(i) }
+                                             }))
+                        .padding()
+                    Button("To przejście między wszystkimi klipami") {
+                        let v = m.projekt.klipy[i].przejscie
+                        m.zmien { p in for j in p.klipy.indices.dropLast() { p.klipy[j].przejscie = v } }
+                        m.pokaz("„\(Filtry.nazwaPrzejscia(v))” między wszystkimi klipami.")
+                    }
+                    .buttonStyle(.bordered).padding(.bottom)
+                }
+            }
+            .navigationTitle("Przejście").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+        }
     }
 }

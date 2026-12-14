@@ -58,6 +58,7 @@ final class EdytorModel: ObservableObject {
                 guard let self, self.gra else { return }
                 self.czas = min(self.projekt.calosc, t.seconds)
                 if self.czas >= self.projekt.calosc - 0.03 { self.pauza() }
+                if let s = self.stopW, self.czas >= s { self.stopW = nil; self.pauza() }
             }
         }
     }
@@ -186,7 +187,26 @@ final class EdytorModel: ObservableObject {
         gracz.play()
     }
 
+    /// Koniec krótkiego pokazu (np. przejścia po wybraniu).
+    var stopW: Double?
+
+    /// Pokaz fragmentu po przebudowie podglądu (np. świeżo wybrane przejście).
+    func odtworzFragment(od: Double, do koniec: Double) async {
+        await budowaTask?.value
+        skocz(max(0, od))
+        stopW = koniec
+        graj()
+    }
+
+    /// Przejście za klipem i: chwila przed, przejście, chwila po.
+    func pokazPrzejscie(_ i: Int) {
+        guard i + 1 < projekt.klipy.count else { return }
+        let t = projekt.poczatki[i + 1], d = projekt.przejscieDl(i + 1)
+        Task { await odtworzFragment(od: t - 0.7, do: t + d + 0.7) }
+    }
+
     func pauza() {
+        stopW = nil
         gra = false
         gracz.pause()
     }
