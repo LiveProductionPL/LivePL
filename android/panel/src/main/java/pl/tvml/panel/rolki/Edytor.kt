@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -282,7 +283,10 @@ private fun OsCzasu(s: EdytorStan, mod: Modifier) {
         val szer = (s.projekt.calosc * s.px).dp.coerceAtLeast(1.dp)
         Row(Modifier.fillMaxSize().horizontalScroll(przewijanie)) {
             Spacer(Modifier.width(pol))
-            Box(Modifier.width(szer).fillMaxHeight().clickable(indication = null, interactionSource = null) { s.zaznaczenie = null }) {
+            // stuknięcie w oś przestawia głowicę w to miejsce (i zdejmuje zaznaczenie)
+            Box(Modifier.width(szer).fillMaxHeight().pointerInput(pxNaS) {
+                detectTapGestures { o -> s.zaznaczenie = null; s.pauza(); s.skocz(o.x / pxNaS.toDouble()) }
+            }) {
                 Skala(s, Modifier.padding(top = 4.dp).height(18.dp))
                 SciezkaKlipow(s, Modifier.padding(top = 26.dp).height(62.dp))
                 SciezkaNapisow(s, Modifier.padding(top = 96.dp).height(30.dp))
