@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Panel" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/granat</item>
+        <item name="android:colorAccent">@color/braz</item>
+        <item name="android:statusBarColor">@color/granat</item>
+        <item name="android:navigationBarColor">@color/granat</item>
+    </style>
+</resources>

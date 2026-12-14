@@ -41,9 +41,9 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Debug APK (przeglądarka, Poczta, Connect, TVML) i lint
+      - name: Debug APK (przeglądarka, Poczta, Connect, TVML, Panel TVML) i lint
         working-directory: android
-        run: bash ./gradlew assembleDebug lintPrzegladarkaDebug lintPocztaDebug lintConnectDebug :tvml:lintDebug --console=plain
+        run: bash ./gradlew assembleDebug lintPrzegladarkaDebug lintPocztaDebug lintConnectDebug :tvml:lintDebug :panel:lintDebug --console=plain
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -54,6 +54,8 @@ jobs:
             android/app/build/reports/lint-results-*.html
             android/tvml/build/outputs/apk/debug/*.apk
             android/tvml/build/reports/lint-results-*.html
+            android/panel/build/outputs/apk/debug/*.apk
+            android/panel/build/reports/lint-results-*.html
           retention-days: 14
 
       # demony Gradle i Kotlina z budowy trzymają kilka GB pamięci; emulator ich nie potrzebuje
@@ -80,7 +82,9 @@ jobs:
           disable-animations: true
           # -gpu guest: ze swiftshader_indirect emulator GitHuba padał ok. 10 s po starcie TVML (budowy 31–33; tvml-24.yml, przebieg 46201401919)
           emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: CZEKAJ=20 bash android/narzedzia/zrzuty.sh android/app/build/outputs/apk/przegladarka/debug/app-przegladarka-debug.apk zrzuty android/app/build/outputs/apk/poczta/debug/app-poczta-debug.apk android/app/build/outputs/apk/connect/debug/app-connect-debug.apk android/tvml/build/outputs/apk/debug/tvml-debug.apk
+          script: |
+            CZEKAJ=20 bash android/narzedzia/zrzuty.sh android/app/build/outputs/apk/przegladarka/debug/app-przegladarka-debug.apk zrzuty android/app/build/outputs/apk/poczta/debug/app-poczta-debug.apk android/app/build/outputs/apk/connect/debug/app-connect-debug.apk android/tvml/build/outputs/apk/debug/tvml-debug.apk
+            bash android/narzedzia/zrzuty-panel.sh android/panel/build/outputs/apk/debug/panel-debug.apk zrzuty
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -172,6 +176,11 @@ jobs:
           fi
           ZADANIA="bundlePrzegladarkaRelease bundlePocztaRelease bundleConnectRelease"
           [ -n "${TVML_KLUCZ_PLIK:-}" ] && ZADANIA="$ZADANIA :tvml:bundleRelease"
+          # Panel TVML (prywatna aplikacja redakcji): tylko AAB do testu wewnętrznego, tylko kluczem przesyłania
+          if [ -n "$ANDROID_PRZESYLANIE" ] && [ -n "$ANDROID_PRZESYLANIE_HASLO" ]; then
+            export PANEL_KLUCZ_PLIK="$LIVEPL_KLUCZ_PLIK" PANEL_KLUCZ_HASLO="$ANDROID_PRZESYLANIE_HASLO" PANEL_KLUCZ_ALIAS=przesylanie
+            ZADANIA="$ZADANIA :panel:bundleRelease"
+          fi
           bash ./gradlew $ZADANIA --console=plain
           rm -f "$LIVEPL_KLUCZ_PLIK" "$RUNNER_TEMP/tvml-aab.keystore"
 
@@ -199,6 +208,11 @@ jobs:
           if [ -f "$TVML/bundle/release/tvml-release.aab" ]; then
             keytool -printcert -jarfile "$TVML/bundle/release/tvml-release.aab" | grep -E "Owner|SHA256" || true
             cp "$TVML/bundle/release/tvml-release.aab" "wydanie/TVML-$N.aab"
+          fi
+          PANEL=android/panel/build/outputs/bundle/release/panel-release.aab
+          if [ -f "$PANEL" ]; then
+            keytool -printcert -jarfile "$PANEL" | grep -E "Owner|SHA256" || true
+            cp "$PANEL" "wydanie/Panel-TVML-$N.aab"
           fi
           ls -la wydanie
           (cd wydanie && sha256sum * | tee SHA256SUMS.txt)
@@ -259,9 +273,10 @@ jobs:
   play:
     name: Wysyłka do Google Play (test wewnętrzny)
     needs: [wydanie, start]
-    # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-tvml] TVML
+    # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-tvml] TVML,
+    # [play-panel] Panel TVML (prywatny, tylko test wewnętrzny redakcji)
     # (każda aplikacja musi już istnieć w Play Console)
-    if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-tvml]')
+    if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-tvml]') || contains(github.event.head_commit.message, '[play-panel]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -313,5 +328,15 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_KONTO_USLUGI }}
           packageName: pl.tvml
           releaseFiles: wydanie/TVML-${{ github.run_number }}.aab
+          track: internal
+          status: draft
+
+      # Panel TVML: tylko test wewnętrzny, nigdy produkcja ani test otwarty
+      - uses: r0adkll/upload-google-play@v1
+        if: contains(github.event.head_commit.message, '[play-panel]')
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_KONTO_USLUGI }}
+          packageName: pl.tvml.panel
+          releaseFiles: wydanie/Panel-TVML-${{ github.run_number }}.aab
           track: internal
           status: draft

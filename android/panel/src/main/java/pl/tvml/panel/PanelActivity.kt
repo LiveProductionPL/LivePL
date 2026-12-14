@@ -1,0 +1,461 @@
+package pl.tvml.panel
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+
+/**
+ * Panel TVML: panel tvml.pl/app/panel/ w WebView na cały ekran (jak PanelWidok.swift na iPhonie).
+ * - blokada odciskiem palca, twarzą albo blokadą ekranu przy starcie i po 3 minutach w tle,
+ * - FLAG_SECURE: panel nie trafia na zrzuty ekranu ani do podglądu ostatnich aplikacji,
+ * - pola „Wybierz plik” (zdjęcia, filmy, aparat), aparat i mikrofon dla stron tvml.pl,
+ * - linki do innych stron w przeglądarce telefonu, pobrane pliki do folderu Pobrane,
+ * - ekran „Przerwa w nadawaniu”, gdy nie ma sieci.
+ */
+class PanelActivity : FragmentActivity() {
+
+    private lateinit var web: WebView
+    private lateinit var odswiez: SwipeRefreshLayout
+    private lateinit var blokada: View
+    private lateinit var komunikatBlokady: TextView
+    private lateinit var bladSieci: View
+    private lateinit var opisBledu: TextView
+
+    private var zablokowany = true
+    private var pytamy = false
+    private var wTleOd = 0L
+    private var plikiZwrot: ValueCallback<Array<Uri>>? = null
+    private var czekajacaZgoda: PermissionRequest? = null
+
+    private val wyborPlikow = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { wynik ->
+        val dane = wynik.data
+        val uri: Array<Uri>? = if (wynik.resultCode == RESULT_OK && dane != null) {
+            val klip = dane.clipData
+            when {
+                klip != null -> Array(klip.itemCount) { klip.getItemAt(it).uri }
+                dane.data != null -> arrayOf(dane.data!!)
+                else -> null
+            }
+        } else null
+        plikiZwrot?.onReceiveValue(uri)
+        plikiZwrot = null
+    }
+
+    private val zgodyMediow = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { wynik ->
+        val prosba = czekajacaZgoda ?: return@registerForActivityResult
+        czekajacaZgoda = null
+        val dozwolone = prosba.resources.filter { zasob ->
+            when (zasob) {
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> wynik[Manifest.permission.CAMERA] ?: maZgode(Manifest.permission.CAMERA)
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> wynik[Manifest.permission.RECORD_AUDIO] ?: maZgode(Manifest.permission.RECORD_AUDIO)
+                else -> false
+            }
+        }
+        if (dozwolone.isEmpty()) prosba.deny() else prosba.grant(dozwolone.toTypedArray())
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // wersja debug bez FLAG_SECURE, żeby emulator w CI mógł zrobić zrzut
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        zbudujWidok()
+        if (savedInstanceState != null) {
+            web.restoreState(savedInstanceState)
+            zablokowany = savedInstanceState.getBoolean("zablokowany", true)
+        } else {
+            web.loadUrl(START)
+        }
+        pokazBlokade(zablokowany)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+        outState.putBoolean("zablokowany", zablokowany)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) wTleOd = SystemClock.elapsedRealtime()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (wTleOd != 0L && SystemClock.elapsedRealtime() - wTleOd > LIMIT_W_TLE_MS) zablokowany = true
+        wTleOd = 0L
+        pokazBlokade(zablokowany)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // samo okno odcisku palca też wstrzymuje aktywność; po „Anuluj” nie pytamy w kółko, jest przycisk „Odblokuj”
+        if (zablokowany && !pytamy && komunikatBlokady.text.isNullOrEmpty()) odblokuj()
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // MARK: blokada
+
+    private fun pokazBlokade(tak: Boolean) {
+        blokada.visibility = if (tak) View.VISIBLE else View.GONE
+        if (!tak) komunikatBlokady.text = ""
+    }
+
+    private fun odblokuj() {
+        val bm = BiometricManager.from(this)
+        val sposoby = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+        if (bm.canAuthenticate(sposoby) != BiometricManager.BIOMETRIC_SUCCESS) {
+            // telefon bez żadnej blokady ekranu: nie ma czym sprawdzić, więc wpuszczamy (jak na iPhonie)
+            zablokowany = false
+            pokazBlokade(false)
+            return
+        }
+        pytamy = true
+        val pytanie = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                pytamy = false
+                zablokowany = false
+                pokazBlokade(false)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                pytamy = false
+                komunikatBlokady.text = if (errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_CANCELED
+                ) "Panel jest zablokowany." else errString
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Odblokuj Panel TVML")
+            .setSubtitle("Panel redakcji")
+            .setAllowedAuthenticators(sposoby)
+            .build()
+        pytanie.authenticate(info)
+    }
+
+    // MARK: widok
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun zbudujWidok() {
+        val granat = ContextCompat.getColor(this, R.color.granat)
+        val braz = ContextCompat.getColor(this, R.color.braz)
+        val gestosc = resources.displayMetrics.density
+        fun dp(v: Int) = (v * gestosc).toInt()
+
+        web = WebView(this).apply {
+            setBackgroundColor(granat)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.allowFileAccess = false
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            val wersja = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+            settings.userAgentString = settings.userAgentString + " PanelTVML/" + wersja
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = Klient()
+            webChromeClient = Chrome()
+            setDownloadListener { url, userAgent, opis, typ, _ -> pobierz(url, userAgent, opis, typ) }
+        }
+
+        odswiez = SwipeRefreshLayout(this).apply {
+            setColorSchemeColors(braz)
+            addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setOnRefreshListener {
+                if (bladSieci.visibility == View.VISIBLE) sprobujPonownie() else web.reload()
+            }
+            // tylko gdy strona jest na samej górze, żeby nie przeszkadzać w przewijanych listach panelu
+            setOnChildScrollUpCallback { _, _ -> web.scrollY > 0 }
+        }
+
+        // ekran „Przerwa w nadawaniu”
+        opisBledu = TextView(this).apply {
+            setTextColor(Color.argb(220, 255, 255, 255))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(dp(32), 0, dp(32), dp(20))
+        }
+        bladSieci = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(granat)
+            visibility = View.GONE
+            isClickable = true
+            addView(TextView(context).apply {
+                text = "Przerwa w nadawaniu"
+                setTextColor(Color.WHITE)
+                textSize = 22f
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(12))
+            })
+            addView(opisBledu)
+            addView(przycisk("Spróbuj ponownie", braz) { sprobujPonownie() })
+        }
+
+        // ekran blokady
+        komunikatBlokady = TextView(this).apply {
+            setTextColor(Color.argb(220, 255, 255, 255))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(dp(32), dp(8), dp(32), dp(24))
+        }
+        blokada = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(granat)
+            isClickable = true
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.logo_startu)
+                adjustViewBounds = true
+            }, LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(TextView(context).apply {
+                text = "Panel redakcji"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(20), 0, 0)
+            })
+            addView(komunikatBlokady)
+            addView(przycisk("Odblokuj", braz) { odblokuj() })
+        }
+
+        val korzen = FrameLayout(this).apply {
+            setBackgroundColor(granat)
+            addView(odswiez, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(bladSieci, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(blokada, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        // Android 15+: aplikacja rysuje pod paskami systemu, więc panel dostaje odstęp od paska stanu i nawigacji
+        ViewCompat.setOnApplyWindowInsetsListener(korzen) { v, wstawki ->
+            val s = wstawki.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = wstawki.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(s.left, s.top, s.right, maxOf(s.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(korzen)
+    }
+
+    private fun przycisk(tekst: String, kolor: Int, akcja: () -> Unit): Button {
+        val gestosc = resources.displayMetrics.density
+        return Button(this).apply {
+            text = tekst
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(kolor)
+                cornerRadius = 28 * gestosc
+            }
+            setPadding((28 * gestosc).toInt(), (12 * gestosc).toInt(), (28 * gestosc).toInt(), (12 * gestosc).toInt())
+            setOnClickListener { akcja() }
+        }
+    }
+
+    private fun sprobujPonownie() {
+        bladSieci.visibility = View.GONE
+        if (web.url.isNullOrEmpty() || web.url == "about:blank") web.loadUrl(START) else web.reload()
+    }
+
+    private fun maZgode(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun otworzNaZewnatrz(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Nie ma aplikacji, która otworzy ten adres.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun pobierz(url: String, userAgent: String, opis: String?, typ: String?) {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "https") {
+            Toast.makeText(this, "Tego pliku nie da się pobrać w aplikacji.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val nazwa = URLUtil.guessFileName(url, opis, typ)
+        val prosba = DownloadManager.Request(uri).apply {
+            setMimeType(typ)
+            addRequestHeader("User-Agent", userAgent)
+            CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+            setTitle(nazwa)
+            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, nazwa)
+        }
+        (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(prosba)
+        Toast.makeText(this, "Pobieranie: $nazwa", Toast.LENGTH_SHORT).show()
+    }
+
+    private inner class Klient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val uri = request.url
+            val schemat = uri.scheme?.lowercase()
+            if (schemat != "http" && schemat != "https") {
+                otworzNaZewnatrz(uri)
+                return true
+            }
+            // linki do innych stron w przeglądarce telefonu; przekierowania (np. logowanie) zostają w panelu
+            if (request.isForMainFrame && !nasz(uri) && request.hasGesture()) {
+                otworzNaZewnatrz(uri)
+                return true
+            }
+            return false
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            odswiez.isRefreshing = false
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            odswiez.isRefreshing = false
+            opisBledu.text = when (error.errorCode) {
+                ERROR_HOST_LOOKUP, ERROR_CONNECT -> "Brak połączenia z internetem albo z tvml.pl. Sprawdź Wi-Fi lub dane komórkowe."
+                ERROR_TIMEOUT -> "Panel nie odpowiada. Spróbuj za chwilę."
+                else -> error.description?.toString() ?: "Nie udało się otworzyć panelu."
+            }
+            bladSieci.visibility = View.VISIBLE
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, zwrot: ValueCallback<Array<Uri>>, opcje: FileChooserParams): Boolean {
+            plikiZwrot?.onReceiveValue(null)
+            plikiZwrot = zwrot
+            return try {
+                val wybor = opcje.createIntent().apply {
+                    if (opcje.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                wyborPlikow.launch(Intent.createChooser(wybor, "Wybierz plik"))
+                true
+            } catch (_: ActivityNotFoundException) {
+                plikiZwrot = null
+                false
+            }
+        }
+
+        override fun onPermissionRequest(prosba: PermissionRequest) {
+            val host = prosba.origin.host?.lowercase() ?: ""
+            if (host != "tvml.pl" && !host.endsWith(".tvml.pl")) {
+                prosba.deny()
+                return
+            }
+            runOnUiThread {
+                val potrzebne = buildList {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in prosba.resources) add(Manifest.permission.CAMERA)
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in prosba.resources) add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (potrzebne.isEmpty()) {
+                    prosba.deny()
+                } else {
+                    czekajacaZgoda?.deny()
+                    czekajacaZgoda = prosba
+                    zgodyMediow.launch(potrzebne.toTypedArray())
+                }
+            }
+        }
+
+        // okna otwierane przez panel (target=_blank): tvml.pl w tym samym widoku, reszta w przeglądarce
+        override fun onCreateWindow(view: WebView, dialog: Boolean, gest: Boolean, wynik: android.os.Message): Boolean {
+            val tymczasowy = WebView(this@PanelActivity)
+            tymczasowy.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    if (nasz(uri)) web.loadUrl(uri.toString()) else otworzNaZewnatrz(uri)
+                    v.destroy()
+                    return true
+                }
+            }
+            (wynik.obj as WebView.WebViewTransport).webView = tymczasowy
+            wynik.sendToTarget()
+            return true
+        }
+
+        override fun onJsAlert(view: WebView, url: String?, tresc: String?, wynik: android.webkit.JsResult): Boolean {
+            AlertDialog.Builder(this@PanelActivity)
+                .setTitle("Panel TVML")
+                .setMessage(tresc)
+                .setPositiveButton("OK") { _, _ -> wynik.confirm() }
+                .setOnCancelListener { wynik.cancel() }
+                .show()
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView, url: String?, tresc: String?, wynik: android.webkit.JsResult): Boolean {
+            AlertDialog.Builder(this@PanelActivity)
+                .setTitle("Panel TVML")
+                .setMessage(tresc)
+                .setPositiveButton("OK") { _, _ -> wynik.confirm() }
+                .setNegativeButton("Anuluj") { _, _ -> wynik.cancel() }
+                .setOnCancelListener { wynik.cancel() }
+                .show()
+            return true
+        }
+    }
+
+    companion object {
+        const val START = "https://tvml.pl/app/panel/"
+        const val LIMIT_W_TLE_MS = 3 * 60 * 1000L
+
+        fun nasz(uri: Uri): Boolean {
+            val host = uri.host?.lowercase() ?: return false
+            return host == "tvml.pl" || host.endsWith(".tvml.pl")
+        }
+    }
+}

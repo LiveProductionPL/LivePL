@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 rootProject.name = "LivePL"
 include(":app")
 include(":tvml")
+include(":panel")
