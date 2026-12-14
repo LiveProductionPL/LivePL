@@ -50,6 +50,7 @@ struct EdytorRolki: View {
             case .filtr(let i): ArkuszFiltra(m: m, i: i).presentationDetents([.medium, .large])
             case .przejscie(let i): ArkuszPrzejscia(m: m, i: i).presentationDetents([.medium, .large])
             case .ai: MontazAI(m: m).presentationDetents([.large])
+            case .szablony: ArkuszSzablonow(m: m).presentationDetents([.medium, .large])
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pokazPrzejscie)) { n in
@@ -124,8 +125,23 @@ struct EdytorRolki: View {
             ZStack {
                 Color.black
                 VideoPlayerView(gracz: m.gracz)
-                ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { _, n in
-                    if m.czas >= n.od && m.czas <= n.koniec { NapisPodglad(n: n, skala: s) }
+                ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
+                    if m.czas >= n.od && m.czas <= n.koniec {
+                        // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem w górę/dół: góra, środek, dół.
+                        NapisPodglad(n: n, skala: s, zaznaczony: m.zaznaczenie == .napis(i),
+                                     dotknij: {
+                                         m.pauza()
+                                         if m.zaznaczenie == .napis(i) { edytujNapis = true } else { m.zaznaczenie = .napis(i) }
+                                     },
+                                     przeciagnij: { y in
+                                         let f = y / (R.height * s)
+                                         let p = f < 0.36 ? "gora" : f < 0.64 ? "srodek" : "dol"
+                                         m.zaznaczenie = .napis(i)
+                                         if m.projekt.napisy.indices.contains(i), m.projekt.napisy[i].poz != p {
+                                             m.zmien(scal: "poz\(i)") { $0.napisy[i].poz = p }
+                                         }
+                                     })
+                    }
                 }
                 if m.projekt.klipy.isEmpty && !m.laduje {
                     VStack(spacing: 10) {
@@ -138,6 +154,7 @@ struct EdytorRolki: View {
                 if m.laduje { ProgressView().controlSize(.large) }
             }
             .frame(width: R.width * s, height: R.height * s)
+            .coordinateSpace(name: "ekran")
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -200,6 +217,7 @@ struct EdytorRolki: View {
                     Narzedzie("Montaż AI", "sparkles", kolor: .purple) { m.pauza(); arkusz = .ai }
                     Narzedzie("Dodaj", "plus.rectangle.on.rectangle") { pokazWybor = true }
                     Narzedzie("Tekst", "textformat") { m.dodajNapis(); edytujNapis = true }
+                    Narzedzie("Szablony", "square.grid.2x2") { m.pauza(); arkusz = .szablony }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
                     Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); galeria = true }
@@ -511,6 +529,9 @@ struct NarzedzieEtykieta: View {
 struct NapisPodglad: View {
     let n: Napis
     let skala: CGFloat
+    var zaznaczony = false
+    var dotknij: () -> Void = {}
+    var przeciagnij: (CGFloat) -> Void = { _ in }
     var body: some View {
         VStack {
             if n.poz != "gora" { Spacer() }
@@ -522,10 +543,20 @@ struct NapisPodglad: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 6)
                 .background(tlo, in: RoundedRectangle(cornerRadius: 6))
+                .overlay {
+                    if zaznaczony {
+                        RoundedRectangle(cornerRadius: 8).stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                            .padding(-4)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { dotknij() }
+                .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("ekran"))
+                    .onChanged { przeciagnij($0.location.y) })
             if n.poz != "dol" { Spacer() }
         }
         .padding(.vertical, 60 * skala * 3)
-        .allowsHitTesting(false)
+        .animation(.spring(duration: 0.25), value: n.poz)
     }
     private var tlo: Color {
         switch n.styl {
@@ -577,20 +608,46 @@ struct EdycjaNapisu: View {
                     Section("Tekst") {
                         TextField("Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
                             .onAppear { tekst = m.projekt.napisy[i].t }
+                            .onChange(of: tekst) { _, t in
+                                // od razu w podglądzie, także gdy arkusz zamknie się gestem
+                                let t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !t.isEmpty, m.projekt.napisy.indices.contains(i), m.projekt.napisy[i].t != t {
+                                    m.zmien(scal: "tekst\(i)") { $0.napisy[i].t = t }
+                                }
+                            }
                     }
-                    Section("Wygląd") {
-                        Picker("Styl", selection: wiaz(i, \.styl)) { ForEach(Slowniki.styl, id: \.self) { Text(Slowniki.nazwa($0)) } }
-                        Picker("Animacja", selection: wiaz(i, \.anim)) { ForEach(Slowniki.anim, id: \.self) { Text(Slowniki.nazwa($0)) } }
-                        Picker("Miejsce", selection: wiaz(i, \.poz)) { ForEach(Slowniki.poz, id: \.self) { Text(Slowniki.nazwa($0)) } }
-                            .pickerStyle(.segmented)
-                        ColorPicker("Kolor", selection: Binding(
-                            get: { Color(hex: m.projekt.napisy[i].kolor) ?? .white },
-                            set: { c in let h = c.hex; m.zmien(scal: "kolor\(i)") { $0.napisy[i].kolor = h } }), supportsOpacity: false)
-                        VStack(alignment: .leading) {
-                            Text("Wielkość")
+                    Section {
+                        Kafelki(opcje: Slowniki.poz.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.poz))
+                    } header: { Text("Miejsce") } footer: { Text("Napis możesz też przeciągnąć palcem w podglądzie.") }
+                    Section("Wielkość") {
+                        HStack {
+                            Image(systemName: "textformat.size.smaller")
                             Slider(value: Binding(get: { m.projekt.napisy[i].rozmiar },
-                                                  set: { v in m.zmien(scal: "rozmiar\(i)") { $0.napisy[i].rozmiar = (v * 10).rounded() / 10 } }), in: 0.6...1.8)
+                                                  set: { v in m.zmien(scal: "rozmiar\(i)") { $0.napisy[i].rozmiar = (v * 20).rounded() / 20 } }), in: 0.6...1.8)
+                            Image(systemName: "textformat.size.larger")
+                            Text("\(Int((m.projekt.napisy[i].rozmiar * 100).rounded()))%").monospacedDigit().frame(width: 48, alignment: .trailing)
                         }
+                    }
+                    Section("Kolor") {
+                        HStack(spacing: 12) {
+                            ForEach(["#ffffff", "#ffd400", "#d4a537", "#ff4d4d", "#4dd2ff", "#000000"], id: \.self) { h in
+                                let tak = m.projekt.napisy[i].kolor.lowercased() == h
+                                Circle().fill(Color(hex: h) ?? .white).frame(width: 30, height: 30)
+                                    .overlay(Circle().stroke(tak ? Color.yellow : Color.gray.opacity(0.5), lineWidth: tak ? 3 : 1))
+                                    .onTapGesture { m.zmien { $0.napisy[i].kolor = h } }
+                            }
+                            Spacer()
+                            ColorPicker("", selection: Binding(
+                                get: { Color(hex: m.projekt.napisy[i].kolor) ?? .white },
+                                set: { c in let h = c.hex; m.zmien(scal: "kolor\(i)") { $0.napisy[i].kolor = h } }), supportsOpacity: false)
+                                .labelsHidden()
+                        }
+                    }
+                    Section("Styl") {
+                        Kafelki(opcje: Slowniki.styl.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.styl))
+                    }
+                    Section("Animacja") {
+                        Kafelki(opcje: Slowniki.anim.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.anim))
                     }
                 }
             }
@@ -682,9 +739,10 @@ extension Notification.Name {
 }
 
 enum Arkusz: Identifiable {
-    case filtr(Int), przejscie(Int), ai
+    case filtr(Int), przejscie(Int), ai, szablony
     var id: String {
         switch self {
+        case .szablony: return "sz"
         case .filtr(let i): return "f\(i)"
         case .przejscie(let i): return "p\(i)"
         case .ai: return "ai"
