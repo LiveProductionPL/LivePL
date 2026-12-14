@@ -32,7 +32,7 @@ class RolkiApi(private val token: String) {
         val tekst = (if (kod < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (kod == 401) throw BladApi("Sesja wygasła — zaloguj się ponownie w panelu.")
         val j = try { JSONObject(tekst) } catch (e: Exception) { throw BladApi("Serwer odpowiedział błędem ($kod).") }
-        if (!j.optBoolean("ok", kod < 400)) throw BladApi(j.optString("error", j.optString("blad", "Błąd serwera ($kod).")))
+        if (kod >= 400 || !j.optBoolean("success", true)) throw BladApi(j.optString("message", "Błąd serwera ($kod)."))
         return j
     }
 
