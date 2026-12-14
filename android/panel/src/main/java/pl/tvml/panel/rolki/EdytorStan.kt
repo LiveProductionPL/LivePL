@@ -212,11 +212,102 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
                 if (!buforuje) czas = min(projekt.calosc, czas + (teraz - ostatni) / 1e9)
                 ostatni = teraz
                 if (czas >= projekt.calosc - 0.01) pauza()
+                stopW?.let { if (czas >= it) pauza() }
             }
         }
     }
 
-    fun pauza() { gra = false; zegar?.cancel() }
+    fun pauza() { gra = false; stopW = null; zegar?.cancel() }
+
+    /** Koniec krótkiego pokazu (np. świeżo wybranego przejścia). */
+    private var stopW: Double? = null
+
+    /** Arkusz otwierany z osi czasu (przycisk przejścia między klipami). */
+    var arkuszZOsi by mutableStateOf<String?>(null)
+
+    /** Przejście za klipem i: chwila przed, przejście, chwila po. */
+    fun pokazPrzejscie(i: Int) {
+        if (i + 1 >= projekt.klipy.size) return
+        val t = projekt.poczatki[i + 1]
+        val d = projekt.przejscieDl(i + 1)
+        pauza()
+        skocz(t - 0.7)
+        graj()
+        stopW = t + d + 0.7
+    }
+
+    // ── montaż AI (op ai_montaz, jak w panelu) ──
+
+    /** Kadry do AI: po kilka z każdego nagrania, razem najwyżej 48; JPEG ~384 px. */
+    private suspend fun kadryAI(mids: List<String>, postep: (Float) -> Unit): org.json.JSONObject = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val lista = mids.mapNotNull { media[it] }
+        val budzet = max(1, 48 / max(1, lista.size))
+        fun ile(m: Media) = if (m.typ == "obraz") 1 else min(budzet, max(2, min(8, Math.round((if (m.dlugosc > 0) m.dlugosc else 4.0) / 3).toInt())))
+        val razem = max(1, lista.sumOf { ile(it) })
+        var n = 0
+        fun jpg(b: android.graphics.Bitmap): String {
+            val k = 384f / max(b.width, b.height)
+            val maly = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(b, max(16, (b.width * k).toInt()), max(16, (b.height * k).toInt()), true) else b
+            val out = java.io.ByteArrayOutputStream()
+            maly.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, out)
+            return "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        }
+        val wynik = org.json.JSONObject()
+        for (m in lista) {
+            val src = zrodlo(m) ?: continue
+            val kadry = org.json.JSONArray()
+            if (m.typ == "obraz") {
+                runCatching {
+                    val opcje = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                    val b = if (src.startsWith("http")) java.net.URL(src).openStream().use { android.graphics.BitmapFactory.decodeStream(it, null, opcje) }
+                        else android.graphics.BitmapFactory.decodeFile(android.net.Uri.parse(src).path, opcje)
+                    if (b != null) kadry.put(org.json.JSONObject().put("t", 0).put("img", jpg(b)))
+                }
+                n++; withContext(kotlinx.coroutines.Dispatchers.Main) { postep(n.toFloat() / razem) }
+            } else {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    if (src.startsWith("http")) r.setDataSource(src, HashMap()) else r.setDataSource(android.net.Uri.parse(src).path)
+                    val dl = if (m.dlugosc > 0) m.dlugosc else 4.0
+                    val q = ile(m)
+                    for (j in 0 until q) {
+                        val t = Math.round(dl * (j + 0.5) / q * 100) / 100.0
+                        r.getFrameAtTime((t * 1_000_000).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let {
+                            kadry.put(org.json.JSONObject().put("t", t).put("img", jpg(it)))
+                        }
+                        n++; withContext(kotlinx.coroutines.Dispatchers.Main) { postep(min(0.99f, n.toFloat() / razem)) }
+                    }
+                } catch (_: Exception) {
+                } finally { runCatching { r.release() } }
+            }
+            wynik.put(m.id, kadry)
+        }
+        wynik
+    }
+
+    /** Prośba do AI; ułożona rolka zastępuje oś czasu jednym krokiem (da się cofnąć). */
+    suspend fun montazAI(mids: List<String>, opis: String, styl: String, dlugosc: Int, opcje: Map<String, Boolean>, etap: (String) -> Unit): Boolean {
+        pauza()
+        zapiszTeraz()
+        etap("Oglądam nagrania…")
+        val kadry = kadryAI(mids) { etap("Oglądam nagrania… ${(it * 100).toInt()}%") }
+        etap("AI układa rolkę… (do minuty)")
+        return try {
+            val j = api.wyslij(org.json.JSONObject().put("op", "ai_montaz").put("id", id).put("opis", opis).put("styl", styl)
+                .put("dlugosc", dlugosc).put("mids", org.json.JSONArray(mids)).put("kadry", kadry)
+                .put("opcje", org.json.JSONObject(opcje)))
+            val pj = j.optJSONObject("projekt") ?: run { blad = "AI nie ułożyło rolki — spróbuj jeszcze raz."; return false }
+            val nowy = Projekt.z(pj)
+            j.optJSONObject("media")?.let { Media.z(it) }?.let { media[it.id] = it }
+            j.optString("tytul").takeIf { it.isNotEmpty() }?.let { tytul = it }
+            zaznaczenie = null
+            zmien { nowy }
+            skocz(0.0)
+            pokaz("Gotowe — AI ułożyło rolkę: ${nowy.klipy.size} ujęć. Obejrzyj ▶ i popraw, co chcesz.")
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { blad = e.message ?: "AI nie ułożyło rolki."; false }
+    }
 
     fun skocz(t: Double) { czas = max(0.0, min(projekt.calosc, t)) }
 

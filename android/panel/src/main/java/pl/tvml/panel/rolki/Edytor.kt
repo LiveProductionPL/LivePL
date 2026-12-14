@@ -69,6 +69,7 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
     fun dodaj() = wybor.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     // systemowe „wstecz” = ✕ (zapis zmian, nie w trakcie wysyłki)
     androidx.activity.compose.BackHandler { s.zamknij(zamknij) }
+    LaunchedEffect(s.arkuszZOsi) { s.arkuszZOsi?.let { arkusz = it; s.arkuszZOsi = null } }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Zloty, background = Tlo, surface = Color(0xFF171A21))) {
         Column(Modifier.fillMaxSize().background(Tlo).systemBarsPadding()) {
@@ -143,7 +144,12 @@ fun EdytorRolki(s: EdytorStan, zamknij: () -> Unit, wPrzegladarce: () -> Unit) {
                 when (a) {
                     "napis" -> EdycjaNapisu(s) { arkusz = null }
                     "galeria" -> GaleriaMuzyki(s) { arkusz = null }
-                    else -> ArkuszSuwaka(s, a)
+                    "ai" -> MontazAI(s) { arkusz = null }
+                    else -> when {
+                        a.startsWith("filtr:") -> ArkuszFiltra(s, a.substringAfter(':').toInt())
+                        a.startsWith("przejscie:") -> ArkuszPrzejscia(s, a.substringAfter(':').toInt())
+                        else -> ArkuszSuwaka(s, a)
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -163,87 +169,12 @@ private fun IconButtonTekst(t: String, wlaczony: Boolean = true, akcja: () -> Un
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val gracz = remember { ExoPlayer.Builder(ctx).build().apply { repeatMode = Player.REPEAT_MODE_OFF } }
-    val muzyka = remember { ExoPlayer.Builder(ctx).build() }
-    DisposableEffect(Unit) {
-        // zegar edytora stoi, gdy odtwarzacz czeka na dane z sieci (inaczej obraz by się rozjechał z osią)
-        val sluchacz = object : Player.Listener {
-            override fun onPlaybackStateChanged(stan: Int) { s.buforuje = stan == Player.STATE_BUFFERING && gracz.playWhenReady }
-        }
-        gracz.addListener(sluchacz)
-        onDispose { gracz.removeListener(sluchacz); gracz.release(); muzyka.release(); s.buforuje = false }
-    }
     val p = s.projekt
-    // Odtwarzacz dostaje tylko klipy wideo (przycięte); zdjęcia rysuje Compose. indeksy[i] = pozycja klipu i na liście.
-    val indeksy = remember(s.wersjaPodgladu, s.media.size) {
-        val mapa = HashMap<Int, Int>()
-        val lista = ArrayList<MediaItem>()
-        p.klipy.forEachIndexed { i, k ->
-            val m = s.media[k.m] ?: return@forEachIndexed
-            val src = s.zrodlo(m) ?: return@forEachIndexed
-            if (m.typ != "wideo") return@forEachIndexed
-            mapa[i] = lista.size
-            lista.add(MediaItem.Builder().setUri(src).setClippingConfiguration(
-                MediaItem.ClippingConfiguration.Builder().setStartPositionMs((k.od * 1000).toLong()).setEndPositionMs((k.koniec * 1000).toLong()).build()
-            ).build())
-        }
-        gracz.setMediaItems(lista)
-        gracz.prepare()
-        // muzyka pod całą rolką
-        val mm = s.media[p.muzyka.m]?.let { s.zrodlo(it) }
-        if (mm != null) { muzyka.setMediaItem(MediaItem.fromUri(mm)); muzyka.prepare() } else muzyka.clearMediaItems()
-        mapa
-    }
-    val i = p.klipW(s.czas)
-    val k = i?.let { p.klipy.getOrNull(it) }
-    val md = k?.let { s.media[it.m] }
-    // Zegar edytora prowadzi odtwarzacz: właściwy klip, pozycja, tempo i głośność. W trakcie grania przeskakujemy tylko
-    // przy zmianie klipu albo dużym rozjeździe (częste seekTo zacina obraz).
-    LaunchedEffect(s.czas, s.gra, indeksy) {
-        val idx = i?.let { indeksy[it] }
-        if (i == null || k == null || idx == null) {
-            gracz.playWhenReady = false
-        } else {
-            val poz = ((s.czas - p.poczatki[i]) * maxOf(0.25, k.tempo) * 1000).toLong()   // pozycja w przyciętym klipie
-            gracz.playbackParameters = PlaybackParameters(k.tempo.toFloat())
-            gracz.volume = k.glos.toFloat().coerceIn(0f, 1f)
-            val rozjazd = abs(gracz.currentPosition - poz)
-            if (gracz.currentMediaItemIndex != idx || (!s.gra && rozjazd > 40) || (s.gra && rozjazd > 1000)) gracz.seekTo(idx, poz)
-            gracz.playWhenReady = s.gra
-        }
-        if (muzyka.mediaItemCount > 0) {
-            val pm = ((p.muzyka.od + s.czas) * 1000).toLong()
-            muzyka.volume = p.muzyka.glos.toFloat().coerceIn(0f, 1f)
-            if ((!s.gra && abs(muzyka.currentPosition - pm) > 40) || (s.gra && abs(muzyka.currentPosition - pm) > 1000)) muzyka.seekTo(pm)
-            muzyka.playWhenReady = s.gra && !s.buforuje
-        }
-    }
     BoxWithConstraints(mod.clip(RoundedCornerShape(10.dp)).background(Color.Black).clickable { s.graj() }, contentAlignment = Alignment.Center) {
         // dp podglądu na 1 piksel gotowego filmu (napisy w tych samych proporcjach co w filmie)
         val skala = maxWidth.value / (if (p.format == "16x9") 1920f else 1080f)
-        val dopasuj = k?.kadr == "dopasuj"
-        val lustro = k?.lustro == true
-        AndroidView({ c -> PlayerView(c).apply { useController = false; player = gracz; setShutterBackgroundColor(android.graphics.Color.BLACK) } },
-            Modifier.fillMaxSize(),
-            update = { v ->
-                v.resizeMode = if (dopasuj) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                v.scaleX = if (lustro) -1f else 1f
-            })
-        if (md?.typ == "obraz") {
-            // czarne tło zakrywa ostatnią klatkę poprzedniego filmu
-            Box(Modifier.fillMaxSize().background(Color.Black))
-            AsyncImage(s.zrodlo(md), null, Modifier.fillMaxSize().graphicsLayer { scaleX = if (lustro) -1f else 1f },
-                contentScale = if (dopasuj) ContentScale.Fit else ContentScale.Crop)
-        } else if (k == null || md == null || s.zrodlo(md) == null) {
-            Box(Modifier.fillMaxSize().background(Color.Black))
-        }
+        ObrazPodgladu(s)
         p.napisy.forEach { n -> if (s.czas >= n.od && s.czas <= n.koniec) NapisNaPodgladzie(n, skala) }
-        if (k != null && k.filtr != "brak") {
-            Text("Filtr „${Slowniki.nazwa(k.filtr)}” zobaczysz w gotowym filmie", Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
-                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
-                color = Color.White, fontSize = 11.sp)
-        }
         if (s.buforuje && s.gra) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
         if (p.klipy.isEmpty() && !s.laduje && s.wczytano) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -377,6 +308,16 @@ private fun SciezkaKlipow(s: EdytorStan, mod: Modifier) {
                 BlokKlipu(s, i, k, Modifier.offset(x = (starty[i] * s.px).dp).width(((p.widoczne(i) * s.px).dp - 2.dp).coerceAtLeast(8.dp)).height(62.dp))
             }
         }
+        // przycisk między klipami: stuknięcie otwiera wybór przejścia (jak w panelu)
+        for (i in 0 until p.klipy.size - 1) {
+            val jest = p.klipy[i].przejscie != "brak"
+            Box(Modifier.offset(x = ((starty[i + 1] + p.przejscieDl(i + 1) / 2) * s.px).dp - 13.dp, y = 18.dp).size(26.dp)
+                .clip(RoundedCornerShape(6.dp)).background(if (jest) Zloty else Color.White)
+                .clickable { s.pauza(); s.zaznaczenie = Zaznaczenie.KlipZ(i); s.arkuszZOsi = "przejscie:$i" },
+                contentAlignment = Alignment.Center) {
+                Text(if (jest) "⧉" else "+", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -396,8 +337,6 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
             }
             Text("%.1f s".format(k.dlugosc), Modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                 .padding(horizontal = 4.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            if (k.przejscie != "brak") Text("⧉", Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(CircleShape).background(Color.White)
-                .padding(horizontal = 4.dp), color = Color.Black, fontSize = 10.sp)
         }
         if (zazn) {
             // Uchwyty przycinania: lewy zmienia początek, prawy koniec (w sekundach nagrania, z tempem).
@@ -443,7 +382,7 @@ private fun BlokKlipu(s: EdytorStan, i: Int, k: Klip, mod: Modifier) {
 }
 
 /** Miniatury klatek z nagrania (pamięć podręczna na czas edycji). */
-private val pamiecMiniatur = HashMap<String, Bitmap?>()
+internal val pamiecMiniatur = HashMap<String, Bitmap?>()
 private val kolejkaMiniatur = Semaphore(2)
 
 @Composable
@@ -475,7 +414,7 @@ private fun Miniatury(s: EdytorStan, k: Klip) {
     }
 }
 
-private fun klatka(src: String, t: Double): Bitmap? {
+internal fun klatka(src: String, t: Double): Bitmap? {
     val r = MediaMetadataRetriever()
     return try {
         if (src.startsWith("http")) r.setDataSource(src, HashMap()) else r.setDataSource(android.net.Uri.parse(src).path)
@@ -528,8 +467,6 @@ private fun SciezkaMuzyki(s: EdytorStan, mod: Modifier) {
 
 @Composable
 private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wPrzegladarce: () -> Unit) {
-    var menuFiltr by remember { mutableStateOf(false) }
-    var menuPrzejscie by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(68.dp).background(Tlo).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (s.zaznaczenie != null) Narzedzie("Wróć", "‹") { s.zaznaczenie = null }
@@ -543,21 +480,8 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                     Narzedzie("Prędkość", "⏩") { otworz("tempo") }
                     Narzedzie("Głośność", "🔊") { otworz("glos") }
                 }
-                Box {
-                    Narzedzie("Filtr", "◐") { menuFiltr = true }
-                    DropdownMenu(menuFiltr, { menuFiltr = false }) {
-                        Slowniki.filtr.forEach { f -> DropdownMenuItem({ Text(Slowniki.nazwa(f)) }, { menuFiltr = false; s.zmienKlip(i) { it.copy(filtr = f) } }) }
-                    }
-                }
-                Box {
-                    Narzedzie("Przejście", "⧉") { menuPrzejscie = true }
-                    DropdownMenu(menuPrzejscie, { menuPrzejscie = false }) {
-                        Slowniki.przejscie.forEach { f -> DropdownMenuItem({ Text(Slowniki.nazwa(f)) }, {
-                            menuPrzejscie = false; s.zmienKlip(i) { it.copy(przejscie = f) }
-                            if (f != "brak") s.pokaz(if (i + 1 < s.projekt.klipy.size) "Przejście do następnego klipu zobaczysz w gotowym filmie." else "Przejście działa tylko między klipami — ten jest ostatni.")
-                        }) }
-                    }
-                }
+                Narzedzie("Filtr", "◐") { otworz("filtr:$i") }
+                if (i + 1 < s.projekt.klipy.size) Narzedzie("Przejście", "⧉") { otworz("przejscie:$i") }
                 Narzedzie("Kadr", "⛶") { s.zmienKlip(i) { it.copy(kadr = if (it.kadr == "dopasuj") "wypelnij" else "dopasuj") } }
                 Narzedzie("Lustro", "⇋") { s.zmienKlip(i) { it.copy(lustro = !it.lustro) } }
                 Narzedzie("W lewo", "←") { s.przesun(-1) }
@@ -575,6 +499,7 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                 Narzedzie("Usuń", "🗑", Color(0xFFFF453A)) { s.usun() }
             }
             null -> {
+                Narzedzie("Montaż AI", "✨", Color(0xFFBF5AF2)) { s.pauza(); otworz("ai") }
                 Narzedzie("Dodaj", "＋") { dodaj() }
                 Narzedzie("Tekst", "T") { s.dodajNapis(); otworz("napis") }
                 Narzedzie("Podziel", "✂") { s.podziel() }
