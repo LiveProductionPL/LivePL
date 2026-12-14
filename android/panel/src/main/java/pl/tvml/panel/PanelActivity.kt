@@ -147,6 +147,31 @@ class PanelActivity : FragmentActivity() {
     private val aktualizacje by lazy { AppUpdateManagerFactory.create(this) }
     private val oknoAktualizacji = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
 
+    // Natywne Studio Rolek: po zamknięciu odśwież listę rolek albo otwórz rolkę w edytorze panelu
+    private val studioRolek = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { wynik ->
+        val d = wynik.data ?: return@registerForActivityResult
+        val id = d.getStringExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID)?.replace(Regex("[^\\w-]"), "") ?: return@registerForActivityResult
+        val js = if (d.getBooleanExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_WEB, false))
+            "window.PanelStudioRolek&&PanelStudioRolek.otworzWPrzegladarce&&PanelStudioRolek.otworzWPrzegladarce('$id')"
+        else "window.PanelStudioRolek&&PanelStudioRolek.poNatywnym&&PanelStudioRolek.poNatywnym('$id')"
+        web.evaluateJavascript(js, null)
+    }
+
+    /** Most panel → natywne moduły: panel w aplikacji woła window.PanelTVMLNatywnie.studioRolek(id, token). */
+    inner class Most {
+        @android.webkit.JavascriptInterface
+        fun studioRolek(id: String?, token: String?) {
+            if (id.isNullOrBlank() || token.isNullOrBlank()) return
+            runOnUiThread {
+                // tylko z panelu na tvml.pl
+                if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
+                studioRolek.launch(android.content.Intent(this@PanelActivity, pl.tvml.panel.rolki.RolkaActivity::class.java)
+                    .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID, id)
+                    .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_TOKEN, token))
+            }
+        }
+    }
+
     private fun sprawdzAktualizacje() {
         aktualizacje.appUpdateInfo.addOnSuccessListener { info ->
             val dostepna = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
@@ -237,6 +262,7 @@ class PanelActivity : FragmentActivity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = Klient()
             webChromeClient = Chrome()
+            addJavascriptInterface(Most(), "PanelTVMLNatywnie")
             setDownloadListener { url, userAgent, opis, typ, _ -> pobierz(url, userAgent, opis, typ) }
         }
 

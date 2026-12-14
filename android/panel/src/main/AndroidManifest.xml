@@ -33,5 +33,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- natywne Studio Rolek (Compose), otwierane z panelu -->
+        <activity
+            android:name=".rolki.RolkaActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
