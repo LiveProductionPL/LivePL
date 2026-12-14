@@ -1,6 +1,7 @@
 // Natywne Studio Rolek — model rolki taki sam jak w panelu (backend/lib/rolki.php, tvml_rolki_projekt).
 // Serwer i tak poprawia każdy zapis (zakresy, listy), więc tu trzymamy się tych samych pól i domyślnych wartości.
 import Foundation
+import CoreGraphics
 
 struct Klip: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -50,8 +51,18 @@ struct Napis: Codable, Identifiable, Equatable {
     var poz = "dol"
     var kolor = "#ffffff"
     var rozmiar: Double = 1
+    /// Miejsce wybrane palcem (ułamki kadru: środek napisu, dla belki lewa krawędź); nil = góra/środek/dół.
+    var x: Double? = nil
+    var y: Double? = nil
 
-    enum CodingKeys: String, CodingKey { case t, od, koniec = "do", styl, anim, wyj, poz, kolor, rozmiar }
+    enum CodingKeys: String, CodingKey { case t, od, koniec = "do", styl, anim, wyj, poz, kolor, rozmiar, x, y }
+
+    /// Punkt zaczepienia w ułamkach kadru — tak samo jak przy składaniu filmu na serwerze.
+    var zaczep: CGPoint {
+        if let x, let y { return CGPoint(x: x, y: y) }
+        if styl == "belka" { return CGPoint(x: 0.06, y: poz == "gora" ? 0.14 : poz == "srodek" ? 0.48 : 0.78) }
+        return CGPoint(x: 0.5, y: poz == "gora" ? 0.17 : poz == "srodek" ? 0.5 : 0.74)
+    }
 
     init(t: String, od: Double, koniec: Double) { self.t = t; self.od = od; self.koniec = koniec }
 
@@ -66,6 +77,8 @@ struct Napis: Codable, Identifiable, Equatable {
         poz = try c.decodeIfPresent(String.self, forKey: .poz) ?? "dol"
         kolor = try c.decodeIfPresent(String.self, forKey: .kolor) ?? "#ffffff"
         rozmiar = try c.decodeIfPresent(Double.self, forKey: .rozmiar) ?? 1
+        x = try c.decodeIfPresent(Double.self, forKey: .x)
+        y = try c.decodeIfPresent(Double.self, forKey: .y)
     }
 }
 

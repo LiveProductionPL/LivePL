@@ -127,19 +127,22 @@ struct EdytorRolki: View {
                 VideoPlayerView(gracz: m.gracz)
                 ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
                     if m.czas >= n.od && m.czas <= n.koniec {
-                        // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem w górę/dół: góra, środek, dół.
-                        NapisPodglad(n: n, skala: s, czas: m.czas, akcent: Szablony.szablony.first { $0.id == m.projekt.szablon }?.akcent ?? "#d4af37", zaznaczony: m.zaznaczenie == .napis(i),
+                        // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem: przesuń w dowolne miejsce.
+                        NapisPodglad(n: n, skala: s, ramka: CGSize(width: R.width * s, height: R.height * s), czas: m.czas,
+                                     akcent: Szablony.szablony.first { $0.id == m.projekt.szablon }?.akcent ?? "#d4af37", zaznaczony: m.zaznaczenie == .napis(i),
                                      dotknij: {
                                          m.pauza()
                                          if m.zaznaczenie == .napis(i) { edytujNapis = true } else { m.zaznaczenie = .napis(i) }
                                      },
-                                     przeciagnij: { y in
-                                         let f = y / (R.height * s)
-                                         let p = f < 0.36 ? "gora" : f < 0.64 ? "srodek" : "dol"
+                                     przeciagnij: { p in
+                                         m.pauza()
                                          m.zaznaczenie = .napis(i)
-                                         if m.projekt.napisy.indices.contains(i), m.projekt.napisy[i].poz != p {
-                                             m.zmien(scal: "poz\(i)") { $0.napisy[i].poz = p }
-                                         }
+                                         guard m.projekt.napisy.indices.contains(i) else { return }
+                                         let belka = m.projekt.napisy[i].styl == "belka"
+                                         var x = min(0.98, max(0.02, p.x)), y = min(0.96, max(0.04, p.y))
+                                         if !belka && abs(x - 0.5) < 0.025 { x = 0.5 }   // przyciąga do środka
+                                         x = (x * 1000).rounded() / 1000; y = (y * 1000).rounded() / 1000
+                                         m.zmien(scal: "xy\(i)") { $0.napisy[i].x = x; $0.napisy[i].y = y }
                                      })
                     }
                 }
@@ -536,14 +539,20 @@ struct NarzedzieEtykieta: View {
 struct NapisPodglad: View {
     let n: Napis
     let skala: CGFloat
+    var ramka: CGSize = .zero
     var czas: Double = 0
     var akcent = "#d4af37"
     var zaznaczony = false
     var dotknij: () -> Void = {}
-    var przeciagnij: (CGFloat) -> Void = { _ in }
+    /// Nowy punkt zaczepienia (ułamki kadru) podczas przeciągania palcem.
+    var przeciagnij: (CGPoint) -> Void = { _ in }
+    @State private var start: CGPoint?
+
     var body: some View {
-        VStack(alignment: n.styl == "belka" ? .leading : .center) {
-            if n.poz != "gora" { Spacer() }
+        let belka = n.styl == "belka"
+        let z = n.zaczep
+        ZStack(alignment: .topLeading) {
+            Color.clear
             tresc
                 .scaleEffect(wyjscie.skala)
                 .blur(radius: wyjscie.rozmycie)
@@ -554,16 +563,24 @@ struct NapisPodglad: View {
                             .padding(-4)
                     }
                 }
+                .frame(maxWidth: ramka.width * (belka ? 0.9 : 0.84))
+                .fixedSize(horizontal: false, vertical: true)
                 .contentShape(Rectangle())
                 .onTapGesture { dotknij() }
-                .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("ekran"))
-                    .onChanged { przeciagnij($0.location.y) })
-            if n.poz != "dol" { Spacer() }
+                .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("ekran"))
+                    .onChanged { v in
+                        let s0 = start ?? z
+                        if start == nil { start = z }
+                        guard ramka.width > 0, ramka.height > 0 else { return }
+                        przeciagnij(CGPoint(x: s0.x + v.translation.width / ramka.width, y: s0.y + v.translation.height / ramka.height))
+                    }
+                    .onEnded { _ in start = nil })
+                .alignmentGuide(.leading) { d in belka ? d[.leading] : d[HorizontalAlignment.center] }
+                .alignmentGuide(.top) { d in d[VerticalAlignment.center] }
+                .offset(x: z.x * ramka.width, y: z.y * ramka.height)
         }
-        .padding(.vertical, (n.styl == "belka" ? 40 : 60) * skala * 3)
-        .padding(.leading, n.styl == "belka" ? 1080 * 0.06 * skala : 0)
-        .frame(maxWidth: .infinity, alignment: n.styl == "belka" ? .leading : .center)
-        .animation(.spring(duration: 0.25), value: n.poz)
+        .frame(width: ramka.width, height: ramka.height, alignment: .topLeading)
+        .animation(start == nil ? .spring(duration: 0.25) : nil, value: n.poz)
     }
 
     @ViewBuilder private var tresc: some View {
@@ -676,8 +693,10 @@ struct EdycjaNapisu: View {
                             }
                     }
                     Section {
-                        Kafelki(opcje: Slowniki.poz.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.poz))
-                    } header: { Text("Miejsce") } footer: { Text("Napis możesz też przeciągnąć palcem w podglądzie.") }
+                        Kafelki(opcje: Slowniki.poz.map { ($0, Slowniki.nazwa($0)) },
+                                wybrana: Binding(get: { m.projekt.napisy.indices.contains(i) && m.projekt.napisy[i].x == nil ? m.projekt.napisy[i].poz : "" },
+                                                 set: { v in m.zmien { if $0.napisy.indices.contains(i) { $0.napisy[i].poz = v; $0.napisy[i].x = nil; $0.napisy[i].y = nil } } }))
+                    } header: { Text("Miejsce") } footer: { Text("Napis możesz też przeciągnąć palcem w dowolne miejsce podglądu.") }
                     Section("Wielkość") {
                         HStack {
                             Image(systemName: "textformat.size.smaller")
