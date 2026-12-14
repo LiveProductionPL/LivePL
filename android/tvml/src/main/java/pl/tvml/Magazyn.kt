@@ -273,8 +273,6 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     private val uzywanaWczesniej = ustawienia.contains("i18n") || ustawienia.contains("jezyk") || ustawienia.contains("zapisane")
     /** TVML 2.8: wersja, której nowości czytelnik widział przed tym uruchomieniem (2.7 = bez pozycji z 2.7 w karcie 2.8). */
     val poprzednieNowosci: String? = ustawienia.getString("nowosci-widziane", null)
-    /** Tablet (najmniejszy bok ≥ 600 dp): pozycja „Na tablecie aplikacja zajmuje cały ekran” (TVML 2.6). */
-    val tablet: Boolean get() = aplikacja.resources.configuration.smallestScreenWidthDp >= 600
 
     /**
      * Po pierwszym wczytaniu ustawień: karta raz na wersję i tylko po aktualizacji (nie przy pierwszej instalacji).
@@ -291,7 +289,7 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
             }
             if (ustawienia.getString("nowosci-widziane", null) == wersja) return
         }
-        if (nowosciTejWersji(tablet).second.isEmpty()) return
+        if (nowosciTejWersji().second.isEmpty()) return
         ustawienia.edit { putString("nowosci-widziane", wersja) }
         pokazNowosci = true
     }

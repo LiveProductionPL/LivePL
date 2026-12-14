@@ -41,10 +41,10 @@ import kotlinx.coroutines.launch
 
 /*
  * TVML 2.7 (Karol 5.12.2026: „Tak zrób w 2.7”): czytelnik dowiaduje się o nowej wersji w samej aplikacji, bez powiadomień.
- * 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z funkcjami włączonymi w panelu i tabletem na tablecie.
- *    Od 14.12.2026 bez pogody, widżetów pogody i ostrzeżeń IMGW (Karol: „w nowościach nie podawaj już pogody, bo to już
- *    nie nowość”) i bez przycisku „Zobacz pogodę”, 1:1 z iOS 6a5e271. Teksty wbudowane pl/en/uk; serwer może je podmienić
- *    w config.whatsNew.
+ * 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z tym, co nowe w tej wersji i włączone w panelu.
+ *    Od 14.12.2026 bez pogody, widżetów pogody, ostrzeżeń IMGW i tabletu z wcześniejszych wersji (Karol: „w nowościach
+ *    nie podawaj już pogody, bo to już nie nowość”), bez przycisku „Zobacz pogodę”; 1:1 z iOS 7c4d623.
+ *    Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
  * 2) „Dostępna nowa wersja” — spokojny pasek na górze Startu, gdy w Google Play jest nowsza wersja (Play In-App Updates, bez
  *    danych o czytelniku) albo config.latestVersion.android jest wyższe. Zamknięcie do kolejnej wersji.
  * Jak Nowosci.swift w TVML na iPhonie.
@@ -58,7 +58,7 @@ private fun tn(klucz: String, pl: String, en: String, uk: String, vararg zamiany
 class PozycjaNowosci(val id: String, val tekst: String)
 
 /** Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana. Pusta = bez karty. */
-fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>> {
+fun Magazyn.nowosciTejWersji(): Pair<String, List<PozycjaNowosci>> {
     val wersja = Wersja.nowosci
     val tytul = tn("app.whatsNew.title", "Nowości w TVML {v}", "What's new in TVML {v}", "Що нового в TVML {v}", "v" to wersja)
     nowosciZSerwera?.takeIf { it.s("version") == wersja }?.let { s ->
@@ -71,7 +71,7 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
     }
     val p = mutableListOf<PozycjaNowosci>()
     // TVML 2.10: „Tydzień w regionie” na Starcie, gdy panel ma ten blok w układzie (jak iOS 1eef67d);
-    // od 2.11 tylko dla tych, którzy karty 2.10 nie widzieli (jak iOS 6a5e271)
+    // od 2.11 tylko dla tych, którzy karty 2.10 nie widzieli (jak iOS 7c4d623)
     val przed210 = poprzednieNowosci?.let { !Wersja.conajmniej("2.10", it) } ?: true
     if (Wersja.conajmniej("2.10", wersja) && (wersja == "2.10" || przed210) && bloki.any { it.typ == "tydzien" }) {
         p += PozycjaNowosci(
@@ -84,20 +84,6 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
             ),
         )
     }
-    // tablet na całą szerokość od TVML 2.6 (na iPhonie: iPad), tylko dla tych, którzy karty 2.7 nie widzieli;
-    // osobny klucz, żeby serwer nie podał tu tekstu o iPadzie
-    val stare = poprzednieNowosci?.let { !Wersja.conajmniej("2.7", it) } ?: true
-    if (tablet && stare) {
-        p += PozycjaNowosci(
-            "tablet",
-            tn(
-                "app.whatsNew.tablet",
-                "Na tablecie aplikacja zajmuje cały ekran.",
-                "On tablets the app now uses the whole screen.",
-                "На планшеті застосунок займає весь екран.",
-            ),
-        )
-    }
     return tytul to p
 }
 
@@ -107,7 +93,7 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
 fun KartaNowosci(m: Magazyn) {
     val b = LocalBarwy.current
     val ciemny = LocalCiemny.current
-    val (tytul, pozycje) = m.nowosciTejWersji(m.tablet)
+    val (tytul, pozycje) = m.nowosciTejWersji()
     // od razu cała karta (jest krótka): na tablecie w poziomie połowa ekranu ucinała „Gotowe”
     val stan = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val zakres = rememberCoroutineScope()
@@ -136,12 +122,13 @@ fun KartaNowosci(m: Magazyn) {
             }
             Spacer(Modifier.height(4.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // jedyny przycisk, więc w kolorze akcentu (wcześniej obok „Zobacz pogodę”)
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).border(1.dp, b.ramka, CircleShape)
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(akcent)
                         .clickable(role = Role.Button) { zamknij() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(tl("app.done", "Gotowe"), color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tl("app.done", "Gotowe"), color = m.motyw.napisNaAkcencie.w(ciemny), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
