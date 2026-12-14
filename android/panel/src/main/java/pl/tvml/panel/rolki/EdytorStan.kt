@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -150,20 +151,31 @@ class EdytorStan(app: Application) : AndroidViewModel(app) {
 
     private fun planujZapis() {
         zapis = "Zapisywanie…"
-        zapisJob?.cancel()
-        zapisJob = viewModelScope.launch { delay(900); zapiszTeraz() }
+        zapisJob?.cancel()          // przesuwa tylko odliczanie — nie przerywa zapisu, który już leci
+        zapisJob = viewModelScope.launch {
+            delay(900)
+            viewModelScope.launch { zapiszTeraz() }   // osobne zadanie: kolejna zmiana go nie anuluje
+        }
     }
 
+    private val zapisMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Zapis na serwer — tylko po udanym wczytaniu i gdy są niezapisane zmiany. Zapisy idą po kolei. */
     suspend fun zapiszTeraz() {
-        if (!wczytano) return
-        if (!saZmiany) { zapis = "Zapisano"; return }
-        val nr = zmiany
-        try {
-            val ostrzezenie = api.zapisz(id, projekt)
-            zapisane = max(zapisane, nr)
-            zapis = if (saZmiany) "Zapisywanie…" else "Zapisano"
-            if (!ostrzezenie.isNullOrEmpty()) pokaz(ostrzezenie)
-        } catch (e: Exception) { zapis = "Nie zapisano"; blad = e.message }
+        zapisMutex.withLock {
+            if (!wczytano) return
+            if (!saZmiany) { zapis = "Zapisano"; return }
+            val nr = zmiany
+            try {
+                val ostrzezenie = api.zapisz(id, projekt)
+                zapisane = max(zapisane, nr)
+                zapis = if (saZmiany) "Zapisywanie…" else "Zapisano"
+                if (!ostrzezenie.isNullOrEmpty()) pokaz(ostrzezenie)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                zapis = "Nie zapisano"; throw e
+            } catch (e: Exception) { zapis = "Nie zapisano"; blad = e.message }
+        }
+        if (saZmiany && zapis == "Zapisywanie…") planujZapis()
     }
 
     /** Zamknięcie edytora: nie w trakcie wysyłki (przerwałaby się), zapis tylko zmian, sprzątanie kopii plików. */
