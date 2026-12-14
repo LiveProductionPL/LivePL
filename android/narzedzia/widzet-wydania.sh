@@ -37,24 +37,7 @@ srodek() {
     | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
 }
 
-stuknij() {
-  local xy=""
-  for _ in 1 2 3 4 5 6; do
-    xy=$(srodek "$1" "${2:-}")
-    [ -n "$xy" ] && break
-    sleep 2
-  done
-  if [ -z "$xy" ]; then
-    echo "Nie widać „$1” na ekranie."
-    return 1
-  fi
-  # shellcheck disable=SC2086
-  adb shell input tap $xy
-  echo "stuknięte „$1” ($xy)"
-}
-
 adb logcat -c
-BLAD=0
 adb shell am force-stop "$PAKIET"
 # arkusz „Widżet pogody” (MainActivity: --es ekran jak-dodac, działa też w wersji sklepowej)
 adb shell am start -n "$PAKIET/.MainActivity" --es ekran jak-dodac > /dev/null 2>&1
@@ -84,18 +67,28 @@ widzety() {
 }
 DODANE=0
 
-# bez stałych przerw: na wolnym emulatorze okno pojawiało się później, stuknięcie przepadało i widżet znikał (budowa 82)
-for rozmiar in "Small|Mały" "Large|Duży"; do
-  nazwa=${rozmiar%%|*}
+# Dodanie jednego widżetu ($1: napisy przycisku, np. "Large|Duży") przez okno ekranu głównego; 0 = dodany.
+# Bez stałych przerw: na wolnym emulatorze okno pojawiało się później i stuknięcie przepadało (budowa 82).
+dodajWidzet() {
+  local rozmiar="$1" nazwa="${1%%|*}" xy="" poprzednie="" zamkniete=0 proba jest
   echo "== widżet $nazwa"
-  if ! stuknij "$rozmiar" "$PAKIET"; then
-    echo "::error::TVML: w arkuszu „Widżet pogody” nie ma przycisku $nazwa."
-    BLAD=1
-    continue
+  # arkusz TVML mógł się jeszcze przesuwać po powrocie z okna ekranu głównego: przycisk w tym samym miejscu dwa razy
+  for _ in 1 2 3 4 5; do
+    xy=$(srodek "$rozmiar" "$PAKIET")
+    [ -n "$xy" ] && [ "$xy" = "$poprzednie" ] && break
+    poprzednie=$xy
+    sleep 2
+  done
+  if [ -z "$xy" ]; then
+    echo "::warning::TVML: w arkuszu „Widżet pogody” nie widać przycisku $nazwa."
+    return 1
   fi
-  # czekaj na okno ekranu głównego (do ok. 40 s), potem jeszcze chwila, aż się wsunie
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+  echo "stuknięte „$nazwa” ($xy)"
+  # czekaj na okno ekranu głównego (do ok. 60 s), potem jeszcze chwila, aż się wsunie
   xy=""
-  for _ in $(seq 1 20); do
+  for _ in $(seq 1 30); do
     sleep 2
     xy=$(przyciskOkna)
     case "$xy" in [0-9]*) break ;; esac
@@ -104,15 +97,13 @@ for rozmiar in "Small|Mały" "Large|Duży"; do
     [0-9]*) ;;
     *)
       adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa.png" 2>/dev/null || true
-      echo "::error::TVML: ekran główny nie pokazał okna dodania widżetu $nazwa."
-      BLAD=1
-      continue
+      echo "::warning::TVML: ekran główny nie pokazał okna dodania widżetu $nazwa."
+      return 1
       ;;
   esac
   sleep 3
   adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa.png" 2>/dev/null || true
   # stuknij „dodaj” i czekaj, aż okno zniknie; gdy stuknięcie przepadło, stuknij jeszcze raz (do 3 razy)
-  zamkniete=0
   for proba in 1 2 3; do
     xy=$(przyciskOkna)
     case "$xy" in
@@ -128,18 +119,33 @@ for rozmiar in "Small|Mały" "Large|Duży"; do
       if [ "$(przyciskOkna)" = "-" ]; then zamkniete=1; break 2; fi
     done
   done
-  sleep 3
-  # anulowane okno usuwa swój widżet, więc liczba widżetów TVML mówi, czy dodanie się udało
+  # ekran główny zapisuje widżet chwilę po zamknięciu okna; na emulatorze GitHuba bywał wtedy zawieszony (ANR)
+  # i gubił widżet (budowa 88), więc liczenie dopiero po kilkunastu sekundach
+  sleep 15
   read -r jest _ <<< "$(widzety)"
   if [ "$zamkniete" -ne 1 ] || [ "${jest:-0}" -le "$DODANE" ]; then
     adb exec-out screencap -p > "$WYJSCIE/TVML-okno-$nazwa-po.png" 2>/dev/null || true
-    echo "::error::TVML: widżet $nazwa nie trafił na ekran główny (okno zamknięte: $zamkniete, widżetów TVML: ${jest:-0})."
-    BLAD=1
-    continue
+    echo "::warning::TVML: widżet $nazwa nie trafił na ekran główny (okno zamknięte: $zamkniete, widżetów TVML: ${jest:-0})."
+    DODANE=${jest:-0}
+    return 1
   fi
   DODANE=$jest
   echo "dodany widżet $nazwa (widżetów TVML: $jest)"
-done
+}
+
+# Dwa rozmiary (ten sam mechanizm Glance); do sprawdzenia wystarczy jeden widżet na ekranie. Gdy żaden nie wszedł
+# (zawieszony ekran główny emulatora), druga próba po ponownym otwarciu arkusza.
+dodajWidzet "Small|Mały" || true
+dodajWidzet "Large|Duży" || true
+if [ "$DODANE" -lt 1 ]; then
+  echo "== druga próba: ekran główny nie przyjął widżetu"
+  adb shell input keyevent KEYCODE_HOME
+  sleep 20
+  adb shell am force-stop "$PAKIET"
+  adb shell am start -n "$PAKIET/.MainActivity" --es ekran jak-dodac > /dev/null 2>&1
+  sleep 15
+  dodajWidzet "Large|Duży" || true
+fi
 
 adb shell input keyevent KEYCODE_HOME
 sleep "$CZEKAJ"
@@ -167,12 +173,13 @@ kolka=$(grep -c 'class="android.widget.ProgressBar"' "$WYJSCIE/TVML-widzety-ui.x
 bezDanych=$(grep -ciE "text=\"(The weather will appear|Pogoda pojawi się)" "$WYJSCIE/TVML-widzety-ui.xml" || true)
 echo "widżety z pogodą: $zPogoda, kółka ładowania: $kolka, bez danych: $bezDanych"
 
-if [ "$BLAD" -ne 0 ]; then
-  exit 1
-fi
 read -r wszystkie zObrazem <<< "$(widzety)"
 echo "widżety TVML: $wszystkie, z obrazem od TVML: $zObrazem"
-if [ "${wszystkie:-0}" -lt 2 ] || [ "${zObrazem:-0}" -lt "${wszystkie:-0}" ] || [ "${zPogoda:-0}" -lt 1 ] || [ "${kolka:-0}" -gt 0 ]; then
+if [ "${wszystkie:-0}" -lt 1 ]; then
+  echo "::error::TVML: ekran główny emulatora nie przyjął żadnego widżetu (dwie próby), widżetu nie dało się sprawdzić."
+  exit 1
+fi
+if [ "${zObrazem:-0}" -lt "${wszystkie:-0}" ] || [ "${zPogoda:-0}" -lt 1 ] || [ "${kolka:-0}" -gt 0 ]; then
   echo "::error::TVML: widżet pogody na ekranie głównym nie pokazał pogody po ${CZEKAJ} s (wersja sklepowa)."
   exit 1
 fi
