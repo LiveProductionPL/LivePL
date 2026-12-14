@@ -242,7 +242,12 @@ struct OsCzasu: View {
                     .frame(width: szer, height: g.size.height, alignment: .topLeading)
                     .padding(.horizontal, pol)
                     .contentShape(Rectangle())
-                    .onTapGesture { m.zaznaczenie = nil }
+                    // stuknięcie w oś przestawia głowicę w to miejsce (i zdejmuje zaznaczenie)
+                    .onTapGesture { p in
+                        m.zaznaczenie = nil
+                        m.pauza()
+                        m.skocz(Double(max(0, p.x - pol) / m.px))
+                    }
                 }
                 .scrollPosition($pozycja)
                 .onScrollPhaseChange { _, faza in
