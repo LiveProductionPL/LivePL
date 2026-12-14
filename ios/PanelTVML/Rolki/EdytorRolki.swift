@@ -234,10 +234,10 @@ struct OsCzasu: View {
             ZStack(alignment: .topLeading) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
-                        Skala(px: m.px, calosc: m.projekt.calosc).frame(width: szer, height: 18).offset(y: 4)
-                        SciezkaKlipow(m: m).frame(width: szer, height: 62).offset(y: 26)
-                        SciezkaNapisow(m: m).frame(width: szer, height: 30).offset(y: 96)
-                        SciezkaMuzyki(m: m, szer: szer).frame(width: szer, height: 30).offset(y: 134)
+                        Skala(px: m.px, calosc: m.projekt.calosc).frame(width: szer, height: 18, alignment: .topLeading).offset(y: 4)
+                        SciezkaKlipow(m: m).frame(width: szer, height: 62, alignment: .topLeading).offset(y: 26)
+                        SciezkaNapisow(m: m).frame(width: szer, height: 30, alignment: .topLeading).offset(y: 96)
+                        SciezkaMuzyki(m: m, szer: szer).frame(width: szer, height: 30, alignment: .topLeading).offset(y: 134)
                     }
                     .frame(width: szer, height: g.size.height, alignment: .topLeading)
                     .padding(.horizontal, pol)
