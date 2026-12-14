@@ -403,15 +403,14 @@ struct EkranDzialu: View {
             HStack(spacing: 8) {
                 Button { panel.otworz(w.v, tytul: "Studio") } label: { Text("Otwórz Studio").frame(maxWidth: .infinity) }
                     .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-                Button {} label: {
+                Button { panel.naZywo = true } label: {
                     HStack(spacing: 6) {
                         Circle().fill(Kolory.czerwony).frame(width: 8, height: 8)
-                        Text("Na żywo — wkrótce")
+                        Text("Na żywo")
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: Kolory.tekst2))
-                .disabled(true)
+                .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
             }
         }
         .padding(16)

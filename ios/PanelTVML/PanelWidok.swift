@@ -37,6 +37,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var laduje = true
     @Published var pobieranie = false
     @Published var rolka: OtwartaRolka?
+    /// Natywny ekran „Na żywo” (Live/NaZywo.swift).
+    @Published var naZywo = false
     /// Zalogowana osoba i jej narzędzia (z panelu, most „panelSesja”); nil = ekran logowania panelu.
     @Published var sesja: Sesja?
     /// Tytuł narzędzia otwartego z natywnego startu (panel na wierzchu z paskiem „‹ Panel”); nil = natywny start.
@@ -157,6 +159,13 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     /// Otwiera pozycję z „Do zrobienia” tak jak Pulpit (DashboardTodo.go: szkic w edytorze, zakładka Zleceń AI…).
+    /// Reżyserka transmisji — panel w przeglądarce (Studio → Na żywo), także z telefonu.
+    func otworzRezyserke() {
+        naZywo = false
+        otworz("studio-rolek", tytul: "Studio — reżyserka")
+        webView.evaluateJavaScript("setTimeout(function(){ if (window.PanelStudioLive) { PanelStudioLive.zakladki(); PanelStudioLive.przelacz('live'); } }, 400);")
+    }
+
     func otworzGo(_ go: [String: Any], tytul: String) {
         guard let d = try? JSONSerialization.data(withJSONObject: go), let j = String(data: d, encoding: .utf8) else { return }
         otwarty = tytul
@@ -363,6 +372,10 @@ struct PanelWidok: View {
                         .padding(.bottom, 24)
                 }
             }
+        }
+        .fullScreenCover(isPresented: $model.naZywo) {
+            NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
+                   rezyserka: { model.otworzRezyserke() }, zamknij: { model.naZywo = false })
         }
         .fullScreenCover(item: $model.rolka) { r in
             EdytorRolki(id: r.id, token: r.token,

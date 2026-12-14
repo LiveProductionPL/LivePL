@@ -1,0 +1,641 @@
+// Studio — Na żywo na iPhonie (Karol 14.12.2026): reporter nadaje z telefonu na Facebook TVML, reżyser (opcjonalnie)
+// steruje z panelu. Projekt: Figma „Panel TVML — aplikacja natywna” 7:3 (przygotowanie) i 7:48 (nadawanie).
+//
+// Obraz: AVCaptureSession (tylna kamera 1080p30 + mikrofon) → AVAssetWriter w trybie HLS (fMP4): raz segment
+// inicjujący (op init), potem kawałki ~2 s (op kawalek) wysyłane po kolei przez HTTPS na tvml.pl (Cloudflare).
+// Serwer (backend/lib/live.php + live_worker.php) skleja obraz z belkami TVML i wysyła na Facebooka w 1080p.
+// Nic nie zostaje na telefonie — kawałki są tylko w pamięci do chwili wysłania.
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - API (tvml-db.php?action=live)
+
+struct LiveKamera: Decodable, Identifiable, Equatable {
+    let id: String
+    let nazwa: String
+    let kto: String
+    let moja: Bool
+    let zywa: Bool
+}
+
+struct LiveBelka: Codable, Identifiable, Equatable {
+    var id: String
+    var kto: String
+    var funkcja: String
+}
+
+struct LiveKomentarz: Decodable, Equatable, Hashable {
+    let kto: String
+    let t: String
+}
+
+struct LiveFb: Decodable, Equatable { let link: String? }
+
+struct Transmisja: Decodable, Identifiable, Equatable {
+    let id: String
+    let tytul: String
+    let stan: String
+    let format: String
+    let autor: String
+    let czas: Int
+    let kamery: [LiveKamera]
+    let wizja: String?
+    let logo: Bool?
+    let wycisz: Bool?
+    let belki: [LiveBelka]?
+    let belka_na: String?
+    let plansza: String?
+    let rezyser: String?
+    let widzowie: Int?
+    let komentarze: [LiveKomentarz]?
+    let fb: LiveFb?
+    let blad: String?
+
+    var trwa: Bool { ["gotowa", "start", "nadaje", "konczy"].contains(stan) }
+}
+
+final class LiveAPI {
+    let token: String
+    private let adres = URL(string: "https://tvml.pl/tvml-db.php?action=live")!
+
+    init(token: String) { self.token = token }
+
+    private func zadanie() -> URLRequest {
+        var r = URLRequest(url: adres)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue(token, forHTTPHeaderField: "X-TVML-Auth")
+        r.timeoutInterval = 20
+        return r
+    }
+
+    private func odpowiedz(_ data: Data, _ resp: URLResponse) throws -> [String: Any] {
+        let kod = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if kod == 401 { throw BladAPI(opis: "Sesja wygasła — zaloguj się ponownie w panelu.", kod: kod) }
+        if !(200..<300).contains(kod) || (j["success"] as? Bool) == false {
+            throw BladAPI(opis: (j["message"] as? String) ?? "Błąd serwera (\(kod)).", kod: kod)
+        }
+        return j
+    }
+
+    func wyslij(_ body: [String: Any]) async throws -> [String: Any] {
+        var r = zadanie()
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        return try odpowiedz(data, resp)
+    }
+
+    func transmisja(_ j: [String: Any]) throws -> Transmisja {
+        guard let t = j["transmisja"] else { throw BladAPI(opis: "Brak odpowiedzi serwera.") }
+        return try JSONDecoder().decode(Transmisja.self, from: JSONSerialization.data(withJSONObject: t))
+    }
+
+    func lista() async throws -> (fb: Bool, transmisje: [Transmisja]) {
+        let j = try await wyslij(["op": "lista"])
+        let t = try JSONDecoder().decode([Transmisja].self, from: JSONSerialization.data(withJSONObject: j["transmisje"] ?? []))
+        return ((j["fb"] as? Bool) ?? false, t)
+    }
+
+    /// Wysyłka segmentu (op init / kawalek) jako multipart — pole „plik”, jak z panelu.
+    func plik(op: String, id: String, kam: String, nr: Int, dl: Double, dane: Data) async throws -> [String: Any] {
+        var r = zadanie()
+        let granica = "tvml-" + UUID().uuidString
+        r.setValue("multipart/form-data; boundary=\(granica)", forHTTPHeaderField: "Content-Type")
+        var b = Data()
+        func pole(_ n: String, _ v: String) {
+            b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!)
+        }
+        pole("op", op); pole("id", id); pole("kam", kam); pole("nr", String(nr)); pole("dl", String(format: "%.2f", dl))
+        b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"plik\"; filename=\"k\(nr).mp4\"\r\nContent-Type: video/mp4\r\n\r\n".data(using: .utf8)!)
+        b.append(dane)
+        b.append("\r\n--\(granica)--\r\n".data(using: .utf8)!)
+        let (data, resp) = try await URLSession.shared.upload(for: r, from: b)
+        return try odpowiedz(data, resp)
+    }
+}
+
+// MARK: - Kamera i kawałki fMP4
+
+final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, AVAssetWriterDelegate {
+    let sesja = AVCaptureSession()
+    private let kolejka = DispatchQueue(label: "tvml.live.kamera")
+    private let wideoWy = AVCaptureVideoDataOutput()
+    private let audioWy = AVCaptureAudioDataOutput()
+    private var pisarz: AVAssetWriter?
+    private var wideoWe: AVAssetWriterInput?
+    private var audioWe: AVAssetWriterInput?
+    private var nagrywa = false
+    private var pionowo = false
+    private var poprzedniKoniec: CMTime = .invalid
+
+    /// Segment gotowy do wysłania: (czy inicjujący, dane, długość w sekundach).
+    var segment: ((Bool, Data, Double) -> Void)?
+
+    func przygotuj(pionowo: Bool) throws {
+        self.pionowo = pionowo
+        sesja.beginConfiguration()
+        sesja.sessionPreset = .hd1920x1080
+        sesja.inputs.forEach { sesja.removeInput($0) }
+        sesja.outputs.forEach { sesja.removeOutput($0) }
+        guard let kam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+            throw BladAPI(opis: "Brak kamery.")
+        }
+        let we = try AVCaptureDeviceInput(device: kam)
+        if sesja.canAddInput(we) { sesja.addInput(we) }
+        if let mik = AVCaptureDevice.default(for: .audio), let m = try? AVCaptureDeviceInput(device: mik), sesja.canAddInput(m) {
+            sesja.addInput(m)
+        }
+        try? kam.lockForConfiguration()
+        kam.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
+        kam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+        kam.unlockForConfiguration()
+        wideoWy.alwaysDiscardsLateVideoFrames = true
+        wideoWy.setSampleBufferDelegate(self, queue: kolejka)
+        audioWy.setSampleBufferDelegate(self, queue: kolejka)
+        if sesja.canAddOutput(wideoWy) { sesja.addOutput(wideoWy) }
+        if sesja.canAddOutput(audioWy) { sesja.addOutput(audioWy) }
+        if let c = wideoWy.connection(with: .video) {
+            // Poziomo: telefon obrócony (przyciskiem głośności do góry) — obraz 1920×1080; pionowo: 1080×1920.
+            let kat: CGFloat = pionowo ? 90 : 0
+            if c.isVideoRotationAngleSupported(kat) { c.videoRotationAngle = kat }
+            if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .standard }
+        }
+        sesja.commitConfiguration()
+        kolejka.async { if !self.sesja.isRunning { self.sesja.startRunning() } }
+    }
+
+    func zacznij() { kolejka.async { self.nagrywa = true } }
+
+    func zatrzymaj() {
+        kolejka.async {
+            self.nagrywa = false
+            let p = self.pisarz
+            self.pisarz = nil; self.wideoWe = nil; self.audioWe = nil
+            if let p, p.status == .writing { p.finishWriting {} }
+            if self.sesja.isRunning { self.sesja.stopRunning() }
+        }
+    }
+
+    private func nowyPisarz(start: CMTime) {
+        let p = AVAssetWriter(contentType: UTType(AVFileType.mp4.rawValue)!)
+        p.outputFileTypeProfile = .mpeg4AppleHLS
+        p.preferredOutputSegmentInterval = CMTime(seconds: 2, preferredTimescale: 1)
+        p.initialSegmentStartTime = start
+        p.delegate = self
+        let w = pionowo ? 1080 : 1920, h = pionowo ? 1920 : 1080
+        let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 6_000_000, AVVideoExpectedSourceFrameRateKey: 30,
+                AVVideoMaxKeyFrameIntervalKey: 60, AVVideoMaxKeyFrameIntervalDurationKey: 2,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoAllowFrameReorderingKey: false,
+            ],
+        ])
+        v.expectsMediaDataInRealTime = true
+        let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000,
+        ])
+        a.expectsMediaDataInRealTime = true
+        if p.canAdd(v) { p.add(v) }
+        if p.canAdd(a) { p.add(a) }
+        p.startWriting()
+        p.startSession(atSourceTime: start)
+        pisarz = p; wideoWe = v; audioWe = a
+        poprzedniKoniec = start
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sb: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard nagrywa else { return }
+        let czas = CMSampleBufferGetPresentationTimeStamp(sb)
+        if output === wideoWy {
+            if pisarz == nil { nowyPisarz(start: czas) }
+            if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
+        } else if let a = audioWe, pisarz != nil, a.isReadyForMoreMediaData {
+            a.append(sb)
+        }
+    }
+
+    func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType, segmentReport: AVAssetSegmentReport?) {
+        if segmentType == .initialization { segment?(true, segmentData, 0); return }
+        var dl = 2.0
+        if let r = segmentReport?.trackReports.first(where: { $0.mediaType == .video }) {
+            dl = max(0.3, min(6, r.duration.seconds))
+        }
+        segment?(false, segmentData, dl)
+    }
+}
+
+/// Podgląd z kamery (AVCaptureVideoPreviewLayer).
+struct PodgladKamery: UIViewRepresentable {
+    let sesja: AVCaptureSession
+    let pionowo: Bool
+
+    final class Widok: UIView {
+        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        var warstwa: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    }
+
+    func makeUIView(context: Context) -> Widok {
+        let v = Widok()
+        v.warstwa.session = sesja
+        v.warstwa.videoGravity = .resizeAspect
+        v.backgroundColor = .black
+        return v
+    }
+
+    func updateUIView(_ v: Widok, context: Context) {
+        // Interfejs aplikacji jest pionowy; przy nadawaniu poziomym obraz w podglądzie leży bokiem, jak trzymany telefon.
+        if let c = v.warstwa.connection {
+            let kat: CGFloat = pionowo ? 90 : 0
+            if c.isVideoRotationAngleSupported(kat) { c.videoRotationAngle = kat }
+        }
+    }
+}
+
+// MARK: - Model ekranu
+
+@MainActor
+final class LiveModel: ObservableObject {
+    let api: LiveAPI
+    @Published var fb = true
+    @Published var trwajace: [Transmisja] = []
+    @Published var t: Transmisja?
+    @Published var kam = ""
+    @Published var blad: String?
+    @Published var pracuje = false
+    @Published var wyslane = 0
+    @Published var kolejka = 0
+    @Published var polaczenie = true
+    @Published var naWizji = true
+    // przygotowanie
+    @Published var tytul = ""
+    @Published var kto = ""
+    @Published var funkcja = ""
+    @Published var pionowo = false
+    @Published var logo = true
+
+    let kamera = Nagrywarka()
+    private var doWyslania: [(Bool, Data, Double)] = []
+    private var nr = 0
+    private var wysylam = false
+    private var odswiezanie: Task<Void, Never>?
+
+    init(token: String, imie: String) {
+        api = LiveAPI(token: token)
+        kto = imie
+        funkcja = "Telewizja TVML · reporter"
+        kamera.segment = { [weak self] ini, dane, dl in
+            Task { @MainActor in self?.dodaj(ini, dane, dl) }
+        }
+    }
+
+    func wczytaj() async {
+        do {
+            let l = try await api.lista()
+            fb = l.fb
+            trwajace = l.transmisje.filter(\.trwa)
+        } catch { blad = error.localizedDescription }
+    }
+
+    func podglad() {
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+            AVCaptureDevice.requestAccess(for: .audio) { _ in
+                Task { @MainActor in
+                    do { try self.kamera.przygotuj(pionowo: self.pionowo) } catch { self.blad = error.localizedDescription }
+                }
+            }
+        }
+    }
+
+    func zmienFormat(_ pion: Bool) {
+        pionowo = pion
+        try? kamera.przygotuj(pionowo: pion)
+    }
+
+    /// Przygotuj transmisję i od razu wysyłaj obraz (reżyser widzi kamerę, na Facebooka idzie dopiero po „Rozpocznij”).
+    func przygotuj() async {
+        guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł transmisji."; return }
+        pracuje = true; defer { pracuje = false }
+        var body: [String: Any] = ["op": "nowa", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo]
+        if !kto.isEmpty || !funkcja.isEmpty { body["belka"] = ["kto": kto, "funkcja": funkcja] }
+        do {
+            let j = try await api.wyslij(body)
+            t = try api.transmisja(j)
+            kam = (j["kamera"] as? String) ?? "k1"
+            nadawaj()
+        } catch { blad = error.localizedDescription }
+    }
+
+    func dolacz(_ x: Transmisja) async {
+        pracuje = true; defer { pracuje = false }
+        do {
+            let j = try await api.wyslij(["op": "dolacz", "id": x.id])
+            t = try api.transmisja(j)
+            kam = (j["kamera"] as? String) ?? ""
+            pionowo = t?.format == "pionowy"
+            try? kamera.przygotuj(pionowo: pionowo)
+            nadawaj()
+        } catch { blad = error.localizedDescription }
+    }
+
+    private func nadawaj() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        nr = 0; wyslane = 0; doWyslania = []
+        kamera.zacznij()
+        odswiezanie?.cancel()
+        odswiezanie = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                await self?.odswiez()
+            }
+        }
+    }
+
+    func odswiez() async {
+        guard let id = t?.id else { return }
+        if let j = try? await api.wyslij(["op": "stan", "id": id]), let n = try? api.transmisja(j) {
+            t = n
+            if !n.trwa { zakonczLokalnie() }
+        }
+    }
+
+    private func dodaj(_ ini: Bool, _ dane: Data, _ dl: Double) {
+        if ini { doWyslania.removeAll(where: { $0.0 }); doWyslania.insert((true, dane, 0), at: 0) }
+        else { doWyslania.append((false, dane, dl)) }
+        // Gdy łącze nie nadąża, starsze kawałki odpadają — obraz ma być na żywo, nie z opóźnieniem.
+        let kaw = doWyslania.filter { !$0.0 }.count
+        if kaw > 5, let i = doWyslania.firstIndex(where: { !$0.0 }) { doWyslania.remove(at: i) }
+        kolejka = doWyslania.count
+        Task { await wysylaj() }
+    }
+
+    private func wysylaj() async {
+        guard !wysylam, let id = t?.id, !kam.isEmpty else { return }
+        wysylam = true; defer { wysylam = false }
+        while let s = doWyslania.first {
+            do {
+                let j = try await api.plik(op: s.0 ? "init" : "kawalek", id: id, kam: kam, nr: s.0 ? 0 : nr, dl: s.2, dane: s.1)
+                if !doWyslania.isEmpty { doWyslania.removeFirst() }
+                if !s.0 { nr += 1; wyslane += 1 }
+                polaczenie = true
+                if let w = j["wizja"] as? Bool { naWizji = w }
+                if let st = j["stan"] as? String, ["zakonczona", "blad"].contains(st) { zakonczLokalnie(); return }
+            } catch {
+                polaczenie = false
+                if let b = error as? BladAPI, !b.ponowic {
+                    blad = b.opis
+                    if b.kod == 403 || b.kod == 400 { zakonczLokalnie(); return }
+                    if !doWyslania.isEmpty { doWyslania.removeFirst() }
+                } else {
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            kolejka = doWyslania.count
+        }
+    }
+
+    func steruj(_ zm: [String: Any]) async {
+        guard let id = t?.id else { return }
+        var b: [String: Any] = ["op": "steruj", "id": id]
+        b.merge(zm) { $1 }
+        do { t = try api.transmisja(try await api.wyslij(b)) }
+        catch { blad = error.localizedDescription }
+    }
+
+    func rozpocznij() async {
+        guard let id = t?.id else { return }
+        pracuje = true; defer { pracuje = false }
+        do { t = try api.transmisja(try await api.wyslij(["op": "start", "id": id])) } catch { blad = error.localizedDescription }
+    }
+
+    func zakoncz() async {
+        guard let id = t?.id else { return }
+        do { t = try api.transmisja(try await api.wyslij(["op": "koniec", "id": id])) } catch { blad = error.localizedDescription }
+        zakonczLokalnie()
+    }
+
+    /// Kamera tego telefonu odłącza się, transmisja trwa dalej (inne kamery / reżyser).
+    func odlacz() async {
+        guard let id = t?.id else { return }
+        _ = try? await api.wyslij(["op": "odlacz", "id": id, "kam": kam])
+        zakonczLokalnie()
+        t = nil
+    }
+
+    func zakonczLokalnie() {
+        kamera.zatrzymaj()
+        odswiezanie?.cancel()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+}
+
+// MARK: - Ekran
+
+struct NaZywo: View {
+    @StateObject private var m: LiveModel
+    let rezyserka: () -> Void
+    let zamknij: () -> Void
+    @State private var pytajKoniec = false
+    @State private var nowaBelka = false
+    @State private var nbKto = ""
+    @State private var nbFunkcja = ""
+
+    init(token: String, imie: String, rezyserka: @escaping () -> Void, zamknij: @escaping () -> Void) {
+        _m = StateObject(wrappedValue: LiveModel(token: token, imie: imie))
+        self.rezyserka = rezyserka
+        self.zamknij = zamknij
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo).ignoresSafeArea()
+            if let t = m.t { nadawanie(t) } else { przygotowanie }
+        }
+        .preferredColorScheme(.dark)
+        .task { m.podglad(); await m.wczytaj() }
+        .onDisappear { m.zakonczLokalnie() }
+        .alert("Błąd", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
+            Button("OK") { m.blad = nil }
+        } message: { Text(m.blad ?? "") }
+    }
+
+    // MARK: przygotowanie (Figma 7:3)
+
+    private var przygotowanie: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { m.zakonczLokalnie(); zamknij() } label: {
+                    Image(systemName: "xmark").font(.headline).frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
+                }
+                Spacer()
+                Text("Na żywo").font(.headline)
+                Spacer()
+                Color.clear.frame(width: 40, height: 40)
+            }
+            .padding(.horizontal, 16)
+            Spacer()
+            if !m.pionowo {
+                Label("Nadając, trzymaj telefon poziomo", systemImage: "rotate.right")
+                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !m.fb {
+                        Text("Panel nie ma połączonej strony Facebooka z uprawnieniem do transmisji — połącz ją w panelu: Ustawienia → Social media.")
+                            .font(.footnote).foregroundStyle(Kolory.czerwony)
+                    }
+                    ForEach(m.trwajace) { x in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(x.stan == "nadaje" ? "NA ŻYWO" : "Przygotowana").font(.caption2.weight(.heavy)).foregroundStyle(Kolory.czerwony)
+                                Text(x.tytul).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text("\(x.autor) · kamery: \(x.kamery.count)").font(.caption).foregroundStyle(Kolory.tekst2)
+                            }
+                            Spacer()
+                            Button("Dołącz kamerą") { Task { await m.dolacz(x) } }
+                                .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
+                        }
+                        .padding(12).background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    TextField("Tytuł transmisji", text: $m.tytul).textFieldStyle(.roundedBorder)
+                    HStack {
+                        TextField("Imię i nazwisko (belka)", text: $m.kto).textFieldStyle(.roundedBorder)
+                        TextField("Funkcja", text: $m.funkcja).textFieldStyle(.roundedBorder)
+                    }
+                    HStack(spacing: 8) {
+                        formatPrzycisk("Poziomo 16:9", !m.pionowo) { m.zmienFormat(false) }
+                        formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
+                    }
+                    Toggle("Logo TVML w rogu", isOn: $m.logo).font(.subheadline)
+                    Button { Task { await m.przygotuj() } } label: {
+                        HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj transmisję") }.frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
+                    .disabled(m.pracuje || !m.fb)
+                    Text("Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
+                        .font(.caption).foregroundStyle(Kolory.tekst2)
+                }
+                .padding(16)
+            }
+            .frame(maxHeight: 420)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private func formatPrzycisk(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Text(t).frame(maxWidth: .infinity) }
+            .buttonStyle(Przycisk(tlo: on ? Kolory.zloty : Kolory.karta2, kolor: on ? Kolory.naZlotym : .white))
+    }
+
+    // MARK: nadawanie (Figma 7:48)
+
+    private func nadawanie(_ t: Transmisja) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Text(t.stan == "nadaje" ? "● NA ŻYWO · \(czas(t.czas))" : (t.stan == "start" ? "Łączę z Facebookiem…" : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
+                    .font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(t.stan == "nadaje" ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
+                if t.stan == "nadaje" {
+                    Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.caption.weight(.bold))
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(Color.black.opacity(0.6), in: Capsule())
+                }
+                Spacer()
+                Text(m.polaczenie ? (m.naWizji ? "WIZJA" : "Podgląd") : "Brak łącza")
+                    .font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(m.polaczenie ? (m.naWizji ? Kolory.czerwony : Color.black.opacity(0.6)) : Color.orange, in: Capsule())
+            }
+            .padding(.horizontal, 12)
+            if let r = t.rezyser {
+                Text("Reżyseruje: \(r)").font(.caption).padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Color.black.opacity(0.6), in: Capsule())
+            }
+            Spacer()
+            if let k = t.komentarze?.suffix(3), !k.isEmpty, t.stan == "nadaje" {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(k), id: \.self) { c in
+                        (Text(c.kto + " ").bold() + Text(c.t)).font(.caption).lineLimit(2)
+                    }
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 12)
+            }
+            VStack(spacing: 10) {
+                if let b = t.belki, !b.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(b) { x in
+                                let na = t.belka_na == x.id
+                                Button { Task { await m.steruj(["belka_na": na ? NSNull() as Any : x.id as Any]) } } label: {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(x.kto).font(.caption.weight(.bold)).lineLimit(1)
+                                        Text(na ? "Na wizji — zdejmij" : "Pokaż belkę").font(.caption2)
+                                    }
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(na ? Kolory.zloty : Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
+                                    .foregroundStyle(na ? Kolory.naZlotym : .white)
+                                }
+                            }
+                            Button { nowaBelka = true } label: {
+                                Image(systemName: "plus").padding(12).background(Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                    }
+                }
+                HStack(spacing: 8) {
+                    okragly(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true) { Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) } }
+                    okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
+                    okragly("slider.horizontal.3", false) { rezyserka() }
+                    if t.stan == "gotowa" {
+                        Button { Task { await m.rozpocznij() } } label: { Text("● Rozpocznij transmisję").frame(maxWidth: .infinity) }
+                            .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
+                    } else {
+                        Button { pytajKoniec = true } label: { Text("■ Zakończ").frame(maxWidth: .infinity) }
+                            .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white))
+                    }
+                }
+                .padding(.horizontal, 12)
+                Text("Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "") + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
+                    .font(.caption2).foregroundStyle(Kolory.tekst2)
+            }
+            .padding(.vertical, 12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 8)
+        }
+        .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
+            Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
+            if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
+            Button("Nadawaj dalej", role: .cancel) {}
+        } message: { Text("Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
+        .alert("Nowa belka", isPresented: $nowaBelka) {
+            TextField("Imię i nazwisko", text: $nbKto)
+            TextField("Funkcja", text: $nbFunkcja)
+            Button("Dodaj i pokaż") {
+                let stare = (t.belki ?? []).map { ["id": $0.id, "kto": $0.kto, "funkcja": $0.funkcja] }
+                let id = "b" + String(UUID().uuidString.lowercased().filter(\.isHexDigit).prefix(6))
+                Task { await m.steruj(["belki": stare + [["id": id, "kto": nbKto, "funkcja": nbFunkcja]], "belka_na": id]); nbKto = ""; nbFunkcja = "" }
+            }
+            Button("Anuluj", role: .cancel) {}
+        }
+    }
+
+    private func okragly(_ ikona: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Image(systemName: ikona).font(.title3).frame(width: 48, height: 48)
+                .background(on ? Kolory.zloty : Kolory.karta2, in: Circle())
+                .foregroundStyle(on ? Kolory.naZlotym : .white)
+        }
+    }
+
+    private func czas(_ s: Int) -> String {
+        let h = s / 3600, mm = (s / 60) % 60, ss = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, mm, ss) : String(format: "%d:%02d", mm, ss)
+    }
+}
