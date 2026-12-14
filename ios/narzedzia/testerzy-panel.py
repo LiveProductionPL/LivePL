@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Testerzy aplikacji Panel TVML w TestFlight (App Store Connect API).
+
+Lista osób przychodzi ze zmiennej repozytorium PANEL_TVML_TESTERZY (nie z kodu): jedna osoba w linii,
+„email|Imię|Nazwisko”. Dla każdej osoby:
+  * nie ma jej w zespole App Store Connect → zaproszenie (rola Developer, widzi tylko Panel TVML, bez certyfikatów);
+  * jest w zespole → dopisanie do wewnętrznej grupy TestFlight „Redakcja” (dostęp do wszystkich wersji).
+Zaproszenie trzeba przyjąć z maila; następna wysyłka do TestFlight dopisze tę osobę do grupy.
+Błędy nie zatrzymują wysyłki aplikacji — tylko je wypisujemy.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import jwt  # PyJWT (pip install pyjwt cryptography)
+
+API = "https://api.appstoreconnect.apple.com/v1"
+BUNDLE = "com.LiveProduction.PanelTVML"
+GRUPA = "Redakcja"
+
+
+def token():
+    teraz = int(time.time())
+    return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": teraz, "exp": teraz + 600, "aud": "appstoreconnect-v1"},
+                      os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+
+
+TOKEN = None
+
+
+def api(metoda, sciezka, dane=None):
+    req = urllib.request.Request(API + sciezka, method=metoda, data=json.dumps(dane).encode() if dane is not None else None,
+                                 headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            tresc = r.read()
+            return r.status, (json.loads(tresc) if tresc else {})
+    except urllib.error.HTTPError as e:
+        tresc = e.read()
+        try:
+            return e.code, json.loads(tresc)
+        except ValueError:
+            return e.code, {"raw": tresc.decode(errors="replace")}
+
+
+def q(v):
+    return urllib.parse.quote(v, safe="")
+
+
+def main():
+    global TOKEN
+    osoby = []
+    for linia in os.environ.get("TESTERZY", "").splitlines():
+        cz = [c.strip() for c in linia.split("|")]
+        if cz and "@" in cz[0]:
+            osoby.append((cz[0].lower(), cz[1] if len(cz) > 1 else "", cz[2] if len(cz) > 2 else ""))
+    if not osoby:
+        print("Brak osób w PANEL_TVML_TESTERZY — nic do zrobienia.")
+        return
+    TOKEN = token()
+
+    s, d = api("GET", "/apps?filter[bundleId]=" + q(BUNDLE))
+    if s != 200 or not d.get("data"):
+        print(f"::warning::Nie znalazłem aplikacji {BUNDLE} ({s})")
+        return
+    app = d["data"][0]["id"]
+
+    s, d = api("GET", f"/apps/{app}/betaGroups?limit=200")
+    grupa = next((g["id"] for g in d.get("data", []) if g["attributes"].get("isInternalGroup") and g["attributes"].get("name") == GRUPA), None)
+    if not grupa:
+        s, d = api("POST", "/betaGroups", {"data": {"type": "betaGroups",
+                   "attributes": {"name": GRUPA, "isInternalGroup": True, "hasAccessToAllBuilds": True},
+                   "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})
+        if s not in (200, 201):
+            print(f"::warning::Nie udało się założyć grupy {GRUPA}: {s} {d}")
+            return
+        grupa = d["data"]["id"]
+        print(f"Założona wewnętrzna grupa TestFlight „{GRUPA}”.")
+
+    for email, imie, nazwisko in osoby:
+        s, d = api("GET", "/users?filter[username]=" + q(email))
+        if s == 200 and d.get("data"):
+            s, d = api("POST", "/betaTesters", {"data": {"type": "betaTesters",
+                       "attributes": {"email": email, "firstName": imie, "lastName": nazwisko},
+                       "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": grupa}]}}}})
+            if s in (200, 201):
+                print(f"{email}: dopisany do TestFlight („{GRUPA}”).")
+            elif s == 409:
+                print(f"{email}: już jest w TestFlight.")
+            else:
+                print(f"::warning::{email}: nie udało się dopisać do TestFlight: {s} {d}")
+            continue
+        s, d = api("GET", "/userInvitations?filter[email]=" + q(email))
+        if s == 200 and d.get("data"):
+            print(f"{email}: zaproszenie do zespołu czeka na przyjęcie (z maila).")
+            continue
+        s, d = api("POST", "/userInvitations", {"data": {"type": "userInvitations",
+                   "attributes": {"email": email, "firstName": imie or email.split("@")[0], "lastName": nazwisko or "-",
+                                  "roles": ["DEVELOPER"], "allAppsVisible": False, "provisioningAllowed": False},
+                   "relationships": {"visibleApps": {"data": [{"type": "apps", "id": app}]}}}})
+        if s in (200, 201):
+            print(f"{email}: wysłane zaproszenie do zespołu (widzi tylko Panel TVML). Po przyjęciu następna wysyłka doda do TestFlight.")
+        else:
+            print(f"::warning::{email}: zaproszenie się nie udało: {s} {d}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001 — testerzy nie mogą zatrzymać wysyłki
+        print(f"::warning::Testerzy Panelu TVML: {e}")
+        sys.exit(0)
