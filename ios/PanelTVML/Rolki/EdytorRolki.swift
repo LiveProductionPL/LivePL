@@ -18,8 +18,12 @@ struct EdytorRolki: View {
 
     enum Suwak: String, Identifiable { case tempo, glos, muzyka; var id: String { rawValue } }
 
-    init(id: String, token: String, zamknij: @escaping () -> Void, wPrzegladarce: @escaping () -> Void) {
+    /// Nowa rolka AI z panelu — od razu montaż AI.
+    var odAI = false
+
+    init(id: String, token: String, odAI: Bool = false, zamknij: @escaping () -> Void, wPrzegladarce: @escaping () -> Void) {
         _m = StateObject(wrappedValue: EdytorModel(id: id, token: token))
+        self.odAI = odAI
         self.zamknij = zamknij
         self.wPrzegladarce = wPrzegladarce
     }
@@ -36,7 +40,7 @@ struct EdytorRolki: View {
         .background(Color(red: 0.05, green: 0.06, blue: 0.08).ignoresSafeArea())
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        .task { await m.wczytaj() }
+        .task { await m.wczytaj(); if odAI { arkusz = .ai } }
         .photosPicker(isPresented: $pokazWybor, selection: $wybor, maxSelectionCount: 10, matching: .any(of: [.videos, .images]))
         .onChange(of: wybor) { _, nowe in
             let lista = nowe
@@ -57,7 +61,7 @@ struct EdytorRolki: View {
             if let i = n.object as? Int { arkusz = .przejscie(i) }
         }
         .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(220)]) }
-        .alert("Studio Rolek", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
+        .alert("Studio", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(m.blad ?? "") }
         .alert("Niedokończone pliki", isPresented: Binding(get: { !m.niedokonczone.isEmpty && m.blad == nil && !m.laduje },

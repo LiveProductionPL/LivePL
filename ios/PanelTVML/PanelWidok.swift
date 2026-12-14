@@ -28,6 +28,7 @@ struct BladPolaczenia: Equatable {
 struct OtwartaRolka: Identifiable {
     let id: String
     let token: String
+    var ai = false
 }
 
 @MainActor
@@ -106,7 +107,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         guard message.name == "studioRolek", let d = message.body as? [String: Any],
               let id = d["id"] as? String, let token = d["token"] as? String, !token.isEmpty else { return }
-        rolka = OtwartaRolka(id: id, token: token)
+        rolka = OtwartaRolka(id: id, token: token, ai: (d["ai"] as? Bool) ?? false)
     }
 
     /// Po zamknięciu natywnego edytora lista rolek w panelu się odświeża.
@@ -378,7 +379,7 @@ struct PanelWidok: View {
                    rezyserka: { model.otworzRezyserke() }, zamknij: { model.naZywo = false })
         }
         .fullScreenCover(item: $model.rolka) { r in
-            EdytorRolki(id: r.id, token: r.token,
+            EdytorRolki(id: r.id, token: r.token, odAI: r.ai,
                         zamknij: { model.poRolce(r.id, wPrzegladarce: false) },
                         wPrzegladarce: { model.poRolce(r.id, wPrzegladarce: true) })
         }
