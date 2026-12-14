@@ -41,11 +41,12 @@ import kotlinx.coroutines.launch
 
 /*
  * TVML 2.7 (Karol 5.12.2026: „Tak zrób w 2.7”): czytelnik dowiaduje się o nowej wersji w samej aplikacji, bez powiadomień.
- * 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z funkcjami włączonymi w panelu (zakładki pogody, ostrzeżenia
- *    na Starcie) i tabletem na tablecie. Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
+ * 1) „Nowości w TVML” — jedna karta raz po aktualizacji, tylko z tym, co nowe w tej wersji i włączone w panelu.
+ *    Od 14.12.2026 bez pogody, widżetów i tabletu z wcześniejszych wersji (Karol: „w nowościach nie podawaj już pogody,
+ *    bo to już nie nowość”) i bez przycisku „Zobacz pogodę”. Teksty wbudowane pl/en/uk; serwer może je podmienić w config.whatsNew.
  * 2) „Dostępna nowa wersja” — spokojny pasek na górze Startu, gdy w Google Play jest nowsza wersja (Play In-App Updates, bez
  *    danych o czytelniku) albo config.latestVersion.android jest wyższe. Zamknięcie do kolejnej wersji.
- * 1:1 z Nowosci.swift w TVML na iPhonie (ios-tvml-27, 9414d83).
+ * Jak Nowosci.swift w TVML na iPhonie.
  */
 
 private fun tn(klucz: String, pl: String, en: String, uk: String, vararg zamiany: Pair<String, String>) =
@@ -55,8 +56,8 @@ private fun tn(klucz: String, pl: String, en: String, uk: String, vararg zamiany
 
 class PozycjaNowosci(val id: String, val tekst: String)
 
-/** Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana. */
-fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>> {
+/** Karta nowości dla bieżącej wersji: z config.whatsNew (gdy wersja się zgadza), inaczej wbudowana. Pusta = bez karty. */
+fun Magazyn.nowosciTejWersji(): Pair<String, List<PozycjaNowosci>> {
     val wersja = Wersja.nowosci
     val tytul = tn("app.whatsNew.title", "Nowości w TVML {v}", "What's new in TVML {v}", "Що нового в TVML {v}", "v" to wersja)
     nowosciZSerwera?.takeIf { it.s("version") == wersja }?.let { s ->
@@ -80,89 +81,23 @@ fun Magazyn.nowosciTejWersji(tablet: Boolean): Pair<String, List<PozycjaNowosci>
             ),
         )
     }
-    // TVML 2.9: pogoda w zakładkach z żywą mapą (wyłącznik weatherTabs jak w 2.6); od 2.10 tylko dla tych, którzy karty 2.9 nie widzieli
-    val przed29 = poprzednieNowosci?.let { !Wersja.conajmniej("2.9", it) } ?: true
-    if (Wersja.conajmniej("2.9", wersja) && (wersja == "2.9" || przed29) && zakladkiPogody) {
-        p += PozycjaNowosci(
-            "pogoda29",
-            tn(
-                "app.whatsNew.weather29",
-                "Pogoda w zakładkach: Teraz, Mapa, Godziny, 14 dni i Wideo. Ruchome ikony i żywa mapa gmin, która płynnie przechodzi w noc.",
-                "Weather in tabs: Now, Map, Hours, 14 days and Video. Animated icons and a live municipality map that fades smoothly into night.",
-                "Погода у вкладках: Зараз, Мапа, Години, 14 днів і Відео. Анімовані іконки та жива мапа гмін, що плавно переходить у ніч.",
-            ),
-        )
-    }
-    // TVML 2.8: widżety pogody są w każdej aplikacji (nie zależą od panelu); bez ekranu blokady, którego Android nie ma.
-    // W 2.9 tylko dla tych, którzy karty 2.8 nie widzieli (jak przed28 na iPhonie).
-    val przed28 = poprzednieNowosci?.let { !Wersja.conajmniej("2.8", it) } ?: true
-    if (Wersja.conajmniej("2.8", wersja) && (wersja == "2.8" || przed28)) {
-        p += PozycjaNowosci(
-            "widzety",
-            tn(
-                "app.whatsNew.widgets.android",
-                "Widżety pogody na ekranie głównym: temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna albo Twojej gminy.",
-                "Weather widgets for the Home screen: temperature, the next hours and IMGW warnings for Leszno or your municipality.",
-                "Віджети погоди на головному екрані: температура, найближчі години та попередження IMGW для Лешна або вашої гміни.",
-            ),
-        )
-    }
-    // nowości z 2.7 tylko dla tych, którzy karty 2.7 nie widzieli (aktualizacja np. z 2.6 prosto do 2.8)
-    val stare = poprzednieNowosci?.let { !Wersja.conajmniej("2.7", it) } ?: true
-    if (zakladkiPogody && stare) {
-        p += PozycjaNowosci(
-            "pogoda",
-            tn(
-                "app.whatsNew.weather",
-                "Nowa pogoda: mapa Leszna i gmin powiatu, prognoza na 48 godzin, pomiary ze stacji, prognozy Kasi i ostrzeżenia IMGW.",
-                "New weather: map of Leszno and the county, 48-hour forecast, live station data, Kasia's forecasts and IMGW warnings.",
-                "Нова погода: мапа Лешна та гмін повіту, прогноз на 48 годин, дані зі станцій, прогнози Касі та попередження IMGW.",
-            ),
-        )
-    }
-    if (ostrzezeniaNaStarcie && stare) {
-        p += PozycjaNowosci(
-            "imgw",
-            tn(
-                "app.whatsNew.homeWarnings",
-                "Ostrzeżenia IMGW na ekranie Start, nad pogodą.",
-                "IMGW warnings on the Home screen, above the weather.",
-                "Попередження IMGW на головному екрані, над погодою.",
-            ),
-        )
-    }
-    // tablet na całą szerokość od TVML 2.6 (na iPhonie: iPad); osobny klucz, żeby serwer nie podał tu tekstu o iPadzie
-    if (tablet && stare) {
-        p += PozycjaNowosci(
-            "tablet",
-            tn(
-                "app.whatsNew.tablet",
-                "Na tablecie aplikacja zajmuje cały ekran.",
-                "On tablets the app now uses the whole screen.",
-                "На планшеті застосунок займає весь екран.",
-            ),
-        )
-    }
     return tytul to p
 }
 
-/** Karta „Nowości w TVML 2.7”: krótka lista i przycisk do pogody. Arkusz od dołu na wysokość treści, treść do 560 dp na środku. */
+/** Karta „Nowości w TVML”: krótka lista i „Gotowe”. Arkusz od dołu na wysokość treści, treść do 560 dp na środku. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KartaNowosci(m: Magazyn) {
     val b = LocalBarwy.current
     val ciemny = LocalCiemny.current
-    val (tytul, pozycje) = m.nowosciTejWersji(m.tablet)
+    val (tytul, pozycje) = m.nowosciTejWersji()
     // od razu cała karta (jest krótka): na tablecie w poziomie połowa ekranu ucinała „Gotowe”
     val stan = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val zakres = rememberCoroutineScope()
     val akcent = m.motyw.akcent.w(ciemny)
-    // zamknięcie z animacją, potem ewentualnie pogoda
-    fun zamknij(potem: () -> Unit = {}) {
-        zakres.launch { stan.hide() }.invokeOnCompletion {
-            m.pokazNowosci = false
-            potem()
-        }
+    // zamknięcie z animacją
+    fun zamknij() {
+        zakres.launch { stan.hide() }.invokeOnCompletion { m.pokazNowosci = false }
     }
     ModalBottomSheet(onDismissRequest = { m.pokazNowosci = false }, sheetState = stan, containerColor = b.karta, contentColor = b.tekst) {
         Column(
@@ -184,24 +119,13 @@ fun KartaNowosci(m: Magazyn) {
             }
             Spacer(Modifier.height(4.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (m.zakladkiPogody || m.ostrzezeniaNaStarcie) {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(akcent)
-                            .clickable(role = Role.Button) { zamknij { m.pokaz(ZakladkaApp.Cel.Pogoda) } },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            tn("app.whatsNew.seeWeather", "Zobacz pogodę", "See the weather", "Переглянути погоду"),
-                            color = m.motyw.napisNaAkcencie.w(ciemny), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                // jedyny przycisk, więc w kolorze akcentu (wcześniej obok „Zobacz pogodę”)
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).border(1.dp, b.ramka, CircleShape)
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(akcent)
                         .clickable(role = Role.Button) { zamknij() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(tl("app.done", "Gotowe"), color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tl("app.done", "Gotowe"), color = m.motyw.napisNaAkcencie.w(ciemny), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

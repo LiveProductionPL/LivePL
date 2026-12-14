@@ -111,7 +111,8 @@ if [ -n "$APK_TVML" ]; then
     zrzutTvml 18-tvml-tydzien-noc yes --es ekran tydzien --es jezyk en &&
     zrzutTvml 19-tvml-tydzien-uk no --es ekran tydzien --es jezyk uk &&
     zrzutTvml 20-tvml-tydzien-poprzednie no --es ekran tydzien --ez tydzienLista true &&
-    zrzutTvml 21-tvml-tydzien-film no --es ekran tydzien --ez tydzienFilm true
+    zrzutTvml 21-tvml-tydzien-film no --es ekran tydzien --ez tydzienFilm true &&
+    zrzutTvml 22-tvml-nowosci no --ez nowosci true
   ' || echo "::warning::Emulator przestał odpowiadać przy zrzutach TVML; pozostałe zrzuty są."
 fi
 
