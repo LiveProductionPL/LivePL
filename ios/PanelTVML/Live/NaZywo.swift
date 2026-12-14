@@ -42,6 +42,8 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let kamery: [LiveKamera]
     let wizja: String?
     let logo: Bool?
+    /// Próba: program z grafikami tylko do archiwum, bez Facebooka.
+    let proba: Bool?
     let wycisz: Bool?
     let belki: [LiveBelka]?
     let belka_na: String?
@@ -93,10 +95,10 @@ final class LiveAPI {
         return try JSONDecoder().decode(Transmisja.self, from: JSONSerialization.data(withJSONObject: t))
     }
 
-    func lista() async throws -> (fb: Bool, transmisje: [Transmisja]) {
+    func lista() async throws -> (fb: Bool, proba: Bool, transmisje: [Transmisja]) {
         let j = try await wyslij(["op": "lista"])
         let t = try JSONDecoder().decode([Transmisja].self, from: JSONSerialization.data(withJSONObject: j["transmisje"] ?? []))
-        return ((j["fb"] as? Bool) ?? false, t)
+        return ((j["fb"] as? Bool) ?? false, (j["proba"] as? Bool) ?? false, t)
     }
 
     /// Wysyłka segmentu (op init / kawalek) jako multipart — pole „plik”, jak z panelu.
@@ -276,6 +278,9 @@ final class LiveModel: ObservableObject {
     @Published var funkcja = ""
     @Published var pionowo = false
     @Published var logo = true
+    @Published var proba = false
+    /// Serwer umie próby (starszy wysłałby próbę na Facebooka — wtedy przełącznika nie pokazujemy).
+    @Published var probaMozliwa = false
 
     let kamera = Nagrywarka()
     private var doWyslania: [(Bool, Data, Double)] = []
@@ -296,6 +301,8 @@ final class LiveModel: ObservableObject {
         do {
             let l = try await api.lista()
             fb = l.fb
+            probaMozliwa = l.proba
+            if !l.proba { proba = false }
             trwajace = l.transmisje.filter(\.trwa)
         } catch { blad = error.localizedDescription }
     }
@@ -319,7 +326,7 @@ final class LiveModel: ObservableObject {
     func przygotuj() async {
         guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł transmisji."; return }
         pracuje = true; defer { pracuje = false }
-        var body: [String: Any] = ["op": "nowa", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo]
+        var body: [String: Any] = ["op": "nowa", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo, "proba": proba]
         if !kto.isEmpty || !funkcja.isEmpty { body["belka"] = ["kto": kto, "funkcja": funkcja] }
         do {
             let j = try await api.wyslij(body)
@@ -513,12 +520,14 @@ struct NaZywo: View {
                         formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
                     }
                     Toggle("Logo TVML w rogu", isOn: $m.logo).font(.subheadline)
+                    if m.probaMozliwa { Toggle("Próba — bez Facebooka", isOn: $m.proba).font(.subheadline) }
                     Button { Task { await m.przygotuj() } } label: {
                         HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj transmisję") }.frame(maxWidth: .infinity)
                     }
                     .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-                    .disabled(m.pracuje || !m.fb)
-                    Text("Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
+                    .disabled(m.pracuje || (!m.fb && !m.proba))
+                    Text(m.proba ? "Próba: wszystko jak na żywo, ale nic nie idzie na Facebooka. Nagranie z grafikami i surowe z kamer zostaną w archiwum Studia."
+                                 : "Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
                         .font(.caption).foregroundStyle(Kolory.tekst2)
                 }
                 .padding(16)
@@ -539,7 +548,7 @@ struct NaZywo: View {
     private func nadawanie(_ t: Transmisja) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(t.stan == "nadaje" ? "● NA ŻYWO · \(czas(t.czas))" : (t.stan == "start" ? "Łączę z Facebookiem…" : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
+                Text(t.stan == "nadaje" ? (t.proba == true ? "● PRÓBA · " : "● NA ŻYWO · ") + czas(t.czas) : (t.stan == "start" ? (t.proba == true ? "Uruchamiam próbę…" : "Łączę z Facebookiem…") : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
                     .font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 6)
                     .background(t.stan == "nadaje" ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
                 if t.stan == "nadaje" {
@@ -594,7 +603,7 @@ struct NaZywo: View {
                     okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
                     okragly("slider.horizontal.3", false) { rezyserka() }
                     if t.stan == "gotowa" {
-                        Button { Task { await m.rozpocznij() } } label: { Text("● Rozpocznij transmisję").frame(maxWidth: .infinity) }
+                        Button { Task { await m.rozpocznij() } } label: { Text(t.proba == true ? "● Rozpocznij próbę" : "● Rozpocznij transmisję").frame(maxWidth: .infinity) }
                             .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
                     } else {
                         Button { pytajKoniec = true } label: { Text("■ Zakończ").frame(maxWidth: .infinity) }
