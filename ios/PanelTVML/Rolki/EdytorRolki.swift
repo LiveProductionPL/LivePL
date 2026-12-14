@@ -1,0 +1,632 @@
+// Natywne Studio Rolek — ekran montażu: podgląd na górze, oś czasu przewijana palcem (głowica na środku, jak w
+// aplikacjach do rolek), pasek narzędzi na dole zależny od zaznaczenia. Szczypnięcie osi = przybliżenie.
+import AVKit
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct EdytorRolki: View {
+    @StateObject private var m: EdytorModel
+    let zamknij: () -> Void
+    let wPrzegladarce: () -> Void
+    @State private var edytujNapis = false
+    @State private var wybor: [PhotosPickerItem] = []
+    @State private var pokazWybor = false
+    @State private var suwak: Suwak?
+
+    enum Suwak: String, Identifiable { case tempo, glos, muzyka; var id: String { rawValue } }
+
+    init(id: String, token: String, zamknij: @escaping () -> Void, wPrzegladarce: @escaping () -> Void) {
+        _m = StateObject(wrappedValue: EdytorModel(id: id, token: token))
+        self.zamknij = zamknij
+        self.wPrzegladarce = wPrzegladarce
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            gora
+            ekran
+            sterowanie
+            OsCzasu(m: m)
+                .frame(height: 176)
+            pasek
+        }
+        .background(Color(red: 0.05, green: 0.06, blue: 0.08).ignoresSafeArea())
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .task { await m.wczytaj() }
+        .photosPicker(isPresented: $pokazWybor, selection: $wybor, maxSelectionCount: 10, matching: .any(of: [.videos, .images]))
+        .onChange(of: wybor) { _, nowe in
+            let lista = nowe
+            wybor = []
+            Task { for el in lista { await dodaj(el) } }
+        }
+        .sheet(isPresented: $edytujNapis) { EdycjaNapisu(m: m).presentationDetents([.medium, .large]) }
+        .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(220)]) }
+        .alert("Studio Rolek", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(m.blad ?? "") }
+        .statusBarHidden(false)
+    }
+
+    // MARK: górny pasek
+
+    private var gora: some View {
+        HStack(spacing: 12) {
+            Button {
+                m.pauza()
+                Task { await m.zapiszTeraz(); zamknij() }
+            } label: { Image(systemName: "xmark").font(.title3.weight(.semibold)) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(m.tytul).font(.headline).lineLimit(1)
+                Text(m.zapis).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu {
+                Picker("Format", selection: Binding(get: { m.projekt.format }, set: { f in m.zmien { $0.format = f } })) {
+                    ForEach(Slowniki.format, id: \.self) { Text($0.replacingOccurrences(of: "x", with: ":")) }
+                }
+                Toggle("Logo TVML", isOn: Binding(get: { m.projekt.logo }, set: { v in m.zmien { $0.logo = v } }))
+                Toggle("Plansza końcowa", isOn: Binding(get: { m.projekt.koniec.on }, set: { v in m.zmien { $0.koniec.on = v } }))
+                Divider()
+                Button("Otwórz w edytorze panelu", systemImage: "safari") { m.pauza(); wPrzegladarce() }
+            } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+            Button {
+                Task { await m.renderuj() }
+            } label: {
+                Label("Utwórz film", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.bold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color(red: 0.96, green: 0.65, blue: 0.14), in: Capsule())
+                    .foregroundStyle(.black)
+            }
+            .disabled(m.projekt.klipy.isEmpty || !m.wysylanie.isEmpty || m.render?.stan == "kolejka" || m.render?.stan == "render")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 54)
+    }
+
+    // MARK: podgląd
+
+    private var ekran: some View {
+        GeometryReader { g in
+            let R = m.projekt.rozmiar
+            let s = min(g.size.width / R.width, g.size.height / R.height)
+            ZStack {
+                Color.black
+                VideoPlayerView(gracz: m.gracz)
+                if let i = m.projekt.klip(w: m.czas), let md = m.media[m.projekt.klipy[i].m], md.typ == "obraz",
+                   let o = m.miniatury.obraz(md, 0) {
+                    Image(uiImage: o).resizable().scaledToFill().clipped()
+                }
+                ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { _, n in
+                    if m.czas >= n.od && m.czas <= n.koniec { NapisPodglad(n: n, skala: s) }
+                }
+                if m.projekt.klipy.isEmpty && !m.laduje {
+                    VStack(spacing: 10) {
+                        Image(systemName: "film.stack").font(.largeTitle)
+                        Text("Dodaj nagrania z telefonu").font(.headline)
+                        Button("Dodaj nagrania") { pokazWybor = true }.buttonStyle(.borderedProminent)
+                    }
+                }
+                if let r = m.render { RenderNakladka(r: r) { m.render = nil } }
+                if m.laduje { ProgressView().controlSize(.large) }
+            }
+            .frame(width: R.width * s, height: R.height * s)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { m.graj() }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var sterowanie: some View {
+        HStack {
+            Text("\(czas(m.czas)) / \(czas(m.projekt.calosc))")
+                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            Button { m.graj() } label: {
+                Image(systemName: m.gra ? "pause.fill" : "play.fill")
+                    .font(.title3).frame(width: 46, height: 46)
+                    .background(.white, in: Circle()).foregroundStyle(.black)
+            }
+            Spacer()
+            Button { m.cofnij() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(!m.mozeCofnac)
+            Button { m.ponow() } label: { Image(systemName: "arrow.uturn.forward") }.disabled(!m.mozePonowic).padding(.leading, 14)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+    }
+
+    // MARK: pasek narzędzi
+
+    private var pasek: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                if m.zaznaczenie != nil {
+                    Narzedzie("Wróć", "chevron.left") { m.zaznaczenie = nil }
+                    Divider().frame(height: 36)
+                }
+                switch m.zaznaczenie {
+                case .klip(let i)?:
+                    Narzedzie("Podziel", "scissors") { m.podziel() }
+                    Narzedzie("Prędkość", "speedometer") { suwak = .tempo }
+                    Narzedzie("Głośność", "speaker.wave.2") { suwak = .glos }
+                    Menu {
+                        ForEach(Slowniki.filtr, id: \.self) { f in Button(Slowniki.nazwa(f)) { m.zmien { $0.klipy[i].filtr = f } } }
+                    } label: { NarzedzieEtykieta("Filtr", "camera.filters") }
+                    Menu {
+                        ForEach(Slowniki.przejscie, id: \.self) { f in Button(Slowniki.nazwa(f)) { m.zmien { $0.klipy[i].przejscie = f } } }
+                    } label: { NarzedzieEtykieta("Przejście", "square.on.square") }
+                    Narzedzie("Kadr", "crop") { m.zmien { $0.klipy[i].kadr = $0.klipy[i].kadr == "dopasuj" ? "wypelnij" : "dopasuj" } }
+                    Narzedzie("Lustro", "arrow.left.and.right.righttriangle.left.righttriangle.right") { m.zmien { $0.klipy[i].lustro.toggle() } }
+                    Narzedzie("W lewo", "arrow.left") { m.przesun(-1) }
+                    Narzedzie("W prawo", "arrow.right") { m.przesun(1) }
+                    Narzedzie("Duplikuj", "plus.square.on.square") { m.duplikuj() }
+                    Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
+                case .napis?:
+                    Narzedzie("Edytuj", "character.cursor.ibeam") { edytujNapis = true }
+                    Narzedzie("Duplikuj", "plus.square.on.square") { m.duplikuj() }
+                    Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
+                case .muzyka?:
+                    Narzedzie("Głośność", "speaker.wave.2") { suwak = .muzyka }
+                    Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
+                case nil:
+                    Narzedzie("Dodaj", "plus.rectangle.on.rectangle") { pokazWybor = true }
+                    Narzedzie("Tekst", "textformat") { m.dodajNapis(); edytujNapis = true }
+                    Narzedzie("Podziel", "scissors") { m.podziel() }
+                    if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
+                    Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); wPrzegladarce() }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+        .frame(height: 68)
+        .background(Color(red: 0.05, green: 0.06, blue: 0.08))
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func dodaj(_ el: PhotosPickerItem) async {
+        let wideo = el.supportedContentTypes.contains { $0.conforms(to: .movie) }
+        if wideo {
+            if let f = try? await el.loadTransferable(type: PlikWideo.self) {
+                await m.dodaj(plik: f.url, typ: "wideo", nazwa: f.url.lastPathComponent)
+            }
+        } else if let d = try? await el.loadTransferable(type: Data.self) {
+            let u = FileManager.default.temporaryDirectory.appendingPathComponent("zdjecie-\(UUID().uuidString).jpg")
+            let jpg = UIImage(data: d)?.jpegData(compressionQuality: 0.9) ?? d
+            try? jpg.write(to: u)
+            await m.dodaj(plik: u, typ: "obraz", nazwa: u.lastPathComponent)
+        }
+    }
+
+    private func czas(_ t: Double) -> String {
+        let s = max(0, t)
+        return String(format: "%d:%04.1f", Int(s) / 60, s.truncatingRemainder(dividingBy: 60))
+    }
+}
+
+/// Film z galerii kopiowany do katalogu tymczasowego (do wysłania kawałkami).
+struct PlikWideo: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { SentTransferredFile($0.url) } importing: { r in
+            let cel = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(r.file.lastPathComponent)")
+            try FileManager.default.copyItem(at: r.file, to: cel)
+            return PlikWideo(url: cel)
+        }
+    }
+}
+
+// MARK: oś czasu
+
+struct OsCzasu: View {
+    @ObservedObject var m: EdytorModel
+    @State private var pozycja = ScrollPosition(edge: .leading)
+    @State private var palcem = false
+    @State private var pxStart: CGFloat?
+
+    var body: some View {
+        GeometryReader { g in
+            let pol = g.size.width / 2
+            let szer = max(1, CGFloat(m.projekt.calosc) * m.px)
+            ZStack(alignment: .topLeading) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    ZStack(alignment: .topLeading) {
+                        Skala(px: m.px, calosc: m.projekt.calosc).frame(width: szer, height: 18).offset(y: 4)
+                        SciezkaKlipow(m: m).frame(width: szer, height: 62).offset(y: 26)
+                        SciezkaNapisow(m: m).frame(width: szer, height: 30).offset(y: 96)
+                        SciezkaMuzyki(m: m, szer: szer).frame(width: szer, height: 30).offset(y: 134)
+                    }
+                    .frame(width: szer, height: g.size.height, alignment: .topLeading)
+                    .padding(.horizontal, pol)
+                    .contentShape(Rectangle())
+                    .onTapGesture { m.zaznaczenie = nil }
+                }
+                .scrollPosition($pozycja)
+                .onScrollPhaseChange { _, faza in
+                    palcem = faza == .interacting || faza == .decelerating || faza == .tracking
+                    if palcem && m.gra { m.pauza() }
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in
+                    if palcem { m.skocz(Double(max(0, x) / m.px)) }
+                }
+                .onChange(of: m.czas) { _, t in
+                    if !palcem { pozycja.scrollTo(x: CGFloat(t) * m.px) }
+                }
+                .onChange(of: m.px) { _, px in pozycja.scrollTo(x: CGFloat(m.czas) * px) }
+                .simultaneousGesture(MagnifyGesture()
+                    .onChanged { v in
+                        if pxStart == nil { pxStart = m.px }
+                        m.px = min(320, max(12, (pxStart ?? m.px) * v.magnification))
+                    }
+                    .onEnded { _ in pxStart = nil })
+
+                // głowica na środku
+                Rectangle().fill(.white).frame(width: 2).frame(maxHeight: .infinity)
+                    .offset(x: pol - 1).allowsHitTesting(false)
+                Circle().fill(.white).frame(width: 10, height: 10).offset(x: pol - 5, y: 0).allowsHitTesting(false)
+            }
+        }
+        .background(Color(red: 0.04, green: 0.05, blue: 0.07))
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+struct Skala: View {
+    let px: CGFloat
+    let calosc: Double
+    var body: some View {
+        let krok: Double = px > 120 ? 1 : px > 40 ? 5 : 10
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(stride(from: 0.0, through: calosc, by: krok)), id: \.self) { t in
+                Text(String(format: "%d:%02d", Int(t) / 60, Int(t) % 60))
+                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
+                    .fixedSize()
+                    .offset(x: CGFloat(t) * px - 12)
+            }
+        }
+    }
+}
+
+struct SciezkaKlipow: View {
+    @ObservedObject var m: EdytorModel
+    var body: some View {
+        let p = m.projekt, starty = p.poczatki
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(p.klipy.enumerated()), id: \.element.id) { i, k in
+                BlokKlipu(m: m, i: i, k: k)
+                    .frame(width: max(8, CGFloat(p.widoczne(i)) * m.px - 2), height: 62)
+                    .offset(x: CGFloat(starty[i]) * m.px)
+            }
+        }
+    }
+}
+
+struct BlokKlipu: View {
+    @ObservedObject var m: EdytorModel
+    let i: Int
+    let k: Klip
+    @State private var start: (od: Double, koniec: Double)?
+
+    var body: some View {
+        let zazn = m.zaznaczenie == .klip(i)
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                miniatury(g.size.width)
+                if let w = m.wysylanie[k.m] {
+                    Color.black.opacity(0.5)
+                    ProgressView(value: w).tint(.yellow).padding(.horizontal, 8).frame(maxHeight: .infinity)
+                }
+                Text(String(format: "%.1f s", k.dlugosc))
+                    .font(.system(size: 10, weight: .bold)).padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4)).padding(4)
+                if k.przejscie != "brak" {
+                    Image(systemName: "square.on.square").font(.system(size: 10, weight: .bold))
+                        .padding(3).background(.white, in: Circle()).foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(3)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(zazn ? .white : .clear, lineWidth: 2))
+            .overlay(alignment: .leading) { if zazn { uchwyt(lewy: true) } }
+            .overlay(alignment: .trailing) { if zazn { uchwyt(lewy: false) } }
+            .contentShape(Rectangle())
+            .onTapGesture { m.zaznaczenie = zazn ? nil : .klip(i) }
+        }
+    }
+
+    private func miniatury(_ w: CGFloat) -> some View {
+        let n = max(1, Int(w / 46))
+        return HStack(spacing: 0) {
+            ForEach(0..<n, id: \.self) { j in
+                Group {
+                    if let md = m.media[k.m], let o = m.miniatury.obraz(md, k.od + (k.koniec - k.od) * Double(j) / Double(n)) {
+                        Image(uiImage: o).resizable().scaledToFill()
+                    } else {
+                        Color(white: 0.15)
+                    }
+                }
+                .frame(width: w / CGFloat(n), height: 62).clipped()
+            }
+        }
+    }
+
+    /// Przycinanie: lewy uchwyt zmienia początek, prawy koniec (w sekundach nagrania, z tempem).
+    private func uchwyt(lewy: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 4).fill(.white)
+            .frame(width: 18)
+            .overlay(Capsule().fill(.black).frame(width: 2, height: 18))
+            .offset(x: lewy ? -9 : 9)
+            .highPriorityGesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { v in
+                    guard m.projekt.klipy.indices.contains(i) else { return }
+                    if start == nil { start = (m.projekt.klipy[i].od, m.projekt.klipy[i].koniec); m.pauza() }
+                    let dt = Double(v.translation.width / m.px) * max(0.25, k.tempo)
+                    let dl = m.media[k.m]?.typ == "obraz" ? 30 : max(m.media[k.m]?.dlugosc ?? 0, start!.koniec)
+                    var kk = m.projekt.klipy[i]
+                    if lewy {
+                        kk.od = m.media[k.m]?.typ == "obraz" ? 0 : min(max(0, start!.od + dt), start!.koniec - 0.3)
+                        if m.media[k.m]?.typ == "obraz" { kk.koniec = min(30, max(0.5, start!.koniec - dt)) }
+                    } else {
+                        kk.koniec = max(start!.od + 0.3, min(dl, start!.koniec + dt))
+                    }
+                    m.projekt.klipy[i] = kk
+                }
+                .onEnded { _ in
+                    guard let s = start, m.projekt.klipy.indices.contains(i) else { start = nil; return }
+                    let nowy = m.projekt.klipy[i]
+                    m.projekt.klipy[i].od = s.od; m.projekt.klipy[i].koniec = s.koniec
+                    m.zmien { $0.klipy[i] = nowy }
+                    start = nil
+                })
+    }
+}
+
+struct SciezkaNapisow: View {
+    @ObservedObject var m: EdytorModel
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
+                let zazn = m.zaznaczenie == .napis(i)
+                Text("T  " + n.t).font(.system(size: 11, weight: .bold)).lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(width: max(16, CGFloat(n.koniec - n.od) * m.px - 2), height: 28, alignment: .leading)
+                    .background(Color(red: 0.43, green: 0.16, blue: 0.85), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(zazn ? .white : .clear, lineWidth: 2))
+                    .offset(x: CGFloat(n.od) * m.px)
+                    .onTapGesture { m.zaznaczenie = zazn ? nil : .napis(i) }
+                    .gesture(zazn ? przesuwanie(i) : nil)
+            }
+        }
+    }
+
+    /// Zaznaczony napis przesuwa się palcem po osi.
+    private func przesuwanie(_ i: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onEnded { v in
+                let dt = Double(v.translation.width / m.px)
+                m.zmien { p in
+                    let d = p.napisy[i].koniec - p.napisy[i].od
+                    p.napisy[i].od = max(0, min(max(0, p.calosc - 0.2), p.napisy[i].od + dt))
+                    p.napisy[i].koniec = p.napisy[i].od + d
+                }
+            }
+    }
+}
+
+struct SciezkaMuzyki: View {
+    @ObservedObject var m: EdytorModel
+    let szer: CGFloat
+    var body: some View {
+        if !m.projekt.muzyka.m.isEmpty {
+            let zazn = m.zaznaczenie == .muzyka
+            HStack(spacing: 6) {
+                Image(systemName: "music.note")
+                Text(m.media[m.projekt.muzyka.m]?.nazwa ?? "Muzyka").lineLimit(1)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 8)
+            .frame(width: szer, height: 28, alignment: .leading)
+            .background(Color(red: 0.08, green: 0.33, blue: 0.18), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(zazn ? .white : .clear, lineWidth: 2))
+            .onTapGesture { m.zaznaczenie = zazn ? nil : .muzyka }
+        }
+    }
+}
+
+// MARK: drobne widoki
+
+struct Narzedzie: View {
+    let tytul: String, ikona: String
+    var kolor: Color = .white
+    let akcja: () -> Void
+    init(_ tytul: String, _ ikona: String, kolor: Color = .white, akcja: @escaping () -> Void) {
+        self.tytul = tytul; self.ikona = ikona; self.kolor = kolor; self.akcja = akcja
+    }
+    var body: some View { Button(action: akcja) { NarzedzieEtykieta(tytul, ikona, kolor: kolor) } }
+}
+
+struct NarzedzieEtykieta: View {
+    let tytul: String, ikona: String
+    var kolor: Color = .white
+    init(_ tytul: String, _ ikona: String, kolor: Color = .white) { self.tytul = tytul; self.ikona = ikona; self.kolor = kolor }
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: ikona).font(.system(size: 20))
+            Text(tytul).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+        }
+        .foregroundStyle(kolor)
+        .frame(minWidth: 64, minHeight: 56)
+        .contentShape(Rectangle())
+    }
+}
+
+struct NapisPodglad: View {
+    let n: Napis
+    let skala: CGFloat
+    var body: some View {
+        VStack {
+            if n.poz != "gora" { Spacer() }
+            Text(n.t)
+                .font(.system(size: 64 * skala * n.rozmiar, weight: .heavy))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color(hex: n.kolor) ?? .white)
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+                .background(tlo, in: RoundedRectangle(cornerRadius: 6))
+            if n.poz != "dol" { Spacer() }
+        }
+        .padding(.vertical, 60 * skala * 3)
+        .allowsHitTesting(false)
+    }
+    private var tlo: Color {
+        switch n.styl {
+        case "tabliczka", "pilne", "czarny_pasek": return .black.opacity(0.75)
+        case "bialy_pasek": return .white.opacity(0.9)
+        case "zolty": return .yellow.opacity(0.9)
+        default: return .clear
+        }
+    }
+}
+
+struct RenderNakladka: View {
+    let r: (stan: String, postep: Int, komunikat: String)
+    let zamknij: () -> Void
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.7)
+            VStack(spacing: 12) {
+                switch r.stan {
+                case "gotowa":
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+                    Text("Film gotowy").font(.headline)
+                    Text("Pobierz go albo opublikuj na FB/IG w panelu.").font(.footnote).multilineTextAlignment(.center)
+                    Button("OK", action: zamknij).buttonStyle(.borderedProminent)
+                case "blad":
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
+                    Text(r.komunikat.isEmpty ? "Nie udało się złożyć filmu." : r.komunikat).font(.footnote).multilineTextAlignment(.center)
+                    Button("OK", action: zamknij).buttonStyle(.borderedProminent)
+                default:
+                    ProgressView(value: Double(r.postep), total: 100).tint(.yellow).frame(width: 180)
+                    Text(r.stan == "kolejka" ? "Czeka w kolejce…" : "Serwer składa film… \(r.postep)%").font(.headline)
+                    if !r.komunikat.isEmpty { Text(r.komunikat).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                }
+            }
+            .padding(24)
+        }
+    }
+}
+
+struct EdycjaNapisu: View {
+    @ObservedObject var m: EdytorModel
+    @Environment(\.dismiss) private var zamknij
+    @State private var tekst = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let i = m.zaznaczonyNapis {
+                    Section("Tekst") {
+                        TextField("Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
+                            .onAppear { tekst = m.projekt.napisy[i].t }
+                    }
+                    Section("Wygląd") {
+                        Picker("Styl", selection: wiaz(i, \.styl)) { ForEach(Slowniki.styl, id: \.self) { Text(Slowniki.nazwa($0)) } }
+                        Picker("Animacja", selection: wiaz(i, \.anim)) { ForEach(Slowniki.anim, id: \.self) { Text(Slowniki.nazwa($0)) } }
+                        Picker("Miejsce", selection: wiaz(i, \.poz)) { ForEach(Slowniki.poz, id: \.self) { Text(Slowniki.nazwa($0)) } }
+                            .pickerStyle(.segmented)
+                        ColorPicker("Kolor", selection: Binding(
+                            get: { Color(hex: m.projekt.napisy[i].kolor) ?? .white },
+                            set: { c in let h = c.hex; m.zmien { $0.napisy[i].kolor = h } }), supportsOpacity: false)
+                        VStack(alignment: .leading) {
+                            Text("Wielkość")
+                            Slider(value: Binding(get: { m.projekt.napisy[i].rozmiar },
+                                                  set: { v in m.zmien { $0.napisy[i].rozmiar = (v * 10).rounded() / 10 } }), in: 0.6...1.8)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Napis")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Gotowe") {
+                        if let i = m.zaznaczonyNapis {
+                            let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !t.isEmpty { m.zmien { $0.napisy[i].t = t } }
+                        }
+                        zamknij()
+                    }
+                }
+            }
+        }
+    }
+
+    private func wiaz(_ i: Int, _ kp: WritableKeyPath<Napis, String>) -> Binding<String> {
+        Binding(get: { m.projekt.napisy.indices.contains(i) ? m.projekt.napisy[i][keyPath: kp] : "" },
+                set: { v in m.zmien { if $0.napisy.indices.contains(i) { $0.napisy[i][keyPath: kp] = v } } })
+    }
+}
+
+struct ArkuszSuwaka: View {
+    @ObservedObject var m: EdytorModel
+    let rodzaj: EdytorRolki.Suwak
+    @State private var w: Double = 1
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(tytul).font(.headline)
+            Text(String(format: rodzaj == .tempo ? "%.2f×" : "%.0f%%", rodzaj == .tempo ? w : w * 100)).font(.title2.monospacedDigit().bold())
+            Slider(value: $w, in: zakres, onEditingChanged: { edycja in if !edycja { zatwierdz() } })
+        }
+        .padding(24)
+        .onAppear { w = biezaca }
+    }
+
+    private var tytul: String { rodzaj == .tempo ? "Prędkość klipu" : rodzaj == .glos ? "Głośność nagrania" : "Głośność muzyki" }
+    private var zakres: ClosedRange<Double> { rodzaj == .tempo ? 0.25...4 : rodzaj == .glos ? 0...2 : 0...1.5 }
+    private var biezaca: Double {
+        switch rodzaj {
+        case .tempo: return m.zaznaczonyKlip.map { m.projekt.klipy[$0].tempo } ?? 1
+        case .glos: return m.zaznaczonyKlip.map { m.projekt.klipy[$0].glos } ?? 1
+        case .muzyka: return m.projekt.muzyka.glos
+        }
+    }
+    private func zatwierdz() {
+        let v = (w * 100).rounded() / 100
+        switch rodzaj {
+        case .tempo: if let i = m.zaznaczonyKlip { m.zmien { $0.klipy[i].tempo = v } }
+        case .glos: if let i = m.zaznaczonyKlip { m.zmien { $0.klipy[i].glos = v } }
+        case .muzyka: m.zmien { $0.muzyka.glos = v }
+        }
+    }
+}
+
+/// Warstwa AVPlayer bez systemowych przycisków (sterujemy sami).
+struct VideoPlayerView: UIViewRepresentable {
+    let gracz: AVPlayer
+    func makeUIView(context: Context) -> Warstwa { let v = Warstwa(); v.gracz.player = gracz; v.gracz.videoGravity = .resizeAspect; return v }
+    func updateUIView(_ uiView: Warstwa, context: Context) {}
+    final class Warstwa: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var gracz: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+}
+
+extension Color {
+    init?(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
+        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+    var hex: String {
+        let c = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02x%02x%02x", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
+    }
+}

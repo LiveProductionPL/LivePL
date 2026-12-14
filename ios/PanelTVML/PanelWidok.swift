@@ -24,12 +24,19 @@ struct BladPolaczenia: Equatable {
     let opis: String
 }
 
+/// Rolka do otwarcia w natywnym Studiu Rolek (panel podaje id i token sesji).
+struct OtwartaRolka: Identifiable {
+    let id: String
+    let token: String
+}
+
 @MainActor
-final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     let webView: WKWebView
     @Published var blad: BladPolaczenia?
     @Published var laduje = true
     @Published var pobieranie = false
+    @Published var rolka: OtwartaRolka?
     private var pobierane: [WKDownload: URL] = [:]
 
     override init() {
@@ -45,8 +52,12 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let budowa = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
         // „PanelTVML/1.0 (166)” — panel pokazuje numer budowy przy logo
         k.applicationNameForUserAgent = "Version/\(ios).0 Mobile/15E148 Safari/604.1 PanelTVML/\(wersja) (\(budowa))"
+        // Most do natywnych modułów: panel w aplikacji woła window.webkit.messageHandlers.studioRolek.postMessage({id, token})
+        let most = WKUserContentController()
+        k.userContentController = most
         webView = WKWebView(frame: .zero, configuration: k)
         super.init()
+        most.add(self, name: "studioRolek")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // Bez systemowych gestów wstecz/dalej i bez „pociągnij, aby odświeżyć”:
@@ -72,6 +83,23 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func koniecOdswiezania() {}
+
+    // MARK: - natywne Studio Rolek
+
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "studioRolek", let d = message.body as? [String: Any],
+              let id = d["id"] as? String, let token = d["token"] as? String, !token.isEmpty else { return }
+        rolka = OtwartaRolka(id: id, token: token)
+    }
+
+    /// Po zamknięciu natywnego edytora lista rolek w panelu się odświeża.
+    func poRolce(_ id: String, wPrzegladarce: Bool) {
+        rolka = nil
+        let js = wPrzegladarce
+            ? "window.PanelStudioRolek && PanelStudioRolek.otworzWPrzegladarce && PanelStudioRolek.otworzWPrzegladarce('\(id)')"
+            : "window.PanelStudioRolek && PanelStudioRolek.poNatywnym && PanelStudioRolek.poNatywnym('\(id)')"
+        webView.evaluateJavaScript(js)
+    }
 
     // MARK: - WKNavigationDelegate
 
@@ -255,6 +283,11 @@ struct PanelWidok: View {
                         .padding(.bottom, 24)
                 }
             }
+        }
+        .fullScreenCover(item: $model.rolka) { r in
+            EdytorRolki(id: r.id, token: r.token,
+                        zamknij: { model.poRolce(r.id, wPrzegladarce: false) },
+                        wPrzegladarce: { model.poRolce(r.id, wPrzegladarce: true) })
         }
     }
 }
