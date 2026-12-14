@@ -90,7 +90,18 @@ def main():
             if s in (200, 201):
                 print(f"{email}: dopisany do TestFlight („{GRUPA}”).")
             elif s == 409:
-                print(f"{email}: już jest w TestFlight.")
+                # Tester już istnieje (np. w innej aplikacji) — dopisz go do grupy tej aplikacji.
+                s, d = api("GET", "/betaTesters?filter[email]=" + q(email) + "&limit=5")
+                ids = [t["id"] for t in (d.get("data") or [])] if s == 200 else []
+                if not ids:
+                    print(f"::warning::{email}: tester istnieje, ale nie udało się go znaleźć: {s}")
+                    continue
+                s, d = api("POST", f"/betaGroups/{grupa}/relationships/betaTesters",
+                           {"data": [{"type": "betaTesters", "id": ids[0]}]})
+                if s in (200, 201, 204):
+                    print(f"{email}: dopisany do grupy „{GRUPA}” (był już testerem).")
+                else:
+                    print(f"::warning::{email}: nie udało się dopisać do grupy: {s} {d}")
             else:
                 print(f"::warning::{email}: nie udało się dopisać do TestFlight: {s} {d}")
             continue
