@@ -595,11 +595,14 @@ struct NapisPodglad: View {
                         przeciagnij(CGPoint(x: s0.x + v.translation.width / ramka.width, y: s0.y + v.translation.height / ramka.height))
                     }
                     .onEnded { _ in start = nil })
-                .alignmentGuide(.leading) { d in belka ? d[.leading] : d[HorizontalAlignment.center] }
-                .alignmentGuide(.top) { d in d[VerticalAlignment.center] }
-                .offset(x: z.x * ramka.width, y: z.y * ramka.height)
+                // Jak w filmie (ASS \an5 / \an4): środek napisu w punkcie zaczepienia, belka — lewa krawędź.
+                // Napis zawsze w szerokości kadru (0,84 W), więc środek ograniczamy tak, by nie wyjechał za brzeg.
+                .frame(width: belka ? ramka.width * 0.9 : nil, alignment: .leading)
+                .position(x: belka ? z.x * ramka.width + ramka.width * 0.45
+                                   : min(max(z.x, 0.42), 0.58) * ramka.width,
+                          y: z.y * ramka.height)
         }
-        .frame(width: ramka.width, height: ramka.height, alignment: .topLeading)
+        .frame(width: ramka.width, height: ramka.height)
         .animation(start == nil ? .spring(duration: 0.25) : nil, value: n.poz)
     }
 
