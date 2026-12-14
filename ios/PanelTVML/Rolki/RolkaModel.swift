@@ -65,6 +65,8 @@ struct Napis: Codable, Identifiable, Equatable {
     }
 
     init(t: String, od: Double, koniec: Double) { self.t = t; self.od = od; self.koniec = koniec }
+    /// Napis tylko do podglądu (plansza tytułowa).
+    init(styl: String, t: String, x: Double, y: Double) { self.t = t; od = 0; koniec = 99; self.styl = styl; anim = "brak"; wyj = "brak"; self.x = x; self.y = y }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)

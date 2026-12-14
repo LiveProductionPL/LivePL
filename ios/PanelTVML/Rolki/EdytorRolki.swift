@@ -129,6 +129,24 @@ struct EdytorRolki: View {
             ZStack {
                 Color.black
                 VideoPlayerView(gracz: m.gracz)
+                // Plansza tytułowa na początku (jak w gotowym filmie: przyciemnienie, tytuł na 44% wysokości, tabliczka pod nim).
+                if m.projekt.intro.on, m.czas < 3.0, !(m.projekt.intro.tytul.isEmpty && m.projekt.intro.pod.isEmpty) {
+                    let fr = CGSize(width: R.width * s, height: R.height * s)
+                    let ak = Szablony.szablony.first { $0.id == m.projekt.szablon }?.akcent ?? "#d4af37"
+                    ZStack {
+                        Color.black.opacity(0.44)
+                        if !m.projekt.intro.tytul.isEmpty {
+                            NapisPodglad(n: Napis(styl: "tytul", t: m.projekt.intro.tytul, x: 0.5, y: 0.44), skala: s, ramka: fr, czas: 0, akcent: ak)
+                                .allowsHitTesting(false)
+                        }
+                        if !m.projekt.intro.pod.isEmpty {
+                            NapisPodglad(n: Napis(styl: "tabliczka", t: m.projekt.intro.pod, x: 0.5, y: 0.44 + 150 * s / max(1, fr.height)), skala: s, ramka: fr, czas: 0, akcent: ak)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(width: fr.width, height: fr.height)
+                    .allowsHitTesting(false)
+                }
                 ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
                     if m.czas >= n.od && m.czas <= n.koniec {
                         // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem: przesuń w dowolne miejsce.
@@ -593,27 +611,51 @@ struct NapisPodglad: View {
             let linie = n.t.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
             VStack(alignment: .leading, spacing: 4 * skala) {
                 Text(linie.first ?? "")
-                    .font(.system(size: 58 * skala * n.rozmiar, weight: .heavy))
+                    .font(.system(size: 58 * 0.8 * skala * n.rozmiar, weight: .heavy))
                     .foregroundStyle(n.kolor.lowercased() == "#ffffff" ? naAkcencie : Color(hex: n.kolor) ?? .black)
                     .padding(.horizontal, 22 * skala).padding(.vertical, 10 * skala)
                     .background(Color(hex: akcent) ?? .yellow)
                 if linie.count > 1 {
                     Text(linie.dropFirst().joined(separator: " "))
-                        .font(.system(size: 40 * skala * n.rozmiar, weight: .semibold))
+                        .font(.system(size: 40 * 0.8 * skala * n.rozmiar, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20 * skala).padding(.vertical, 8 * skala)
                         .background(Color.black.opacity(0.8))
                 }
             }
         } else {
-            Text(n.t)
-                .font(.system(size: 64 * skala * n.rozmiar, weight: .heavy))
+            Text(tekstStylu)
+                .font(.system(size: rozmiarStylu * skala * n.rozmiar, weight: wagaStylu))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color(hex: n.kolor) ?? .white)
                 .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 20 * skala)
+                .padding(.vertical, 8 * skala)
                 .background(tlo, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    /// Wielkość jak w gotowym filmie (style ASS w backend/lib/rolki_render.php, px przy krótszym boku 1080).
+    /// Rozmiar ASS to wysokość wiersza; litery Inter są ok. 0,8 tej wysokości — stąd mnożnik.
+    private var rozmiarStylu: CGFloat {
+        let ass: [String: CGFloat] = ["napis": 66, "tabliczka": 60, "tytul": 106, "neon": 88, "kinowy": 56, "pilne": 64, "cytat": 64,
+                                      "cien": 66, "kontur": 84, "zolty": 66, "bialy_pasek": 60, "czarny_pasek": 60, "podpis": 44,
+                                      "wielki": 140, "retro": 84]
+        return (ass[n.styl] ?? 66) * 0.8
+    }
+    private var wagaStylu: Font.Weight {
+        switch n.styl {
+        case "tytul", "pilne", "wielki", "kontur", "retro": return .black
+        case "kinowy", "cytat", "podpis": return .semibold
+        default: return .heavy
+        }
+    }
+    /// Tak jak serwer: tytuł, pilne i wielki wersalikami, cytat w cudzysłowie.
+    private var tekstStylu: String {
+        switch n.styl {
+        case "tytul", "pilne", "wielki": return n.t.uppercased(with: Locale(identifier: "pl_PL"))
+        case "cytat": return "„" + n.t + "”"
+        default: return n.t
         }
     }
 
