@@ -16,7 +16,7 @@ import java.security.SecureRandom
 class BladApi(wiadomosc: String) : IOException(wiadomosc)
 
 class RolkiApi(private val token: String) {
-    private val adres = "https://tvml.pl/app/panel/tvml-db.php?action=reels"
+    private val adres = "https://tvml.pl/tvml-db.php?action=reels"
 
     private fun polacz(): HttpURLConnection = (URL(adres).openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"

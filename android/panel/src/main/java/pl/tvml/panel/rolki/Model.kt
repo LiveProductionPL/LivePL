@@ -131,7 +131,7 @@ data class Projekt(
 }
 
 data class Media(val id: String, val typ: String, val nazwa: String, val gotowy: Boolean, val dlugosc: Double, val src: String) {
-    val url: String? get() = if (src.isEmpty()) null else if (src.startsWith("http")) src else "https://tvml.pl$src"
+    val url: String? get() = if (src.isEmpty()) null else if (src.startsWith("http")) src else "https://tvml.pl/" + src.trimStart('/')
 
     companion object {
         fun z(j: JSONObject) = Media(j.optString("id"), j.optString("typ", "wideo"), j.optString("nazwa"), j.optBoolean("gotowy"),
