@@ -229,8 +229,10 @@ class PanelActivity : FragmentActivity() {
             settings.allowFileAccess = false
             settings.setSupportMultipleWindows(true)
             settings.javaScriptCanOpenWindowsAutomatically = true
-            val wersja = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
-            settings.userAgentString = settings.userAgentString + " PanelTVML/" + wersja
+            val pakiet = packageManager.getPackageInfo(packageName, 0)
+            val wersja = pakiet.versionName ?: "0"
+            // „PanelTVML/1.0 (68)” — panel pokazuje numer budowy przy logo
+            settings.userAgentString = settings.userAgentString + " PanelTVML/" + wersja + " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pakiet) + ")"
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = Klient()
