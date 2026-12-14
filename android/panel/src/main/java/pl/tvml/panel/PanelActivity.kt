@@ -43,6 +43,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 
 /**
  * Panel TVML: panel tvml.pl/app/panel/ w WebView na cały ekran (jak PanelWidok.swift na iPhonie).
@@ -138,8 +142,27 @@ class PanelActivity : FragmentActivity() {
         pokazBlokade(zablokowany)
     }
 
+    // Automatyczna aktualizacja ze Sklepu Play: gdy jest nowsza wersja (także w teście wewnętrznym),
+    // Play pobiera ją od razu i uruchamia Panel ponownie.
+    private val aktualizacje by lazy { AppUpdateManagerFactory.create(this) }
+    private val oknoAktualizacji = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
+
+    private fun sprawdzAktualizacje() {
+        aktualizacje.appUpdateInfo.addOnSuccessListener { info ->
+            val dostepna = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
+                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+            val przerwana = info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+            if (dostepna || przerwana) {
+                runCatching {
+                    aktualizacje.startUpdateFlowForResult(info, oknoAktualizacji, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        sprawdzAktualizacje()
         // samo okno odcisku palca też wstrzymuje aktywność; po „Anuluj” nie pytamy w kółko, jest przycisk „Odblokuj”
         if (zablokowany && !pytamy && komunikatBlokady.text.isNullOrEmpty()) odblokuj()
     }

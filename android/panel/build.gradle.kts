@@ -56,6 +56,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.fragment:fragment-ktx:1.8.6")
     // blokada: odcisk palca, twarz albo PIN/wzór ekranu blokady
