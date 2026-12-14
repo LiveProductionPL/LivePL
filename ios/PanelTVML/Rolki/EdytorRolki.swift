@@ -128,7 +128,7 @@ struct EdytorRolki: View {
                 ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
                     if m.czas >= n.od && m.czas <= n.koniec {
                         // Stuknięcie: zaznacz napis, drugie stuknięcie — edycja. Palcem w górę/dół: góra, środek, dół.
-                        NapisPodglad(n: n, skala: s, zaznaczony: m.zaznaczenie == .napis(i),
+                        NapisPodglad(n: n, skala: s, czas: m.czas, akcent: Szablony.szablony.first { $0.id == m.projekt.szablon }?.akcent ?? "#d4af37", zaznaczony: m.zaznaczenie == .napis(i),
                                      dotknij: {
                                          m.pauza()
                                          if m.zaznaczenie == .napis(i) { edytujNapis = true } else { m.zaznaczenie = .napis(i) }
@@ -217,6 +217,13 @@ struct EdytorRolki: View {
                     Narzedzie("Montaż AI", "sparkles", kolor: .purple) { m.pauza(); arkusz = .ai }
                     Narzedzie("Dodaj", "plus.rectangle.on.rectangle") { pokazWybor = true }
                     Narzedzie("Tekst", "textformat") { m.dodajNapis(); edytujNapis = true }
+                    Narzedzie("Belka", "person.text.rectangle") {
+                        m.dodajNapis()
+                        if let i = m.zaznaczonyNapis {
+                            m.zmien { $0.napisy[i].styl = "belka"; $0.napisy[i].anim = "wjazd"; $0.napisy[i].poz = "dol"; $0.napisy[i].t = "Imię Nazwisko\nfunkcja" }
+                        }
+                        edytujNapis = true
+                    }
                     Narzedzie("Szablony", "square.grid.2x2") { m.pauza(); arkusz = .szablony }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
@@ -529,20 +536,18 @@ struct NarzedzieEtykieta: View {
 struct NapisPodglad: View {
     let n: Napis
     let skala: CGFloat
+    var czas: Double = 0
+    var akcent = "#d4af37"
     var zaznaczony = false
     var dotknij: () -> Void = {}
     var przeciagnij: (CGFloat) -> Void = { _ in }
     var body: some View {
-        VStack {
+        VStack(alignment: n.styl == "belka" ? .leading : .center) {
             if n.poz != "gora" { Spacer() }
-            Text(n.t)
-                .font(.system(size: 64 * skala * n.rozmiar, weight: .heavy))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color(hex: n.kolor) ?? .white)
-                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-                .background(tlo, in: RoundedRectangle(cornerRadius: 6))
+            tresc
+                .scaleEffect(wyjscie.skala)
+                .blur(radius: wyjscie.rozmycie)
+                .opacity(wyjscie.krycie)
                 .overlay {
                     if zaznaczony {
                         RoundedRectangle(cornerRadius: 8).stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
@@ -555,8 +560,62 @@ struct NapisPodglad: View {
                     .onChanged { przeciagnij($0.location.y) })
             if n.poz != "dol" { Spacer() }
         }
-        .padding(.vertical, 60 * skala * 3)
+        .padding(.vertical, (n.styl == "belka" ? 40 : 60) * skala * 3)
+        .padding(.leading, n.styl == "belka" ? 1080 * 0.06 * skala : 0)
+        .frame(maxWidth: .infinity, alignment: n.styl == "belka" ? .leading : .center)
         .animation(.spring(duration: 0.25), value: n.poz)
+    }
+
+    @ViewBuilder private var tresc: some View {
+        if n.styl == "belka" {
+            // Belka: pierwsza linia — kto (pasek w kolorze szablonu), reszta — funkcja.
+            let linie = n.t.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            VStack(alignment: .leading, spacing: 4 * skala) {
+                Text(linie.first ?? "")
+                    .font(.system(size: 58 * skala * n.rozmiar, weight: .heavy))
+                    .foregroundStyle(n.kolor.lowercased() == "#ffffff" ? naAkcencie : Color(hex: n.kolor) ?? .black)
+                    .padding(.horizontal, 22 * skala).padding(.vertical, 10 * skala)
+                    .background(Color(hex: akcent) ?? .yellow)
+                if linie.count > 1 {
+                    Text(linie.dropFirst().joined(separator: " "))
+                        .font(.system(size: 40 * skala * n.rozmiar, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20 * skala).padding(.vertical, 8 * skala)
+                        .background(Color.black.opacity(0.8))
+                }
+            }
+        } else {
+            Text(n.t)
+                .font(.system(size: 64 * skala * n.rozmiar, weight: .heavy))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color(hex: n.kolor) ?? .white)
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+                .background(tlo, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    /// Ciemny tekst na jasnym pasku, biały na ciemnym (jak naAkcencie w szablonach serwera).
+    private var naAkcencie: Color {
+        let h = akcent.dropFirst()
+        guard h.count == 6, let v = Int(h, radix: 16) else { return .black }
+        let r = Double((v >> 16) & 255), g = Double((v >> 8) & 255), b = Double(v & 255)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? Color(red: 0.07, green: 0.07, blue: 0.07) : .white
+    }
+
+    /// Wyjście w ostatnich 0,32 s — tak jak w gotowym filmie.
+    private var wyjscie: (krycie: Double, skala: Double, rozmycie: Double) {
+        let zost = n.koniec - czas
+        if n.wyj == "brak" || (n.wyj == "auto" && n.anim == "brak") { return (1, 1, 0) }
+        let q = max(0, min(1, zost / (n.wyj == "auto" ? 0.18 : 0.32)))
+        if q >= 1 { return (1, 1, 0) }
+        switch n.wyj {
+        case "zmniejsz": return (q, 0.3 + 0.7 * q, 0)
+        case "powieksz": return (q, 1.5 - 0.5 * q, 0)
+        case "rozmycie": return (q, 1, (1 - q) * 14 * skala * 3)
+        default: return (q, 1, 0)
+        }
     }
     private var tlo: Color {
         switch n.styl {
@@ -606,7 +665,7 @@ struct EdycjaNapisu: View {
             Form {
                 if let i = m.zaznaczonyNapis {
                     Section("Tekst") {
-                        TextField("Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
+                        TextField(m.projekt.napisy[i].styl == "belka" ? "Imię i nazwisko ⏎ funkcja" : "Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
                             .onAppear { tekst = m.projekt.napisy[i].t }
                             .onChange(of: tekst) { _, t in
                                 // od razu w podglądzie, także gdy arkusz zamknie się gestem
@@ -646,8 +705,11 @@ struct EdycjaNapisu: View {
                     Section("Styl") {
                         Kafelki(opcje: Slowniki.styl.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.styl))
                     }
-                    Section("Animacja") {
+                    Section("Wejście") {
                         Kafelki(opcje: Slowniki.anim.map { ($0, Slowniki.nazwa($0)) }, wybrana: wiaz(i, \.anim))
+                    }
+                    Section("Wyjście") {
+                        Kafelki(opcje: Slowniki.wyj.map { ($0, Slowniki.nazwyWyj[$0] ?? $0) }, wybrana: wiaz(i, \.wyj))
                     }
                 }
             }

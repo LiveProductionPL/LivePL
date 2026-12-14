@@ -46,11 +46,12 @@ struct Napis: Codable, Identifiable, Equatable {
     var koniec: Double
     var styl = "napis"
     var anim = "pop"
+    var wyj = "auto"
     var poz = "dol"
     var kolor = "#ffffff"
     var rozmiar: Double = 1
 
-    enum CodingKeys: String, CodingKey { case t, od, koniec = "do", styl, anim, poz, kolor, rozmiar }
+    enum CodingKeys: String, CodingKey { case t, od, koniec = "do", styl, anim, wyj, poz, kolor, rozmiar }
 
     init(t: String, od: Double, koniec: Double) { self.t = t; self.od = od; self.koniec = koniec }
 
@@ -61,6 +62,7 @@ struct Napis: Codable, Identifiable, Equatable {
         koniec = try c.decodeIfPresent(Double.self, forKey: .koniec) ?? od + 3
         styl = try c.decodeIfPresent(String.self, forKey: .styl) ?? "napis"
         anim = try c.decodeIfPresent(String.self, forKey: .anim) ?? "pop"
+        wyj = try c.decodeIfPresent(String.self, forKey: .wyj) ?? "auto"
         poz = try c.decodeIfPresent(String.self, forKey: .poz) ?? "dol"
         kolor = try c.decodeIfPresent(String.self, forKey: .kolor) ?? "#ffffff"
         rozmiar = try c.decodeIfPresent(Double.self, forKey: .rozmiar) ?? 1
@@ -225,9 +227,12 @@ enum Slowniki {
     static let filtr = ["brak", "cieply", "zimny", "czb", "kontrast", "kino", "retro", "noc", "jasny", "zywy", "pastel", "zloty", "zimowy", "sepia", "wyblakly", "mroczny", "dramat", "noir", "teal"]
     static let przejscie = ["brak", "przenikanie", "przesun", "wygladz", "zoom", "blysk", "kolo", "piksele", "rozmycie", "ciemnosc",
                             "rozplyw", "zaslona_l", "zaslona_g", "wjazd_p", "wjazd_g", "kolo_zam", "skos", "radar", "sciskanie", "paski", "okno", "drzwi"]
-    static let styl = ["napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro"]
+    static let styl = ["napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro", "belka"]
     static let anim = ["zanik", "wjazd", "pop", "odbicie", "maszyna", "slowa", "brak"]
     static let poz = ["gora", "srodek", "dol"]
+    static let wyj = ["auto", "zanik", "zmniejsz", "powieksz", "rozmycie", "brak"]
+    static let nazwyWyj = ["auto": "Krótki zanik", "zanik": "Powolny zanik", "zmniejsz": "Zmniejszenie",
+                           "powieksz": "Powiększenie", "rozmycie": "Rozmycie", "brak": "Cięcie"]
     static let format = ["9x16", "4x5", "1x1", "16x9"]
 
     /// Nazwa do pokazania („zaslona_l” → „Zasłona l”).
@@ -238,7 +243,7 @@ enum Slowniki {
             "blysk": "Błysk", "kolo": "Koło", "ciemnosc": "Ciemność", "rozplyw": "Rozpływ", "zaslona_l": "Zasłona w lewo",
             "zaslona_g": "Zasłona w górę", "wjazd_p": "Wjazd z prawej", "wjazd_g": "Wjazd z góry", "kolo_zam": "Koło zamykane",
             "sciskanie": "Ściskanie", "bialy_pasek": "Biały pasek", "czarny_pasek": "Czarny pasek", "zolty": "Żółty",
-            "cien": "Cień", "gora": "Góra", "srodek": "Środek", "dol": "Dół", "slowa": "Słowa", "maszyna": "Maszyna do pisania",
+            "cien": "Cień", "belka": "Belka (kto i funkcja)", "gora": "Góra", "srodek": "Środek", "dol": "Dół", "slowa": "Słowa", "maszyna": "Maszyna do pisania",
         ]
         if let n = znane[s] { return n }
         let t = s.replacingOccurrences(of: "_", with: " ")
