@@ -142,6 +142,7 @@ private fun IconButtonTekst(t: String, wlaczony: Boolean = true, akcja: () -> Un
 
 // ── podgląd ──
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun Podglad(s: EdytorStan, mod: Modifier, dodaj: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
