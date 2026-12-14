@@ -40,6 +40,16 @@ extension EdytorModel {
     }
 }
 
+/// Działy galerii — ta sama kolejność i nazwy co w panelu (backend/lib/rolki_muzyka.php, tvml_muzyka_kategorie).
+struct DzialMuzyki: Identifiable { let id: String; let nazwa: String }
+
+let dzialyMuzyki: [DzialMuzyki] = [
+    .init(id: "informacyjna", nazwa: "Informacyjna"), .init(id: "spokojna", nazwa: "Spokojna"), .init(id: "energiczna", nazwa: "Energiczna"), .init(id: "sport", nazwa: "Sport"),
+    .init(id: "uroczysta", nazwa: "Uroczysta"), .init(id: "refleksyjna", nazwa: "Refleksyjna"), .init(id: "swiateczna", nazwa: "Świąteczna"), .init(id: "napiecie", nazwa: "Napięcie"),
+    .init(id: "rock", nazwa: "Rock"), .init(id: "elektroniczna", nazwa: "Elektroniczna"), .init(id: "hiphop", nazwa: "Hip-hop"), .init(id: "akustyczna", nazwa: "Akustyczna"),
+    .init(id: "jazz", nazwa: "Jazz"), .init(id: "kinowa", nazwa: "Kinowa"), .init(id: "rodzinna", nazwa: "Rodzinna"), .init(id: "inne", nazwa: "Inne"),
+]
+
 struct GaleriaMuzyki: View {
     @ObservedObject var m: EdytorModel
     @Environment(\.dismiss) private var zamknij
@@ -48,6 +58,15 @@ struct GaleriaMuzyki: View {
     @State private var gra: String?
     @State private var dodaje: String?
     @State private var odsluch = AVPlayer()
+    @State private var dzial = ""
+
+    /// Działy, w których są utwory (w kolejności panelu; nieznane na końcu).
+    private var dzialy: [DzialMuzyki] {
+        let maja = Set(utwory.map(\.kategoria))
+        var w = dzialyMuzyki.filter { maja.contains($0.id) }
+        for k in maja.sorted() where !w.contains(where: { $0.id == k }) { w.append(.init(id: k, nazwa: Slowniki.nazwa(k))) }
+        return w
+    }
 
     var body: some View {
         NavigationStack {
@@ -56,33 +75,21 @@ struct GaleriaMuzyki: View {
                     ProgressView()
                 } else if utwory.isEmpty {
                     ContentUnavailableView("Galeria jest pusta", systemImage: "music.note.list",
-                                           description: Text("Utwory dodasz w panelu na komputerze (Studio Rolek → Muzyka)."))
+                                           description: Text("Utwory dodasz w panelu na komputerze (Studio → Muzyka)."))
                 } else {
-                    List(utwory) { u in
-                        HStack(spacing: 12) {
-                            Button {
-                                if gra == u.id { odsluch.pause(); gra = nil }
-                                else if let url = u.url { odsluch.replaceCurrentItem(with: AVPlayerItem(url: url)); odsluch.play(); gra = u.id }
-                            } label: {
-                                Image(systemName: gra == u.id ? "stop.circle.fill" : "play.circle.fill").font(.title)
+                    VStack(spacing: 0) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                chip("", "Wszystkie (\(utwory.count))")
+                                ForEach(dzialy) { d in chip(d.id, "\(d.nazwa) (\(utwory.filter { $0.kategoria == d.id }.count))") }
                             }
-                            .buttonStyle(.plain)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(u.tytul).font(.body.weight(.semibold)).lineLimit(1)
-                                Text("\(Slowniki.nazwa(u.kategoria)) · \(String(format: "%d:%02d", Int(u.dlugosc) / 60, Int(u.dlugosc) % 60))")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if dodaje == u.id {
-                                ProgressView()
-                            } else {
-                                Button("Użyj") {
-                                    dodaje = u.id
-                                    odsluch.pause(); gra = nil
-                                    Task { await m.uzyjMuzyki(u); dodaje = nil; zamknij() }
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                        }
+                        List {
+                            ForEach(dzialy.filter { dzial.isEmpty || $0.id == dzial }) { d in
+                                Section(d.nazwa) {
+                                    ForEach(utwory.filter { $0.kategoria == d.id }) { u in wiersz(u) }
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(dodaje != nil)
                             }
                         }
                     }
@@ -97,5 +104,43 @@ struct GaleriaMuzyki: View {
             laduje = false
         }
         .onDisappear { odsluch.pause() }
+    }
+
+    private func chip(_ k: String, _ nazwa: String) -> some View {
+        Button { dzial = k } label: {
+            Text(nazwa).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(dzial == k ? Color(red: 0.83, green: 0.69, blue: 0.22) : Color.white.opacity(0.1), in: Capsule())
+                .foregroundStyle(dzial == k ? Color.black : Color.white)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func wiersz(_ u: Utwor) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                if gra == u.id { odsluch.pause(); gra = nil }
+                else if let url = u.url { odsluch.replaceCurrentItem(with: AVPlayerItem(url: url)); odsluch.play(); gra = u.id }
+            } label: {
+                Image(systemName: gra == u.id ? "stop.circle.fill" : "play.circle.fill").font(.title)
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(u.tytul).font(.body.weight(.semibold)).lineLimit(1)
+                Text(String(format: "%d:%02d", Int(u.dlugosc) / 60, Int(u.dlugosc) % 60)).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if dodaje == u.id {
+                ProgressView()
+            } else {
+                Button("Użyj") {
+                    dodaje = u.id
+                    odsluch.pause(); gra = nil
+                    Task { await m.uzyjMuzyki(u); dodaje = nil; zamknij() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(dodaje != nil)
+            }
+        }
     }
 }
