@@ -27,6 +27,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -224,10 +225,35 @@ private fun BoxScope.NapisNaPodgladzie(s: EdytorStan, i: Int, n: Napis, skala: F
         "zolty" -> Color(0xFFFFD60A) to Color.Black
         else -> Color.Transparent to null
     }
+    // Wyjście w ostatnich 0,32 s — tak jak w gotowym filmie.
+    val zost = n.koniec - s.czas
+    val bezWyj = n.wyj == "brak" || (n.wyj == "auto" && n.anim == "brak")
+    val q = if (bezWyj) 1f else (zost / (if (n.wyj == "auto") 0.18 else 0.32)).toFloat().coerceIn(0f, 1f)
+    val skalaWyj = when { q >= 1f -> 1f; n.wyj == "zmniejsz" -> 0.3f + 0.7f * q; n.wyj == "powieksz" -> 1.5f - 0.5f * q; else -> 1f }
+    val wyjMod = Modifier.graphicsLayer { alpha = q; scaleX = skalaWyj; scaleY = skalaWyj }
+        .then(if (q < 1f && n.wyj == "rozmycie") Modifier.blur(((1 - q) * 14 * skala * 3).dp) else Modifier)
+    if (n.styl == "belka") {
+        // Belka: pierwsza linia — kto (pasek w kolorze szablonu), reszta — funkcja.
+        val ak = when (s.projekt.szablon) { "na-sygnale" -> "#e11d2e"; "sport" -> "#22c55e"; "pogoda" -> "#38bdf8"; "kultura" -> "#a78bfa"; "czysty" -> "#ffffff"; else -> "#d4af37" }
+        val akC = kolor(ak)
+        val naAk = if (0.2126f * akC.red + 0.7152f * akC.green + 0.0722f * akC.blue > 0.55f) Color(0xFF111111) else Color.White
+        val linie = n.t.split('\n').filter { it.isNotBlank() }
+        val wyrB = when (n.poz) { "gora" -> Alignment.TopStart; "srodek" -> Alignment.CenterStart; else -> Alignment.BottomStart }
+        Column(Modifier.align(wyrB).padding(vertical = (120 * skala).dp).padding(start = (1080 * 0.06f * skala).dp, end = (40 * skala).dp)
+            .then(gest).then(wyjMod)) {
+            Text(linie.firstOrNull() ?: "", Modifier.background(akC).padding(horizontal = (22 * skala).dp, vertical = (10 * skala).dp),
+                color = if (n.kolor.equals("#ffffff", true)) naAk else kolor(n.kolor),
+                fontSize = (58 * skala * n.rozmiar).sp.coerceAtLeastSp(9f), fontWeight = FontWeight.ExtraBold)
+            if (linie.size > 1) Text(linie.drop(1).joinToString(" "),
+                Modifier.padding(top = (4 * skala).dp).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
+                color = Color.White, fontSize = (40 * skala * n.rozmiar).sp.coerceAtLeastSp(8f), fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     val wyrownanie = when (n.poz) { "gora" -> Alignment.TopCenter; "srodek" -> Alignment.Center; else -> Alignment.BottomCenter }
     // skala = dp na piksel filmu, więc rozmiary jak w gotowym filmie (64 px tekstu, 180 px marginesu)
     Text(n.t, Modifier.align(wyrownanie).padding(vertical = (180 * skala).dp, horizontal = (40 * skala).dp)
-        .then(gest).background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
+        .then(gest).then(wyjMod).background(tlo, RoundedCornerShape(6.dp)).padding(horizontal = (20 * skala).dp, vertical = (8 * skala).dp),
         color = kolorTekstu ?: kolor(n.kolor), fontSize = (64 * skala * n.rozmiar).sp.coerceAtLeastSp(9f),
         fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 6f)))
@@ -530,6 +556,11 @@ private fun Pasek(s: EdytorStan, dodaj: () -> Unit, otworz: (String) -> Unit, wP
                 Narzedzie("Montaż AI", "✨", Color(0xFFBF5AF2)) { s.pauza(); otworz("ai") }
                 Narzedzie("Dodaj", "＋") { dodaj() }
                 Narzedzie("Tekst", "T") { s.dodajNapis(); otworz("napis") }
+                Narzedzie("Belka", "▭") {
+                    s.dodajNapis()
+                    s.zaznaczonyNapis?.let { i -> s.zmienNapis(i) { it.copy(styl = "belka", anim = "wjazd", poz = "dol", t = "Imię Nazwisko\nfunkcja") } }
+                    otworz("napis")
+                }
                 Narzedzie("Szablony", "▦") { s.pauza(); otworz("szablony") }
                 Narzedzie("Podziel", "✂") { s.podziel() }
                 if (s.projekt.muzyka.m.isNotEmpty()) Narzedzie("Muzyka", "♪") { otworz("muzyka") }
@@ -561,9 +592,15 @@ private fun EdycjaNapisu(s: EdytorStan, gotowe: () -> Unit) {
             Text("Napis", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             TextButton({ val t = tekst.trim(); if (t.isNotEmpty()) s.zmienNapis(i) { it.copy(t = t) }; gotowe() }) { Text("Gotowe") }
         }
-        OutlinedTextField(tekst, { tekst = it }, Modifier.fillMaxWidth(), maxLines = 4)
+        OutlinedTextField(tekst, { tekst = it; val t = it.trim(); if (t.isNotEmpty()) s.zmienNapis(i, "tekst$i") { n2 -> n2.copy(t = t) } },
+            Modifier.fillMaxWidth(), maxLines = 4,
+            placeholder = { Text(if (n.styl == "belka") "Imię i nazwisko ⏎ funkcja" else "Napis") })
         Wybor("Styl", Slowniki.styl, n.styl) { v -> s.zmienNapis(i) { it.copy(styl = v) } }
-        Wybor("Animacja", Slowniki.anim, n.anim) { v -> s.zmienNapis(i) { it.copy(anim = v) } }
+        Wybor("Wejście", Slowniki.anim, n.anim) { v -> s.zmienNapis(i) { it.copy(anim = v) } }
+        Text("Wyjście", Modifier.padding(top = 12.dp), color = Color.Gray)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Slowniki.wyj.forEach { o -> FilterChip(o == n.wyj, { s.zmienNapis(i) { it.copy(wyj = o) } }, { Text(Slowniki.nazwyWyj[o] ?: o) }) }
+        }
         Wybor("Miejsce", Slowniki.poz, n.poz) { v -> s.zmienNapis(i) { it.copy(poz = v) } }
         Text("Kolor", Modifier.padding(top = 12.dp), color = Color.Gray)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -42,18 +42,19 @@ data class Napis(
     val koniec: Double,
     val styl: String = "napis",
     val anim: String = "pop",
+    val wyj: String = "auto",
     val poz: String = "dol",
     val kolor: String = "#ffffff",
     val rozmiar: Double = 1.0,
     val klucz: String = UUID.randomUUID().toString(),
 ) {
-    fun json(): JSONObject = JSONObject().put("t", t).put("od", od).put("do", koniec).put("styl", styl).put("anim", anim)
+    fun json(): JSONObject = JSONObject().put("t", t).put("od", od).put("do", koniec).put("styl", styl).put("anim", anim).put("wyj", wyj)
         .put("poz", poz).put("kolor", kolor).put("rozmiar", rozmiar)
 
     companion object {
         fun z(j: JSONObject): Napis {
             val od = j.optDouble("od", 0.0)
-            return Napis(j.optString("t"), od, j.optDouble("do", od + 3), j.optString("styl", "napis"), j.optString("anim", "pop"),
+            return Napis(j.optString("t"), od, j.optDouble("do", od + 3), j.optString("styl", "napis"), j.optString("anim", "pop"), j.optString("wyj", "auto"),
                 j.optString("poz", "dol"), j.optString("kolor", "#ffffff"), j.optDouble("rozmiar", 1.0))
         }
     }
@@ -146,9 +147,12 @@ object Slowniki {
     val filtr = listOf("brak", "cieply", "zimny", "czb", "kontrast", "kino", "retro", "noc", "jasny", "zywy", "pastel", "zloty", "zimowy", "sepia", "wyblakly", "mroczny", "dramat", "noir", "teal")
     val przejscie = listOf("brak", "przenikanie", "przesun", "wygladz", "zoom", "blysk", "kolo", "piksele", "rozmycie", "ciemnosc",
         "rozplyw", "zaslona_l", "zaslona_g", "wjazd_p", "wjazd_g", "kolo_zam", "skos", "radar", "sciskanie", "paski", "okno", "drzwi")
-    val styl = listOf("napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro")
+    val styl = listOf("napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro", "belka")
     val anim = listOf("zanik", "wjazd", "pop", "odbicie", "maszyna", "slowa", "brak")
     val poz = listOf("gora", "srodek", "dol")
+    val wyj = listOf("auto", "zanik", "zmniejsz", "powieksz", "rozmycie", "brak")
+    val nazwyWyj = mapOf("auto" to "Krótki zanik", "zanik" to "Powolny zanik", "zmniejsz" to "Zmniejszenie",
+        "powieksz" to "Powiększenie", "rozmycie" to "Rozmycie", "brak" to "Cięcie")
     val format = listOf("9x16", "4x5", "1x1", "16x9")
 
     private val znane = mapOf(
@@ -157,7 +161,7 @@ object Slowniki {
         "blysk" to "Błysk", "kolo" to "Koło", "ciemnosc" to "Ciemność", "rozplyw" to "Rozpływ", "zaslona_l" to "Zasłona w lewo",
         "zaslona_g" to "Zasłona w górę", "wjazd_p" to "Wjazd z prawej", "wjazd_g" to "Wjazd z góry", "kolo_zam" to "Koło zamykane",
         "sciskanie" to "Ściskanie", "bialy_pasek" to "Biały pasek", "czarny_pasek" to "Czarny pasek", "zolty" to "Żółty",
-        "cien" to "Cień", "gora" to "Góra", "srodek" to "Środek", "dol" to "Dół", "slowa" to "Słowa", "maszyna" to "Maszyna do pisania",
+        "cien" to "Cień", "belka" to "Belka (kto i funkcja)", "gora" to "Góra", "srodek" to "Środek", "dol" to "Dół", "slowa" to "Słowa", "maszyna" to "Maszyna do pisania",
     )
 
     fun nazwa(s: String): String = znane[s] ?: s.replace('_', ' ').replaceFirstChar { it.uppercase() }
