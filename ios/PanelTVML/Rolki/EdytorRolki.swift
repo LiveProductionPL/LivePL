@@ -53,6 +53,7 @@ struct EdytorRolki: View {
             switch a {
             case .filtr(let i): ArkuszFiltra(m: m, i: i).presentationDetents([.medium, .large])
             case .przejscie(let i): ArkuszPrzejscia(m: m, i: i).presentationDetents([.medium, .large])
+            case .kadr(let i): ArkuszKadru(m: m, i: i).presentationDetents([.height(330), .medium])
             case .ai: MontazAI(m: m).presentationDetents([.large])
             case .szablony: ArkuszSzablonow(m: m).presentationDetents([.medium, .large])
             }
@@ -223,7 +224,7 @@ struct EdytorRolki: View {
                     }
                     Narzedzie("Filtr", "camera.filters") { arkusz = .filtr(i) }
                     if i + 1 < m.projekt.klipy.count { Narzedzie("Przejście", "square.on.square") { arkusz = .przejscie(i) } }
-                    Narzedzie("Kadr", "crop") { m.zmien { $0.klipy[i].kadr = $0.klipy[i].kadr == "dopasuj" ? "wypelnij" : "dopasuj" } }
+                    Narzedzie("Kadr", "crop") { arkusz = .kadr(i) }
                     Narzedzie("Lustro", "arrow.left.and.right.righttriangle.left.righttriangle.right") { m.zmien { $0.klipy[i].lustro.toggle() } }
                     Narzedzie("W lewo", "arrow.left") { m.przesun(-1) }
                     Narzedzie("W prawo", "arrow.right") { m.przesun(1) }
@@ -880,9 +881,10 @@ extension Notification.Name {
 }
 
 enum Arkusz: Identifiable {
-    case filtr(Int), przejscie(Int), ai, szablony
+    case filtr(Int), przejscie(Int), kadr(Int), ai, szablony
     var id: String {
         switch self {
+        case .kadr(let i): return "k\(i)"
         case .szablony: return "sz"
         case .filtr(let i): return "f\(i)"
         case .przejscie(let i): return "p\(i)"
@@ -957,6 +959,53 @@ struct ArkuszFiltra: View {
             }
             guard let o else { return }
             for f in Filtry.filtry { podglady[f.id] = Filtry.podglad(o, f.id) }
+        }
+    }
+}
+
+/// Kadr klipu: wypełnij (z powiększeniem i przesunięciem) albo dopasuj (cały obraz na rozmytym tle). Podgląd zmienia się na żywo.
+struct ArkuszKadru: View {
+    @ObservedObject var m: EdytorModel
+    let i: Int
+    @Environment(\.dismiss) private var zamknij
+
+    private func wiazanie(_ kp: WritableKeyPath<Klip, Double>) -> Binding<Double> {
+        Binding(get: { m.projekt.klipy.indices.contains(i) ? m.projekt.klipy[i][keyPath: kp] : 0 },
+                set: { v in m.zmien(scal: "kadr\(i)") { $0.klipy[i][keyPath: kp] = v } })
+    }
+
+    var body: some View {
+        NavigationStack {
+            if m.projekt.klipy.indices.contains(i) {
+                let k = m.projekt.klipy[i]
+                VStack(spacing: 14) {
+                    Picker("Kadr", selection: Binding(get: { k.kadr }, set: { v in m.zmien { $0.klipy[i].kadr = v } })) {
+                        Text("Wypełnij kadr").tag("wypelnij")
+                        Text("Cały obraz").tag("dopasuj")
+                    }
+                    .pickerStyle(.segmented)
+                    if k.kadr == "dopasuj" {
+                        Text("Cały obraz na rozmytym tle — nic nie jest ucinane.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        suwak("Powiększenie", "plus.magnifyingglass", wiazanie(\.zoom), 1...3)
+                        suwak("W bok", "arrow.left.and.right", wiazanie(\.kx), -1...1)
+                        suwak("W pionie", "arrow.up.and.down", wiazanie(\.ky), -1...1)
+                        Button("Wyśrodkuj") { m.zmien { $0.klipy[i].zoom = 1; $0.klipy[i].kx = 0; $0.klipy[i].ky = 0 } }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .padding()
+                .navigationTitle("Kadr").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+            }
+        }
+    }
+
+    private func suwak(_ t: String, _ ikona: String, _ b: Binding<Double>, _ z: ClosedRange<Double>) -> some View {
+        HStack {
+            Label(t, systemImage: ikona).font(.subheadline).frame(width: 130, alignment: .leading)
+            Slider(value: b, in: z)
         }
     }
 }

@@ -15,8 +15,12 @@ struct Klip: Codable, Identifiable, Equatable {
     var ruch = "brak"
     var przejscie = "brak"
     var lustro = false
+    /// Kadrowanie (tylko „wypełnij”): powiększenie 1–3, przesunięcie -1…1 (lewo/góra … prawo/dół).
+    var zoom: Double = 1
+    var kx: Double = 0
+    var ky: Double = 0
 
-    enum CodingKeys: String, CodingKey { case m, od, koniec = "do", tempo, glos, filtr, kadr, ruch, przejscie, lustro }
+    enum CodingKeys: String, CodingKey { case m, od, koniec = "do", tempo, glos, filtr, kadr, ruch, przejscie, lustro, zoom, kx, ky }
 
     init(m: String, od: Double, koniec: Double, ruch: String = "brak") {
         self.m = m; self.od = od; self.koniec = koniec; self.ruch = ruch
@@ -34,6 +38,9 @@ struct Klip: Codable, Identifiable, Equatable {
         ruch = try c.decodeIfPresent(String.self, forKey: .ruch) ?? "brak"
         przejscie = try c.decodeIfPresent(String.self, forKey: .przejscie) ?? "brak"
         lustro = try c.decodeIfPresent(Bool.self, forKey: .lustro) ?? false
+        zoom = try c.decodeIfPresent(Double.self, forKey: .zoom) ?? 1
+        kx = try c.decodeIfPresent(Double.self, forKey: .kx) ?? 0
+        ky = try c.decodeIfPresent(Double.self, forKey: .ky) ?? 0
     }
 
     /// Długość na osi (z tempem).

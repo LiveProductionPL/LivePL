@@ -17,6 +17,9 @@ struct WarstwaKlipu {
     var dopasuj: Bool
     var lustro: Bool
     var ruch: String
+    var zoom: Double = 1
+    var kx: Double = 0
+    var ky: Double = 0
 }
 
 final class InstrukcjaPodgladu: NSObject, AVVideoCompositionInstructionProtocol {
@@ -139,7 +142,11 @@ enum Klatka {
                 .applyingFilter("CIColorControls", parameters: ["inputBrightness": -0.09, "inputSaturation": 1.1])
             obraz = wysrodkuj(src, s, w: R.width, h: R.height).composited(over: tlo)
         } else {
-            obraz = wysrodkuj(src, wyp, w: R.width, h: R.height)
+            // Jak na serwerze: wypełnienie × powiększenie, wycinek przesunięty (kx, ky: -1…1; ky>0 — niżej).
+            let k = wyp * CGFloat(max(1, w.zoom))
+            let ox = sz.width * k - R.width, oy = sz.height * k - R.height
+            obraz = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
+                .transformed(by: CGAffineTransform(translationX: -ox * (0.5 + CGFloat(w.kx) / 2), y: -oy * (0.5 - CGFloat(w.ky) / 2)))
         }
         obraz = obraz.cropped(to: rama)
         let p = CGFloat(max(0, min(1, (t - w.start) / max(0.1, w.dl))))
@@ -263,7 +270,8 @@ enum Podglad {
             let start = starty[i], dl = k.dlugosc
             var w: WarstwaKlipu?
             let opis = WarstwaKlipu(start: start, dl: dl, macierz: Filtry.macierz(k.filtr),
-                                    dopasuj: k.kadr == "dopasuj", lustro: k.lustro, ruch: k.ruch)
+                                    dopasuj: k.kadr == "dopasuj", lustro: k.lustro, ruch: k.ruch,
+                                    zoom: k.zoom, kx: k.kx, ky: k.ky)
             if let m = media[k.m] {
                 if m.typ == "wideo", let url = m.url {
                     let zasob = asset(url)
