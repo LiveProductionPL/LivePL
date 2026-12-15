@@ -19,8 +19,10 @@ struct Klip: Codable, Identifiable, Equatable {
     var zoom: Double = 1
     var kx: Double = 0
     var ky: Double = 0
+    /// Poprawa dźwięku na serwerze: brak | wiatr | szum | ai.
+    var czysc = "brak"
 
-    enum CodingKeys: String, CodingKey { case m, od, koniec = "do", tempo, glos, filtr, kadr, ruch, przejscie, lustro, zoom, kx, ky }
+    enum CodingKeys: String, CodingKey { case m, od, koniec = "do", tempo, glos, filtr, kadr, ruch, przejscie, lustro, zoom, kx, ky, czysc }
 
     init(m: String, od: Double, koniec: Double, ruch: String = "brak") {
         self.m = m; self.od = od; self.koniec = koniec; self.ruch = ruch
@@ -41,6 +43,7 @@ struct Klip: Codable, Identifiable, Equatable {
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom) ?? 1
         kx = try c.decodeIfPresent(Double.self, forKey: .kx) ?? 0
         ky = try c.decodeIfPresent(Double.self, forKey: .ky) ?? 0
+        czysc = try c.decodeIfPresent(String.self, forKey: .czysc) ?? "brak"
     }
 
     /// Długość na osi (z tempem).
@@ -93,6 +96,38 @@ struct Napis: Codable, Identifiable, Equatable {
     }
 }
 
+/// Dodatkowa ścieżka dźwięku: lektor nagrany w aplikacji albo druga muzyka / efekt z pliku.
+struct Dzwiek: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var m: String
+    /// Miejsce na osi rolki (s).
+    var at: Double
+    var od: Double = 0
+    var koniec: Double
+    var glos: Double = 1
+    var typ = "lektor"
+    var czysc = "brak"
+
+    enum CodingKeys: String, CodingKey { case m, at, od, koniec = "do", glos, typ, czysc }
+
+    init(m: String, at: Double, koniec: Double, typ: String) {
+        self.m = m; self.at = at; self.koniec = koniec; self.typ = typ
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        m = try c.decodeIfPresent(String.self, forKey: .m) ?? ""
+        at = try c.decodeIfPresent(Double.self, forKey: .at) ?? 0
+        od = try c.decodeIfPresent(Double.self, forKey: .od) ?? 0
+        koniec = try c.decodeIfPresent(Double.self, forKey: .koniec) ?? od + 5
+        glos = try c.decodeIfPresent(Double.self, forKey: .glos) ?? 1
+        typ = try c.decodeIfPresent(String.self, forKey: .typ) ?? "lektor"
+        czysc = try c.decodeIfPresent(String.self, forKey: .czysc) ?? "brak"
+    }
+
+    var dlugosc: Double { max(0.1, koniec - od) }
+}
+
 struct Muzyka: Codable, Equatable {
     var m = ""
     var glos: Double = 0.35
@@ -128,6 +163,7 @@ struct Projekt: Codable, Equatable {
     var klipy: [Klip] = []
     var napisy: [Napis] = []
     var muzyka = Muzyka()
+    var dzwieki: [Dzwiek] = []
     var intro = Intro()
     var koniec = Plansza()
 
@@ -141,6 +177,7 @@ struct Projekt: Codable, Equatable {
         klipy = try c.decodeIfPresent([Klip].self, forKey: .klipy) ?? []
         napisy = try c.decodeIfPresent([Napis].self, forKey: .napisy) ?? []
         muzyka = try c.decodeIfPresent(Muzyka.self, forKey: .muzyka) ?? Muzyka()
+        dzwieki = try c.decodeIfPresent([Dzwiek].self, forKey: .dzwieki) ?? []
         intro = try c.decodeIfPresent(Intro.self, forKey: .intro) ?? Intro()
         koniec = try c.decodeIfPresent(Plansza.self, forKey: .koniec) ?? Plansza()
     }

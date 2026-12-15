@@ -65,6 +65,12 @@ final class RolkiAPI {
         return j["ostrzezenie"] as? String
     }
 
+    /// Fala dźwięku policzona na serwerze (20 szczytów/s, 0–100) — nil, gdy jeszcze jej nie ma.
+    func fala(_ id: String, _ mid: String) async -> [Float]? {
+        guard let j = try? await wyslij(["op": "fala", "id": id, "mid": mid]), let f = j["fala"] as? [NSNumber], !f.isEmpty else { return nil }
+        return f.map { $0.floatValue / 100 }
+    }
+
     func usunMedia(_ id: String, _ mid: String) async {
         _ = try? await wyslij(["op": "usun_media", "id": id, "mid": mid])
     }

@@ -4,6 +4,7 @@
 // kompozytor miał obie klatki naraz. Napisy rysuje SwiftUI nad odtwarzaczem. Gotowy film i tak składa serwer (ffmpeg).
 import AVFoundation
 import CoreImage
+import SwiftUI
 import UIKit
 
 /// Jak narysować jeden klip (wszystko policzone z góry — kompozytor działa w tle).
@@ -292,7 +293,9 @@ enum Podglad {
                             x.trackID = tv.trackID
                             x.orientacja = orientacja((try? await src.load(.preferredTransform)) ?? .identity)
                             w = x
-                            glosy[i % 2].setVolume(Float(k.glos), at: ct(start))
+                            // Głośność na cały odcinek klipu (rampa o stałej wartości — pewniejsza niż sam punkt startu).
+                            glosy[i % 2].setVolumeRamp(fromStartVolume: Float(k.glos), toEndVolume: Float(k.glos),
+                                                       timeRange: CMTimeRange(start: ct(start), duration: ct(dl)))
                         } catch {}
                     }
                 } else if m.typ == "obraz", let z = await zdjecie(m) {
@@ -341,6 +344,20 @@ enum Podglad {
             }
         }
 
+        // Dodatkowe dźwięki (lektor, druga muzyka) w swoich miejscach na osi.
+        for d in p.dzwieki {
+            guard let md = media[d.m], let url = md.url, d.at < dlugosc.seconds,
+                  let sa = try? await Podglad.asset(url).loadTracks(withMediaType: .audio).first,
+                  let td = komp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            let cala = (try? await sa.load(.timeRange).duration) ?? .zero
+            let ile = CMTimeMinimum(CMTimeMinimum(ct(d.dlugosc), cala - ct(d.od)), dlugosc - ct(d.at))
+            guard ile > .zero else { continue }
+            try? td.insertTimeRange(CMTimeRange(start: ct(d.od), duration: ile), of: sa, at: ct(d.at))
+            let pd = AVMutableAudioMixInputParameters(track: td)
+            pd.setVolume(Float(d.glos), at: .zero)
+            glosy.append(pd)
+        }
+
         let R = p.rozmiar
         let vk = AVMutableVideoComposition()
         vk.customVideoCompositorClass = KompozytorPodgladu.self
@@ -353,6 +370,89 @@ enum Podglad {
         el.videoComposition = vk
         el.audioMix = mix
         return el
+    }
+}
+
+/// Fala dźwięku na oś czasu: 20 szczytów na sekundę (0…1). Plik z telefonu — liczona na miejscu; z serwera — op „fala”.
+@MainActor
+final class Fale: ObservableObject {
+    @Published private(set) var fale: [String: [Float]] = [:]
+    private var trwa: Set<String> = []
+    var api: RolkiAPI?
+    var rolka = ""
+
+    func fala(_ m: Media) -> [Float]? {
+        if let f = fale[m.id] { return f }
+        guard m.typ != "obraz", !trwa.contains(m.id) else { return nil }
+        trwa.insert(m.id)
+        let lokalny = m.lokalny, mid = m.id, api = api, rolka = rolka
+        Task {
+            var f: [Float]?
+            if let l = lokalny { f = await Fale.czytaj(l) }
+            if f == nil, let api { f = await api.fala(rolka, mid) }
+            if let f, !f.isEmpty { fale[mid] = f; trwa.remove(mid); return }
+            // serwer liczy falę w ciągu minuty po wgraniu — spróbujemy później
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            trwa.remove(mid)
+            objectWillChange.send()
+        }
+        return nil
+    }
+
+    nonisolated static func czytaj(_ url: URL) async -> [Float]? {
+        let asset = AVURLAsset(url: url)
+        guard let tr = try? await asset.loadTracks(withMediaType: .audio).first, let r = try? AVAssetReader(asset: asset) else { return nil }
+        let out = AVAssetReaderTrackOutput(track: tr, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ])
+        guard r.canAdd(out) else { return nil }
+        r.add(out)
+        guard r.startReading() else { return nil }
+        var wynik: [Float] = []
+        var szczyt: Int32 = 0, n = 0
+        while let sb = out.copyNextSampleBuffer() {
+            guard let bb = CMSampleBufferGetDataBuffer(sb) else { continue }
+            let dl = CMBlockBufferGetDataLength(bb)
+            var dane = Data(count: dl)
+            dane.withUnsafeMutableBytes { b in _ = CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: dl, destination: b.baseAddress!) }
+            dane.withUnsafeBytes { b in
+                for s in b.bindMemory(to: Int16.self) {
+                    let a = abs(Int32(s))
+                    if a > szczyt { szczyt = a }
+                    n += 1
+                    if n == 400 { wynik.append(min(1, sqrtf(Float(szczyt) / 32768))); szczyt = 0; n = 0 }
+                }
+            }
+        }
+        return wynik.isEmpty ? nil : wynik
+    }
+}
+
+/// Słupki fali dźwięku dla wycinka od–do (s) pliku.
+struct FalaWidok: View {
+    let szczyty: [Float]
+    let od: Double
+    let koniec: Double
+    var kolor: Color = .white.opacity(0.8)
+
+    var body: some View {
+        Canvas { c, s in
+            let a = max(0, Int(od * 20)), b = min(szczyty.count, Int((koniec * 20).rounded(.up)))
+            guard b > a, s.width > 0 else { return }
+            let n = b - a
+            let krok = max(1, Int((Double(n) / Double(max(1, s.width / 2.5))).rounded(.up)))
+            let dx = s.width / CGFloat(n) * CGFloat(krok)
+            var p = Path()
+            var x: CGFloat = 0, i = a
+            while i < b {
+                let v = szczyty[i..<min(b, i + krok)].max() ?? 0
+                let h = max(1, CGFloat(v) * s.height)
+                p.addRect(CGRect(x: x, y: (s.height - h) / 2, width: max(1, dx - 1), height: h))
+                x += dx; i += krok
+            }
+            c.fill(p, with: .color(kolor))
+        }
     }
 }
 

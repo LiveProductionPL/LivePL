@@ -9,6 +9,7 @@ enum Zaznaczenie: Equatable {
     case klip(Int)
     case napis(Int)
     case muzyka
+    case dzwiek(Int)
 }
 
 @MainActor
@@ -33,6 +34,7 @@ final class EdytorModel: ObservableObject {
     @Published var niedokonczone: [String] = []
     let gracz = AVPlayer()
     let miniatury = Miniatury()
+    let fale = Fale()
 
     private(set) var wczytano = false
     private var zmiany = 0          // licznik zmian projektu
@@ -53,6 +55,8 @@ final class EdytorModel: ObservableObject {
         self.api = RolkiAPI(token: token)
         // nowe miniatury odświeżają oś czasu
         miniatury.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subskrypcje)
+        fale.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subskrypcje)
+        fale.api = api; fale.rolka = id
         obserwator = gracz.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in
             MainActor.assumeIsolated {
                 guard let self, self.gra else { return }
@@ -145,7 +149,7 @@ final class EdytorModel: ObservableObject {
         projekt = p
         czas = min(czas, projekt.calosc)
         // napisy rysuje SwiftUI — podgląd składamy od nowa tylko przy zmianie klipów, muzyki albo formatu
-        if p.klipy != przed.klipy || p.muzyka != przed.muzyka || p.format != przed.format { przebuduj() }
+        if p.klipy != przed.klipy || p.muzyka != przed.muzyka || p.dzwieki != przed.dzwieki || p.format != przed.format { przebuduj() }
         zmiany += 1
         planujZapis()
     }
@@ -292,6 +296,7 @@ final class EdytorModel: ObservableObject {
         case .klip(let i)? where projekt.klipy.indices.contains(i): zmien { $0.klipy.remove(at: i) }
         case .napis(let i)? where projekt.napisy.indices.contains(i): zmien { $0.napisy.remove(at: i) }
         case .muzyka?: zmien { $0.muzyka.m = "" }
+        case .dzwiek(let i)? where projekt.dzwieki.indices.contains(i): zmien { $0.dzwieki.remove(at: i) }
         default: break
         }
         zaznaczenie = nil
@@ -305,6 +310,9 @@ final class EdytorModel: ObservableObject {
         case .napis(let i)? where projekt.napisy.indices.contains(i):
             zmien { var n = $0.napisy[i]; n.id = UUID(); let d = n.koniec - n.od; n.od = n.koniec; n.koniec = n.od + d; $0.napisy.append(n) }
             zaznaczenie = .napis(projekt.napisy.count - 1)
+        case .dzwiek(let i)? where projekt.dzwieki.indices.contains(i):
+            zmien { var d = $0.dzwieki[i]; d.id = UUID(); d.at += d.dlugosc; $0.dzwieki.append(d) }
+            zaznaczenie = .dzwiek(projekt.dzwieki.count - 1)
         default: break
         }
     }
@@ -365,6 +373,25 @@ final class EdytorModel: ObservableObject {
         if !wysylkaTrwa { Task { await wysylaj() } }
     }
 
+    /// Lektor nagrany w telefonie albo dźwięk z pliku: ścieżka od miejsca `at` na osi, wysyłka jak klipy.
+    func dodajDzwiek(plik: URL, at: Double, typ: String, nazwa: String, czysc: String = "brak", dlugosc: Double? = nil) async {
+        guard wczytano else { return }
+        var dl = dlugosc ?? 0
+        if dl <= 0 { dl = (try? await AVURLAsset(url: plik).load(.duration).seconds) ?? 0 }
+        guard dl > 0.2 else { blad = "Nie da się odczytać tego dźwięku."; return }
+        let mid = RolkiAPI.nowyMid()
+        var md = Media(id: mid, typ: "audio", nazwa: nazwa, dlugosc: dl)
+        md.lokalny = plik
+        media[mid] = md
+        wysylanie[mid] = 0
+        var d = Dzwiek(m: mid, at: max(0, at), koniec: dl, typ: typ)
+        d.czysc = czysc
+        zmien { $0.dzwieki.append(d) }
+        zaznaczenie = .dzwiek(projekt.dzwieki.count - 1)
+        kolejka.append((mid, plik, "audio", nazwa, dl))
+        if !wysylkaTrwa { Task { await wysylaj() } }
+    }
+
     private func wysylaj() async {
         wysylkaTrwa = true
         defer { wysylkaTrwa = false }
@@ -396,8 +423,8 @@ final class EdytorModel: ObservableObject {
     }
 
     private func usunKlipyPliku(_ mid: String) {
-        guard projekt.klipy.contains(where: { $0.m == mid }) else { return }
-        zmien { $0.klipy.removeAll { $0.m == mid } }
+        guard projekt.klipy.contains(where: { $0.m == mid }) || projekt.dzwieki.contains(where: { $0.m == mid }) else { return }
+        zmien { $0.klipy.removeAll { $0.m == mid }; $0.dzwieki.removeAll { $0.m == mid } }
         zaznaczenie = nil
     }
 

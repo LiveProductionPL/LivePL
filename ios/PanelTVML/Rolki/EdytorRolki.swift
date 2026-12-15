@@ -15,8 +15,11 @@ struct EdytorRolki: View {
     @State private var suwak: Suwak?
     @State private var galeria = false
     @State private var arkusz: Arkusz?
+    @State private var lektor = false
+    @State private var plikDzwieku = false
+    @State private var poprawa: Zaznaczenie?
 
-    enum Suwak: String, Identifiable { case tempo, glos, muzyka; var id: String { rawValue } }
+    enum Suwak: String, Identifiable { case tempo, glos, muzyka, glosWszystkie, dzwiek; var id: String { rawValue } }
 
     /// Nowa rolka AI z panelu — od razu montaż AI.
     var odAI = false
@@ -34,7 +37,7 @@ struct EdytorRolki: View {
             ekran
             sterowanie
             OsCzasu(m: m)
-                .frame(height: 176)
+                .frame(height: min(250, m.ukladOsi.wysokosc))
             pasek
         }
         .background(Color(red: 0.05, green: 0.06, blue: 0.08).ignoresSafeArea())
@@ -61,7 +64,30 @@ struct EdytorRolki: View {
         .onReceive(NotificationCenter.default.publisher(for: .pokazPrzejscie)) { n in
             if let i = n.object as? Int { arkusz = .przejscie(i) }
         }
-        .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(220)]) }
+        .sheet(item: $suwak) { s in ArkuszSuwaka(m: m, rodzaj: s).presentationDetents([.height(s == .glos ? 270 : 220)]) }
+        .sheet(isPresented: $lektor) { NagrywanieLektora(m: m).presentationDetents([.height(380)]).interactiveDismissDisabled() }
+        .fileImporter(isPresented: $plikDzwieku, allowedContentTypes: [.audio]) { wynik in
+            guard case .success(let url) = wynik else { return }
+            let dostep = url.startAccessingSecurityScopedResource()
+            defer { if dostep { url.stopAccessingSecurityScopedResource() } }
+            let cel = FileManager.default.temporaryDirectory.appendingPathComponent("dzwiek-\(UUID().uuidString).\(url.pathExtension.isEmpty ? "m4a" : url.pathExtension)")
+            guard (try? FileManager.default.copyItem(at: url, to: cel)) != nil else { m.blad = "Nie udało się otworzyć pliku."; return }
+            let t = m.czas
+            Task { await m.dodajDzwiek(plik: cel, at: t, typ: "muzyka", nazwa: url.deletingPathExtension().lastPathComponent) }
+        }
+        .confirmationDialog("Popraw dźwięk", isPresented: Binding(get: { poprawa != nil }, set: { if !$0 { poprawa = nil } }), titleVisibility: .visible) {
+            ForEach([("ai", "Mowa AI — usuń wszystko poza głosem"), ("wiatr", "Wiatr i podmuchy"), ("szum", "Szum i buczenie"), ("brak", "Bez poprawy")], id: \.0) { c in
+                Button(c.1) {
+                    switch poprawa {
+                    case .klip(let i)?: m.zmien { $0.klipy[i].czysc = c.0 }
+                    case .dzwiek(let i)?: m.zmien { $0.dzwieki[i].czysc = c.0 }
+                    default: break
+                    }
+                    if c.0 != "brak" { m.pokaz("Poprawa dźwięku będzie słychać w gotowym filmie.") }
+                    poprawa = nil
+                }
+            }
+        } message: { Text("Serwer oczyści dźwięk przy tworzeniu filmu.") }
         .alert("Studio", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(m.blad ?? "") }
@@ -221,6 +247,8 @@ struct EdytorRolki: View {
                     if !obraz {
                         Narzedzie("Prędkość", "speedometer") { suwak = .tempo }
                         Narzedzie("Głośność", "speaker.wave.2") { suwak = .glos }
+                        let cz = m.projekt.klipy.indices.contains(i) ? m.projekt.klipy[i].czysc : "brak"
+                        Narzedzie(cz == "brak" ? "Popraw dźwięk" : "Dźwięk ✓", "waveform.badge.magnifyingglass") { poprawa = .klip(i) }
                     }
                     Narzedzie("Filtr", "camera.filters") { arkusz = .filtr(i) }
                     if i + 1 < m.projekt.klipy.count { Narzedzie("Przejście", "square.on.square") { arkusz = .przejscie(i) } }
@@ -240,6 +268,13 @@ struct EdytorRolki: View {
                     Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
                 case .muzyka?:
                     Narzedzie("Głośność", "speaker.wave.2") { suwak = .muzyka }
+                    Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
+                case .dzwiek(let i)?:
+                    Narzedzie("Głośność", "speaker.wave.2") { suwak = .dzwiek }
+                    let cz = m.projekt.dzwieki.indices.contains(i) ? m.projekt.dzwieki[i].czysc : "brak"
+                    Narzedzie(cz == "brak" ? "Popraw dźwięk" : "Dźwięk ✓", "waveform.badge.magnifyingglass") { poprawa = .dzwiek(i) }
+                    Narzedzie("Do głowicy", "arrow.right.to.line") { let t = m.czas; m.zmien { $0.dzwieki[i].at = t } }
+                    Narzedzie("Duplikuj", "plus.square.on.square") { m.duplikuj() }
                     Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
                 case nil:
                     Narzedzie("Montaż AI", "sparkles", kolor: .purple) { m.pauza(); arkusz = .ai }
@@ -263,6 +298,9 @@ struct EdytorRolki: View {
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
                     Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); galeria = true }
+                    Narzedzie("Nagraj głos", "mic.fill", kolor: .orange) { m.pauza(); lektor = true }
+                    Narzedzie("Dźwięk z pliku", "waveform.badge.plus") { m.pauza(); plikDzwieku = true }
+                    if !m.projekt.klipy.isEmpty { Narzedzie("Głośność klipów", "speaker.wave.2.circle") { suwak = .glosWszystkie } }
                 }
             }
             .padding(.horizontal, 6)
@@ -321,8 +359,10 @@ struct OsCzasu: View {
                     ZStack(alignment: .topLeading) {
                         Skala(px: m.px, calosc: m.projekt.calosc).frame(width: szer, height: 18, alignment: .topLeading).offset(y: 4)
                         SciezkaKlipow(m: m).frame(width: szer, height: 62, alignment: .topLeading).offset(y: 26)
-                        SciezkaNapisow(m: m).frame(width: szer, height: 30, alignment: .topLeading).offset(y: 96)
-                        SciezkaMuzyki(m: m, szer: szer).frame(width: szer, height: 30, alignment: .topLeading).offset(y: 134)
+                        let u = m.ukladOsi
+                        SciezkaNapisow(m: m).frame(width: szer, height: max(30, u.muzyka - 96), alignment: .topLeading).offset(y: 96)
+                        SciezkaMuzyki(m: m, szer: szer).frame(width: szer, height: 30, alignment: .topLeading).offset(y: u.muzyka)
+                        SciezkaDzwiekow(m: m).frame(width: szer, height: max(30, u.wysokosc - u.dzwieki), alignment: .topLeading).offset(y: u.dzwieki)
                     }
                     .frame(width: szer, height: g.size.height, alignment: .topLeading)
                     .padding(.horizontal, pol)
@@ -421,7 +461,21 @@ struct BlokKlipu: View {
         let zazn = m.zaznaczenie == .klip(i)
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                miniatury(g.size.width)
+                VStack(spacing: 0) {
+                    miniatury(g.size.width, wysokosc: m.media[k.m]?.typ == "obraz" ? 62 : 42)
+                    if m.media[k.m]?.typ != "obraz" {
+                        ZStack {
+                            Color(red: 0.07, green: 0.2, blue: 0.3)
+                            if let md = m.media[k.m], let f = m.fale.fala(md) {
+                                FalaWidok(szczyty: f, od: k.od, koniec: k.koniec,
+                                          kolor: k.glos <= 0.01 ? .gray.opacity(0.4) : Color(red: 0.45, green: 0.8, blue: 1).opacity(0.9))
+                                    .padding(.vertical, 2)
+                            }
+                            if k.glos <= 0.01 { Image(systemName: "speaker.slash.fill").font(.system(size: 10)).foregroundStyle(.white) }
+                        }
+                        .frame(height: 20)
+                    }
+                }
                 if let w = m.wysylanie[k.m] {
                     Color.black.opacity(0.5)
                     ProgressView(value: w).tint(.yellow).padding(.horizontal, 8).frame(maxHeight: .infinity)
@@ -439,7 +493,7 @@ struct BlokKlipu: View {
         }
     }
 
-    private func miniatury(_ w: CGFloat) -> some View {
+    private func miniatury(_ w: CGFloat, wysokosc: CGFloat) -> some View {
         let n = max(1, Int(w / 46))
         return HStack(spacing: 0) {
             ForEach(0..<n, id: \.self) { j in
@@ -450,7 +504,7 @@ struct BlokKlipu: View {
                         Color(white: 0.15)
                     }
                 }
-                .frame(width: w / CGFloat(n), height: 62).clipped()
+                .frame(width: w / CGFloat(n), height: wysokosc).clipped()
             }
         }
     }
@@ -490,15 +544,16 @@ struct SciezkaNapisow: View {
     @ObservedObject var m: EdytorModel
     @State private var przesuniecie: CGFloat = 0
     var body: some View {
+        let rz = m.rzedyNapisow
         ZStack(alignment: .topLeading) {
             ForEach(Array(m.projekt.napisy.enumerated()), id: \.element.id) { i, n in
                 let zazn = m.zaznaczenie == .napis(i)
                 Text("T  " + n.t).font(.system(size: 11, weight: .bold)).lineLimit(1)
                     .padding(.horizontal, 8)
-                    .frame(width: max(16, CGFloat(n.koniec - n.od) * m.px - 2), height: 28, alignment: .leading)
+                    .frame(width: max(16, CGFloat(n.koniec - n.od) * m.px - 2), height: 26, alignment: .leading)
                     .background(Color(red: 0.43, green: 0.16, blue: 0.85), in: RoundedRectangle(cornerRadius: 7))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(zazn ? .white : .clear, lineWidth: 2))
-                    .offset(x: CGFloat(n.od) * m.px + (zazn ? przesuniecie : 0))
+                    .offset(x: CGFloat(n.od) * m.px + (zazn ? przesuniecie : 0), y: CGFloat(rz.indices.contains(i) ? rz[i] : 0) * 30)
                     .onTapGesture { m.zaznaczenie = zazn ? nil : .napis(i) }
                     .highPriorityGesture(zazn ? przesuwanie(i) : nil)
             }
@@ -517,6 +572,73 @@ struct SciezkaNapisow: View {
                     p.napisy[i].od = max(0, min(max(0, p.calosc - 0.2), p.napisy[i].od + dt))
                     p.napisy[i].koniec = p.napisy[i].od + d
                 }
+            }
+    }
+}
+
+/// Rzędy na osi: elementy nachodzące na siebie w czasie idą do kolejnych rzędów.
+func rzedyOsi(_ z: [(Double, Double)]) -> [Int] {
+    var konce: [Double] = []
+    return z.map { t in
+        let (a, b) = t
+        if let r = konce.firstIndex(where: { $0 <= a + 0.01 }) { konce[r] = b; return r }
+        konce.append(b); return konce.count - 1
+    }
+}
+
+extension EdytorModel {
+    var rzedyNapisow: [Int] { rzedyOsi(projekt.napisy.map { ($0.od, $0.koniec) }) }
+    var rzedyDzwiekow: [Int] { rzedyOsi(projekt.dzwieki.map { ($0.at, $0.at + $0.dlugosc) }) }
+    /// Położenie ścieżek: napisy od 96 (rzędy po 30), muzyka, dodatkowe dźwięki; całkowita wysokość osi.
+    var ukladOsi: (muzyka: CGFloat, dzwieki: CGFloat, wysokosc: CGFloat) {
+        let nr = CGFloat(max(1, (rzedyNapisow.max() ?? -1) + 1))
+        let muz: CGFloat = 96 + 30 * nr + 4
+        let dz = muz + (projekt.muzyka.m.isEmpty ? 0 : 34)
+        let dr = CGFloat((rzedyDzwiekow.max() ?? -1) + 1)
+        return (muz, dz, max(176, dz + 30 * dr + 8))
+    }
+}
+
+/// Lektor i dodatkowe dźwięki: bloki z falą; zaznaczony przesuwa się palcem.
+struct SciezkaDzwiekow: View {
+    @ObservedObject var m: EdytorModel
+    @State private var przesuniecie: CGFloat = 0
+    var body: some View {
+        let rz = m.rzedyDzwiekow
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(m.projekt.dzwieki.enumerated()), id: \.element.id) { i, d in
+                let zazn = m.zaznaczenie == .dzwiek(i)
+                let lektor = d.typ == "lektor"
+                ZStack(alignment: .leading) {
+                    if let md = m.media[d.m], let f = m.fale.fala(md) {
+                        FalaWidok(szczyty: f, od: d.od, koniec: d.koniec, kolor: .white.opacity(0.35)).padding(.vertical, 3)
+                    }
+                    HStack(spacing: 4) {
+                        Image(systemName: lektor ? "mic.fill" : "music.note")
+                        Text(lektor ? "Lektor" : (m.media[d.m]?.nazwa ?? "Dźwięk")).lineLimit(1)
+                        if d.czysc != "brak" { Image(systemName: "sparkles") }
+                        if let w = m.wysylanie[d.m] { ProgressView(value: w).tint(.white).frame(width: 30) }
+                    }
+                    .font(.system(size: 11, weight: .bold)).padding(.horizontal, 6)
+                }
+                .frame(width: max(16, CGFloat(d.dlugosc) * m.px - 2), height: 26, alignment: .leading)
+                .background(lektor ? Color(red: 0.8, green: 0.42, blue: 0.1) : Color(red: 0.05, green: 0.45, blue: 0.5), in: RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(zazn ? .white : .clear, lineWidth: 2))
+                .offset(x: CGFloat(d.at) * m.px + (zazn ? przesuniecie : 0), y: CGFloat(rz.indices.contains(i) ? rz[i] : 0) * 30)
+                .onTapGesture { m.zaznaczenie = zazn ? nil : .dzwiek(i) }
+                .highPriorityGesture(zazn ? przesuwanie(i) : nil)
+            }
+        }
+    }
+
+    private func przesuwanie(_ i: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { v in przesuniecie = v.translation.width }
+            .onEnded { v in
+                przesuniecie = 0
+                let dt = Double(v.translation.width / m.px)
+                m.zmien { p in p.dzwieki[i].at = max(0, min(max(0, p.calosc - 0.2), p.dzwieki[i].at + dt)) }
             }
     }
 }
@@ -825,18 +947,41 @@ struct ArkuszSuwaka: View {
             Text(tytul).font(.headline)
             Text(String(format: rodzaj == .tempo ? "%.2f×" : "%.0f%%", rodzaj == .tempo ? w : w * 100)).font(.title2.monospacedDigit().bold())
             Slider(value: $w, in: zakres, onEditingChanged: { edycja in if !edycja { zatwierdz() } })
+            if rodzaj == .glos || rodzaj == .glosWszystkie {
+                HStack {
+                    Button("Wycisz") { w = 0; zatwierdz() }.buttonStyle(.bordered)
+                    Button("100%") { w = 1; zatwierdz() }.buttonStyle(.bordered)
+                    if rodzaj == .glos {
+                        Button("Dla wszystkich klipów") {
+                            let v = (w * 100).rounded() / 100
+                            m.zmien { p in for j in p.klipy.indices { p.klipy[j].glos = v } }
+                            m.pokaz("Głośność \(Int(v * 100))% we wszystkich klipach.")
+                        }.buttonStyle(.borderedProminent)
+                    }
+                }
+            }
         }
         .padding(24)
         .onAppear { w = biezaca }
     }
 
-    private var tytul: String { rodzaj == .tempo ? "Prędkość klipu" : rodzaj == .glos ? "Głośność nagrania" : "Głośność muzyki" }
-    private var zakres: ClosedRange<Double> { rodzaj == .tempo ? 0.25...4 : rodzaj == .glos ? 0...2 : 0...1.5 }
+    private var tytul: String {
+        switch rodzaj {
+        case .tempo: return "Prędkość klipu"
+        case .glos: return "Głośność nagrania"
+        case .glosWszystkie: return "Głośność wszystkich klipów"
+        case .dzwiek: return "Głośność ścieżki"
+        case .muzyka: return "Głośność muzyki"
+        }
+    }
+    private var zakres: ClosedRange<Double> { rodzaj == .tempo ? 0.25...4 : rodzaj == .muzyka ? 0...1.5 : 0...2 }
     private var biezaca: Double {
         switch rodzaj {
         case .tempo: return m.zaznaczonyKlip.map { m.projekt.klipy[$0].tempo } ?? 1
         case .glos: return m.zaznaczonyKlip.map { m.projekt.klipy[$0].glos } ?? 1
         case .muzyka: return m.projekt.muzyka.glos
+        case .glosWszystkie: return m.projekt.klipy.first?.glos ?? 1
+        case .dzwiek: if case .dzwiek(let i)? = m.zaznaczenie, m.projekt.dzwieki.indices.contains(i) { return m.projekt.dzwieki[i].glos }; return 1
         }
     }
     private func zatwierdz() {
@@ -845,6 +990,8 @@ struct ArkuszSuwaka: View {
         case .tempo: if let i = m.zaznaczonyKlip { m.zmien { $0.klipy[i].tempo = v } }
         case .glos: if let i = m.zaznaczonyKlip { m.zmien { $0.klipy[i].glos = v } }
         case .muzyka: m.zmien { $0.muzyka.glos = v }
+        case .glosWszystkie: m.zmien { p in for j in p.klipy.indices { p.klipy[j].glos = v } }
+        case .dzwiek: if case .dzwiek(let i)? = m.zaznaczenie, m.projekt.dzwieki.indices.contains(i) { m.zmien { $0.dzwieki[i].glos = v } }
         }
     }
 }
@@ -961,6 +1108,99 @@ struct ArkuszFiltra: View {
             for f in Filtry.filtry { podglady[f.id] = Filtry.podglad(o, f.id) }
         }
     }
+}
+
+/// Nagrywanie lektora: podgląd gra bez dźwięku (żeby nie wszedł w mikrofon), głos trafia na oś od miejsca głowicy.
+struct NagrywanieLektora: View {
+    @ObservedObject var m: EdytorModel
+    @Environment(\.dismiss) private var zamknij
+    @State private var rejestrator: AVAudioRecorder?
+    @State private var start: Double = 0
+    @State private var czasNagr: Double = 0
+    @State private var poziom: CGFloat = 0
+    @State private var czysc = "ai"
+    @State private var blad: String?
+    private let zegar = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        let nagrywa = rejestrator != nil
+        VStack(spacing: 16) {
+            HStack {
+                Button("Anuluj") { anuluj() }.disabled(nagrywa)
+                Spacer()
+                Text("Nagraj głos").font(.headline)
+                Spacer()
+                Text("Anuluj").hidden()
+            }
+            Text(nagrywa ? "Nagrywam — od \(String(format: "%.1f", start)) s rolki" : "Głos zacznie się w miejscu głowicy (\(String(format: "%.1f", m.czas)) s).")
+                .font(.footnote).foregroundStyle(.secondary)
+            Text(String(format: "%.1f s", czasNagr)).font(.system(size: 40, weight: .bold).monospacedDigit())
+            GeometryReader { g in
+                Capsule().fill(.white.opacity(0.12))
+                    .overlay(alignment: .leading) { Capsule().fill(poziom > 0.85 ? .red : .green).frame(width: g.size.width * poziom) }
+            }
+            .frame(height: 8)
+            Picker("Poprawa", selection: $czysc) {
+                Text("Mowa AI").tag("ai"); Text("Wiatr").tag("wiatr"); Text("Szum").tag("szum"); Text("Bez").tag("brak")
+            }
+            .pickerStyle(.segmented)
+            Button { nagrywa ? zakoncz() : Task { await zacznij() } } label: {
+                ZStack {
+                    Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
+                    if nagrywa { RoundedRectangle(cornerRadius: 6).fill(.red).frame(width: 30, height: 30) }
+                    else { Circle().fill(.red).frame(width: 62, height: 62) }
+                }
+            }
+            .buttonStyle(.plain)
+            if let blad { Text(blad).font(.footnote).foregroundStyle(.red) }
+        }
+        .padding(20)
+        .onReceive(zegar) { _ in
+            guard let r = rejestrator else { return }
+            czasNagr = r.currentTime
+            r.updateMeters()
+            poziom = CGFloat(max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 50)))
+        }
+        .onDisappear { if rejestrator != nil { zakoncz() } }
+    }
+
+    private func zacznij() async {
+        guard await AVAudioApplication.requestRecordPermission() else {
+            blad = "Brak zgody na mikrofon — włącz ją w Ustawieniach → Panel TVML."; return
+        }
+        let s = AVAudioSession.sharedInstance()
+        do {
+            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            try s.setActive(true)
+        } catch { blad = "Mikrofon jest zajęty."; return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lektor-\(UUID().uuidString).m4a")
+        let ust: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+                                  AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue, AVEncoderBitRateKey: 128000]
+        guard let r = try? AVAudioRecorder(url: url, settings: ust) else { blad = "Nie udało się włączyć nagrywania."; return }
+        r.isMeteringEnabled = true
+        start = m.czas
+        m.gracz.isMuted = true
+        guard r.record() else { blad = "Nie udało się włączyć nagrywania."; m.gracz.isMuted = false; return }
+        rejestrator = r
+        if !m.gra { m.graj() }
+    }
+
+    private func zakoncz() {
+        guard let r = rejestrator else { return }
+        let dl = r.currentTime
+        r.stop()
+        rejestrator = nil
+        m.pauza()
+        m.gracz.isMuted = false
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        if dl > 0.3 {
+            let url = r.url, t = start, c = czysc
+            Task { await m.dodajDzwiek(plik: url, at: t, typ: "lektor", nazwa: "Lektor", czysc: c, dlugosc: dl) }
+        }
+        zamknij()
+    }
+
+    private func anuluj() { zamknij() }
 }
 
 /// Kadr klipu: wypełnij (z powiększeniem i przesunięciem) albo dopasuj (cały obraz na rozmytym tle). Podgląd zmienia się na żywo.
