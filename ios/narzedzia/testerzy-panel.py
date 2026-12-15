@@ -68,6 +68,12 @@ def main():
         print(f"::warning::Nie znalazłem aplikacji {BUNDLE} ({s})")
         return
     app = d["data"][0]["id"]
+    s3, u = api("GET", f"/apps/{app}/buildUploads?limit=6&sort=-uploadedDate")
+    print(f"Wysyłki ({s3}):")
+    for x in u.get("data", []):
+        at = x["attributes"]
+        print(f"Wysyłka {at.get('cfBundleVersion')}: {json.dumps(at.get('state'), ensure_ascii=False)[:600]}")
+    if s3 != 200: print(json.dumps(u, ensure_ascii=False)[:500])
     # Stan ostatnich budów (czy Apple je przetworzył) — do sprawdzania, gdy wersja nie pojawia się w TestFlight.
     s2, b = api("GET", f"/builds?filter[app]={app}&sort=-uploadedDate&limit=6&include=buildBetaDetail")
     det = {x["id"]: x["attributes"] for x in b.get("included", []) if x.get("type") == "buildBetaDetails"}
