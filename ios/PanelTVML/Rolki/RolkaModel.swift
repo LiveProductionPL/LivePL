@@ -192,8 +192,11 @@ struct Media: Codable, Identifiable, Equatable {
     var src: String
     /// Plik z telefonu przed wysłaniem — podgląd gra go od razu (nie wysyłany na serwer).
     var lokalny: URL?
+    /// Naprawa uszkodzonego klipu na serwerze: "" | kolejka | trwa | gotowa | blad.
+    var naprawa = ""
+    var naprawaBlad = ""
 
-    enum CodingKeys: String, CodingKey { case id, typ, nazwa, gotowy, dlugosc, src }
+    enum CodingKeys: String, CodingKey { case id, typ, nazwa, gotowy, dlugosc, src, naprawa, naprawaBlad = "naprawa_blad" }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -203,6 +206,8 @@ struct Media: Codable, Identifiable, Equatable {
         gotowy = try c.decodeIfPresent(Bool.self, forKey: .gotowy) ?? false
         dlugosc = try c.decodeIfPresent(Double.self, forKey: .dlugosc) ?? 0
         src = try c.decodeIfPresent(String.self, forKey: .src) ?? ""
+        naprawa = try c.decodeIfPresent(String.self, forKey: .naprawa) ?? ""
+        naprawaBlad = try c.decodeIfPresent(String.self, forKey: .naprawaBlad) ?? ""
     }
 
     init(id: String, typ: String, nazwa: String, dlugosc: Double) {

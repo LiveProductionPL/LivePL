@@ -80,6 +80,36 @@ final class EdytorModel: ObservableObject {
         laduje = false
     }
 
+    /// Klipy w naprawie (id mediów) — przycisk pokazuje postęp.
+    @Published var naprawiane: Set<String> = []
+
+    /// Naprawa uszkodzonego klipu: serwer przekodowuje plik na czysty MP4 (pomija zepsute fragmenty), potem podgląd gra nowy plik.
+    func napraw(_ i: Int) async {
+        guard projekt.klipy.indices.contains(i) else { return }
+        let mid = projekt.klipy[i].m
+        guard !naprawiane.contains(mid) else { return }
+        pauza()
+        do { _ = try await api.wyslij(["op": "napraw", "id": id, "mid": mid]) }
+        catch { blad = error.localizedDescription; return }
+        naprawiane.insert(mid)
+        pokaz("Naprawiam klip na serwerze — zwykle do minuty.")
+        defer { naprawiane.remove(mid) }
+        for _ in 0..<300 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let r = try? await api.wczytaj(id), let md = r.media?.first(where: { $0.id == mid }) else { continue }
+            if md.naprawa == "gotowa" {
+                media[mid] = md
+                przebuduj()
+                pokaz("Klip naprawiony.")
+                return
+            }
+            if md.naprawa == "blad" {
+                blad = md.naprawaBlad.isEmpty ? "Tego pliku nie da się naprawić — nagraj albo wgraj go jeszcze raz." : md.naprawaBlad
+                return
+            }
+        }
+    }
+
     func pokaz(_ tekst: String) {
         komunikat = tekst
         komunikatTask?.cancel()

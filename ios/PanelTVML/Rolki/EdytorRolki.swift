@@ -228,6 +228,10 @@ struct EdytorRolki: View {
                     Narzedzie("W lewo", "arrow.left") { m.przesun(-1) }
                     Narzedzie("W prawo", "arrow.right") { m.przesun(1) }
                     Narzedzie("Duplikuj", "plus.square.on.square") { m.duplikuj() }
+                    if !obraz, m.projekt.klipy.indices.contains(i) {
+                        let mid = m.projekt.klipy[i].m
+                        Narzedzie(m.naprawiane.contains(mid) ? "Naprawiam…" : "Napraw", "bandage") { Task { await m.napraw(i) } }
+                    }
                     Narzedzie("Usuń", "trash", kolor: .red) { m.usun() }
                 case .napis?:
                     Narzedzie("Edytuj", "character.cursor.ibeam") { edytujNapis = true }
@@ -967,15 +971,30 @@ struct ArkuszPrzejscia: View {
         NavigationStack {
             ScrollView {
                 if m.projekt.klipy.indices.contains(i) {
-                    Text("Między klipem \(i + 1) a \(i + 2). Stuknij, żeby zobaczyć w podglądzie.")
-                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
-                    Kafelki(opcje: Filtry.przejscia.map { ($0.id, $0.nazwa) },
-                            wybrana: Binding(get: { m.projekt.klipy.indices.contains(i) ? m.projekt.klipy[i].przejscie : "brak" },
-                                             set: { v in
-                                                 m.zmien { $0.klipy[i].przejscie = v }
-                                                 if v != "brak" { m.pokazPrzejscie(i) }
-                                             }))
-                        .padding()
+                    Text("Między klipem \(i + 1) a \(i + 2). Każdy kafelek pokazuje przejście na Twoich klipach — stuknij, żeby wybrać.")
+                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.top, 8)
+                    let wybrana = m.projekt.klipy[i].przejscie
+                    let a = klatka(i, koniec: true), b = klatka(i + 1, koniec: false)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 10) {
+                        ForEach(Filtry.przejscia, id: \.id) { p in
+                            Button {
+                                m.zmien { $0.klipy[i].przejscie = p.id }
+                                if p.id != "brak" { m.pokazPrzejscie(i) }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    PodgladPrzejscia(id: p.id, a: a, b: b)
+                                        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(wybrana == p.id ? Color.yellow : Color.clear, lineWidth: 3))
+                                    Text(p.nazwa).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                        .foregroundStyle(wybrana == p.id ? Color.yellow : Color.primary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding()
                     Button("To przejście między wszystkimi klipami") {
                         let v = m.projekt.klipy[i].przejscie
                         m.zmien { p in for j in p.klipy.indices.dropLast() { p.klipy[j].przejscie = v } }
@@ -986,6 +1005,102 @@ struct ArkuszPrzejscia: View {
             }
             .navigationTitle("Przejście").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+        }
+    }
+
+    /// Ostatnia klatka klipu (koniec) albo pierwsza (początek) — z pamięci miniatur osi czasu.
+    private func klatka(_ j: Int, koniec: Bool) -> UIImage? {
+        guard m.projekt.klipy.indices.contains(j) else { return nil }
+        let k = m.projekt.klipy[j]
+        guard let md = m.media[k.m] else { return nil }
+        return m.miniatury.obraz(md, md.typ == "obraz" ? 0 : (koniec ? max(k.od, k.koniec - 0.3) : k.od + 0.2))
+    }
+}
+
+/// Zapętlony podgląd przejścia na dwóch klatkach (A → B): 0,5 s A, 0,8 s przejście, 0,5 s B. Przybliża efekty z serwera (xfade).
+struct PodgladPrzejscia: View {
+    let id: String
+    let a: UIImage?
+    let b: UIImage?
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let c = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8)
+            let p = CGFloat(min(1, max(0, (c - 0.5) / 0.8)))
+            let e = p * p * (3 - 2 * p)   // łagodne wejście i wyjście
+            GeometryReader { g in
+                efekt(e, g.size)
+            }
+        }
+    }
+
+    private func obraz(_ o: UIImage?, _ zapas: Color) -> some View {
+        ZStack {
+            zapas
+            if let o { Image(uiImage: o).resizable().scaledToFill() }
+        }
+        .clipped()
+    }
+
+    private var A: some View { obraz(a, Color(red: 0.25, green: 0.35, blue: 0.55)) }
+    private var B: some View { obraz(b, Color(red: 0.75, green: 0.55, blue: 0.2)) }
+
+    @ViewBuilder private func efekt(_ e: CGFloat, _ r: CGSize) -> some View {
+        let w = r.width, h = r.height
+        switch id {
+        case "brak":
+            if e < 0.5 { A } else { B }
+        case "przenikanie", "rozplyw":
+            ZStack { A; B.opacity(e) }
+        case "przesun", "wygladz":
+            ZStack { A.offset(x: -w * e); B.offset(x: w * (1 - e)) }.clipped()
+        case "wjazd_p":
+            ZStack { A; B.offset(x: w * (1 - e)) }.clipped()
+        case "wjazd_g":
+            ZStack { A; B.offset(y: -h * (1 - e)) }.clipped()
+        case "zoom":
+            ZStack { B; A.scaleEffect(1 + e * 1.2).opacity(1 - e) }.clipped()
+        case "blysk":
+            ZStack { if e < 0.5 { A } else { B }; Color.white.opacity(1 - abs(e - 0.5) * 2) }
+        case "ciemnosc":
+            ZStack { if e < 0.5 { A } else { B }; Color.black.opacity(1 - abs(e - 0.5) * 2) }
+        case "rozmycie", "piksele":
+            ZStack { A.blur(radius: e * 12); B.blur(radius: (1 - e) * 12).opacity(e) }.clipped()
+        case "kolo":
+            ZStack { A; B.mask(Circle().frame(width: hypot(w, h) * e, height: hypot(w, h) * e)) }
+        case "kolo_zam":
+            ZStack { B; A.mask(Circle().frame(width: hypot(w, h) * (1 - e), height: hypot(w, h) * (1 - e))) }
+        case "okno":
+            ZStack { A; B.mask(Rectangle().frame(width: w * e, height: h * e)) }
+        case "drzwi":
+            ZStack { A; B.mask(Rectangle().frame(width: w * e, height: h)) }
+        case "zaslona_l":
+            ZStack(alignment: .leading) { A; B.mask(alignment: .leading) { Rectangle().frame(width: w * e) } }
+        case "zaslona_g":
+            ZStack(alignment: .bottom) { A; B.mask(alignment: .bottom) { Rectangle().frame(height: h * e) } }
+        case "skos":
+            ZStack { A; B.mask(Rectangle().frame(width: w * 3, height: h * 3).rotationEffect(.degrees(35)).offset(x: -w * 2.2 + w * 3.2 * e)) }
+        case "radar":
+            ZStack { A; B.mask(Wycinek(kat: e)) }
+        case "sciskanie":
+            ZStack { if e < 0.5 { A.scaleEffect(x: 1, y: 1 - e * 2) } else { B.scaleEffect(x: 1, y: (e - 0.5) * 2) } }.clipped()
+        case "paski":
+            ZStack { A; B.mask(VStack(spacing: 0) { ForEach(0..<6, id: \.self) { _ in Rectangle().frame(height: h / 6 * e).frame(height: h / 6) } }) }
+        default:
+            ZStack { A; B.opacity(e) }
+        }
+    }
+}
+
+/// Wycinek koła od godziny 12 zgodnie z ruchem wskazówek (przejście „Radar”).
+struct Wycinek: Shape {
+    var kat: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            let c = CGPoint(x: r.midX, y: r.midY), R = hypot(r.width, r.height)
+            p.move(to: c)
+            p.addArc(center: c, radius: R, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * Double(kat)), clockwise: false)
+            p.closeSubpath()
         }
     }
 }
