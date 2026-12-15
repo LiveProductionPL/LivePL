@@ -40,6 +40,18 @@ struct Rezyserka: View {
                         LazyVGrid(columns: kolumny, spacing: 8) {
                             ForEach(t.kamery) { k in kamera(k, t) }
                         }
+                        if t.trwa && !t.kamery.isEmpty {
+                            Text("Interkom").font(.headline)
+                            PrzyciskMow(tekst: "Przytrzymaj — mów do wszystkich", mowie: m.mowie, start: { m.ikZacznij("wszyscy") }, stop: { m.ikPusc() })
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(["wchodzisz", "zejdz", "koniec"], id: \.self) { k in
+                                        Button(ikTekstSzybki(k)) { Task { await m.ikSzybka(k, do: "wszyscy") } }.buttonStyle(.bordered)
+                                    }
+                                }
+                            }
+                            IkLista(m: m, ile: 5)
+                        }
                         grafiki(t)
                         sterowanie(t)
                     }
