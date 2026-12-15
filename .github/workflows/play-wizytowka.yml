@@ -1,0 +1,18 @@
+# Wizytówka Panelu TVML w Google Play (nazwa, ikona, opis): rusza po zmianie w sklep/panel.
+name: Google Play — wizytówka Panelu TVML
+on:
+  push:
+    branches: [android-panel-tvml]
+    paths: ["sklep/**", ".github/workflows/play-wizytowka.yml"]
+permissions:
+  contents: read
+jobs:
+  wizytowka:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet google-api-python-client google-auth
+      - run: python sklep/wyslij.py pl.tvml.panel sklep/panel
+        env:
+          PLAY_KONTO_USLUGI: ${{ secrets.PLAY_KONTO_USLUGI }}
