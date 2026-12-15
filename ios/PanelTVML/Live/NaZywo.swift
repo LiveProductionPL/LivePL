@@ -192,6 +192,18 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     /// Obraz zawsze prosto, jak w aparacie (Karol 15.12: „telefony mamy w pionie, a reżyserka pokazuje w poziomie”).
     private var koordynator: AVCaptureDevice.RotationCoordinator?
     private var kat: CGFloat = -1
+    private var obrotKV: NSKeyValueObservation?
+    /// Jak trzymany jest telefon (true = pionowo), wg czujnika — także przy włączonej blokadzie obrotu ekranu.
+    var obrot: ((Bool) -> Void)?
+    private func pilnujObrotu(_ kam: AVCaptureDevice) {
+        let k = AVCaptureDevice.RotationCoordinator(device: kam, previewLayer: nil)
+        koordynator = k
+        kat = -1
+        obrotKV = k.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]) { [weak self] k, _ in
+            let a = Int(k.videoRotationAngleForHorizonLevelCapture.rounded())
+            self?.obrot?(a % 180 != 0)
+        }
+    }
     private var ostKlatka: Double = 0
     private let ciKontekst = CIContext()
     /// Mały JPEG do szybkiego podglądu w reżyserce (co ~0,5 s).
@@ -245,8 +257,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         kam.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
         kam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
         kam.unlockForConfiguration()
-        koordynator = AVCaptureDevice.RotationCoordinator(device: kam, previewLayer: nil)
-        kat = -1
+        pilnujObrotu(kam)
         wideoWy.alwaysDiscardsLateVideoFrames = true
         wideoWy.setSampleBufferDelegate(self, queue: kolejka)
         audioWy.setSampleBufferDelegate(self, queue: kolejka)
@@ -407,8 +418,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = false }
             }
             self.sesja.commitConfiguration()
-            self.koordynator = AVCaptureDevice.RotationCoordinator(device: nowa, previewLayer: nil)
-            self.kat = -1
+            self.pilnujObrotu(nowa)
             self.przod = p
         }
     }
@@ -508,6 +518,9 @@ final class LiveModel: ObservableObject {
     @Published var kto = ""
     @Published var funkcja = ""
     @Published var pionowo = UIScreen.main.bounds.height > UIScreen.main.bounds.width
+    /// Format sam idzie za tym, jak trzymany jest telefon; wybór ręczny wyłącza to do zamknięcia ekranu.
+    private var formatReczny = false
+    private var trzymanyPionowo: Bool?
     /// Ekran startowy: „live”, „studio” albo „rezyserka”.
     @Published var tryb = "live"
     @Published var logo = true
@@ -552,6 +565,13 @@ final class LiveModel: ObservableObject {
         kamera.brakMiejsca = { [weak self] in
             Task { @MainActor in self?.blad = "W telefonie jest mało miejsca — transmisja działa, ale surówka z tej kamery się nie nagra." }
         }
+        kamera.obrot = { [weak self] pion in
+            Task { @MainActor in
+                guard let self else { return }
+                self.trzymanyPionowo = pion
+                if self.t == nil, !self.formatReczny { self.pionowo = pion }
+            }
+        }
         kamera.klatka = { [weak self] d in
             Task { @MainActor in self?.wyslijKlatke(d) }
         }
@@ -562,8 +582,9 @@ final class LiveModel: ObservableObject {
             let l = try await api.lista()
             fb = l.fb
             probaMozliwa = l.proba
-            if !l.proba { proba = false }
+            if !l.proba { proba = false } else if !l.fb { proba = true }
             trwajace = l.transmisje.filter(\.trwa)
+        } catch where BladAPI.przerwane(error) {
         } catch { blad = error.localizedDescription }
     }
 
@@ -578,8 +599,8 @@ final class LiveModel: ObservableObject {
     }
 
     func zmienFormat(_ pion: Bool) {
+        formatReczny = true
         pionowo = pion
-        try? kamera.przygotuj(pionowo: pion)
     }
 
     /// Przygotuj transmisję i od razu wysyłaj obraz (reżyser widzi kamerę, na Facebooka idzie dopiero po „Rozpocznij”).
@@ -587,7 +608,7 @@ final class LiveModel: ObservableObject {
         guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł — zobaczą go widzowie na Facebooku."; return }
         pracuje = true; defer { pracuje = false }
         bezKamery = false
-        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo, "proba": proba]
+        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": proba]
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
@@ -692,7 +713,10 @@ final class LiveModel: ObservableObject {
 
     func odswiez() async {
         guard let id = t?.id else { return }
-        if let j = try? await api.wyslij(["op": "stan", "id": id, "rezyseria": kam.isEmpty]), let n = try? api.transmisja(j) {
+        var pyt: [String: Any] = ["op": "stan", "id": id, "rezyseria": kam.isEmpty]
+        // Przed startem serwer ustawia format (pion / poziom) według telefonów.
+        if !kam.isEmpty { pyt["kam"] = kam; if let p = trzymanyPionowo { pyt["pion"] = p } }
+        if let j = try? await api.wyslij(pyt), let n = try? api.transmisja(j) {
             t = n
             if !kam.isEmpty, let k = n.kamery.first(where: { $0.id == kam }) {
                 ustawPauze(k.pauza ?? false)
@@ -928,7 +952,7 @@ struct NaZywo: View {
 
     @ViewBuilder private var liveStart: some View {
         if !m.fb {
-            Text("Panel nie ma połączonej strony Facebooka — połącz ją w panelu: Ustawienia → Social media. Na razie tylko próba.")
+            Text("Nadawanie na Facebooka jest na razie wyłączone — możesz zrobić próbę.")
                 .font(.footnote).foregroundStyle(Kolory.czerwony)
         }
         TextField("Tytuł na Facebooku", text: $m.tytul).textFieldStyle(.roundedBorder)

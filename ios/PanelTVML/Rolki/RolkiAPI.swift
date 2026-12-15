@@ -9,6 +9,8 @@ struct BladAPI: LocalizedError {
     var errorDescription: String? { opis }
     /// Czy warto spróbować jeszcze raz (sieć, przeciążenie serwera) — nie przy złym pliku albo braku uprawnień.
     var ponowic: Bool { kod == 0 || kod == 429 || kod >= 500 }
+    /// Pytanie przerwane przez samą aplikację (zamknięty ekran, odświeżenie listy) — to nie jest błąd dla użytkownika.
+    static func przerwane(_ e: Error) -> Bool { e is CancellationError || (e as? URLError)?.code == .cancelled }
 }
 
 final class RolkiAPI {

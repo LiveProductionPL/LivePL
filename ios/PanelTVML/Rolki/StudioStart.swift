@@ -91,7 +91,7 @@ struct StudioStart: View {
                 }
                 .padding(16)
             }
-            .refreshable { await wczytaj() }
+            .refreshable { await Task { await wczytaj() }.value }
             .background(Kolory.tlo.ignoresSafeArea())
             .navigationTitle("Studio")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij", action: zamknij) } }
@@ -133,8 +133,8 @@ struct StudioStart: View {
     private func karta(_ r: RolkaSkrot) -> some View {
         Button { otwarta = OtwartaRolka(id: r.id, token: token) } label: {
             VStack(alignment: .leading, spacing: 6) {
-                ZStack {
-                    Kolory.karta2
+                // Obraz jako nakładka: szerokie zdjęcie nie rozpycha kafelka poza kolumnę.
+                Kolory.karta2.aspectRatio(9.0 / 16.0, contentMode: .fit).overlay {
                     if let u = r.obrazek {
                         AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color.clear }
                     } else if let k = r.klatka {
@@ -143,8 +143,8 @@ struct StudioStart: View {
                         Image(systemName: "film").font(.title).foregroundStyle(Kolory.tekst2)
                     }
                 }
-                .aspectRatio(9.0 / 16.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
                 Text(r.tytul).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 Text(r.nazwaStanu + (r.dlugosc > 0 ? String(format: " · %d:%02d", Int(r.dlugosc) / 60, Int(r.dlugosc) % 60) : ""))
                     .font(.caption).foregroundStyle(r.stan == "blad" ? Kolory.czerwony : Kolory.tekst2)
@@ -159,7 +159,7 @@ struct StudioStart: View {
 
     private func wczytaj() async {
         laduje = true; defer { laduje = false }
-        do { rolki = try await api.lista() } catch { blad = error.localizedDescription }
+        do { rolki = try await api.lista() } catch where BladAPI.przerwane(error) {} catch { blad = error.localizedDescription }
     }
 
     private func nowa(ai: Bool) async {
