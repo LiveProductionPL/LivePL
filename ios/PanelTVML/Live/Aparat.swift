@@ -428,12 +428,13 @@ final class SterAparatu: @unchecked Sendable {
             }
         }
         guard ile > 0, ileO > 0 else { return }
+        let mgla = calkiemRozmyty(b, w, h, rz, d)
         var jasn = Double(suma) / Double(ile)
         jasn = pelny ? jasn / 255 : max(0, min(1, (jasn - 16) / 219))
         let dr = Double(drobne) / Double(ileO), du = Double(duze) / Double(ileO), o = du > 0 ? dr / du : 0
         najO = max(o, najO * 0.996)
         // Gładka ściana albo ciemność to nie nieostrość, więc porównujemy tylko kadry, w których coś widać.
-        if du > 14, jasn > 0.12, o < 0.14, o < najO * 0.5, kam?.isAdjustingFocus != true { zlych += 1 } else { zlych = 0 }
+        if jasn > 0.08, mgla || (du > 8 && o < 0.14 && o < najO * 0.5) { zlych += 1 } else { zlych = 0 }
         let k = kam
         pod {
             _miara.jasn = jasn; _miara.ostrosc = min(1, o); _miara.nieostro = zlych >= 4
@@ -445,6 +446,28 @@ final class SterAparatu: @unchecked Sendable {
                 if g.redGain >= 1, g.greenGain >= 1, g.blueGain >= 1, g.redGain <= m, g.greenGain <= m, g.blueGain <= m { _miara.kel = Double(k.temperatureAndTintValues(for: g).temperature) }
             }
         }
+    }
+
+    /// Zupełnie rozmyty kadr: są jaśniejsze i ciemniejsze miejsca, ale żadnych krawędzi. Średnie z 25 punktów tłumią szum matrycy.
+    private func calkiemRozmyty(_ b: UnsafeMutablePointer<UInt8>, _ w: Int, _ h: Int, _ rz: Int, _ d: Int) -> Bool {
+        let r = 16 * d, brzeg = r + 4 * d, krok = max(8, min(w, h) / 60)
+        guard w / 6 > brzeg, h / 6 > brzeg else { return false }
+        func s(_ i: Int, _ j: Int) -> Double {
+            var v = 0
+            for dy in -2...2 { let wiersz = (j + 2 * d * dy) * rz + i; for dx in -2...2 { v += Int(b[wiersz + 2 * d * dx]) } }
+            return Double(v) / 25
+        }
+        var n = 0.0, suma = 0.0, kwadraty = 0.0, kraw = 0.0
+        for j in stride(from: h / 6, to: h * 5 / 6, by: krok) {
+            for i in stride(from: w / 6, to: w * 5 / 6, by: krok) {
+                let c = s(i, j)
+                n += 1; suma += c; kwadraty += c * c
+                kraw += abs(4 * c - s(i - r, j) - s(i + r, j) - s(i, j - r) - s(i, j + r))
+            }
+        }
+        guard n > 0 else { return false }
+        let sr = suma / n, rozrzut = sqrt(max(0, kwadraty / n - sr * sr))
+        return rozrzut > 5 && kraw / n < 3.2
     }
 
     // MARK: dźwięk
@@ -489,10 +512,10 @@ final class SterAparatu: @unchecked Sendable {
         }
         szczyt = max(szczyt, maks)
         let s = CMSampleBufferGetPresentationTimeStamp(sb).seconds
-        if s - ostMik >= 0.4 {
+        if s - ostMik >= 0.1 {
             ostMik = s
             let db = 20 * log10(szczyt + 1e-5); szczyt = 0
-            pod { _miara.mik = max(db, (_miara.mik ?? -90) - 8) }
+            pod { _miara.mik = max(db, (_miara.mik ?? -90) - 2.5) }
         }
         guard zmiana else { return sb }
         var nowy: CMBlockBuffer?
@@ -921,6 +944,30 @@ struct CzatEkipy: View {
         wysylam = true
         Task { if await m.czatWyslij(s, do: doKogo), tekst == s { tekst = "" }; wysylam = false }
     }
+}
+
+/// Poziom mikrofonu na obrazie, widoczny przez cały czas (Karol 15.12). Szary = widzowie teraz mikrofonu nie słyszą.
+struct WskaznikMikrofonu: View {
+    @ObservedObject var m: LiveModel
+    let wylaczony: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.12)) { _ in
+            let db = m.kamera.aparat.miara.mik ?? -60
+            let pali = Int((max(0, min(1, (db + 54) / 54)) * 10).rounded())
+            HStack(spacing: 3) {
+                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.footnote.weight(.bold)).frame(width: 18)
+                ForEach(0..<10, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5).fill(i < pali ? barwa(i) : Color.white.opacity(0.22)).frame(width: 5, height: 14)
+                }
+            }
+            .foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 8).szklo(12)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(wylaczony ? "Mikrofon, widzowie go teraz nie słyszą" : "Poziom mikrofonu")
+    }
+
+    private func barwa(_ i: Int) -> Color { wylaczony ? .white.opacity(0.6) : i >= 9 ? Kolory.czerwony : i >= 7 ? Kolory.zloty : Kolory.hex(0x4CC26B) }
 }
 
 /// Ostrzeżenia na samym obrazie (Karol 15.12): brak ostrości, za ciemno, za jasno, dźwięk. Dotknięcie od razu poprawia.

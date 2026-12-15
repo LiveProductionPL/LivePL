@@ -689,6 +689,7 @@ final class LiveModel: ObservableObject {
     @Published var plansze: [LivePlanszaWlasna]?
     @Published var utwory: [Utwor]?
     @Published var konczePlansza = false
+    let odsluch = OdsluchMuzyki()
     @Published var przedni = false
     var apCzeka: [String: Any] = [:]
     var apLeci = false
@@ -969,7 +970,8 @@ struct NaZywo: View {
     @State private var panelKamery = false
     /// Zakładka panelu w „Na żywo z telefonu”.
     @State private var liveZakladka = "kamera"
-    @AppStorage("tvml_nd_start") private var naStart = ""
+    @AppStorage("tvml_muz_odsluch") private var odsluchMuzyki = true
+    @State private var sluchawki = OdsluchMuzyki.sluchawki
     @AppStorage("tvml_nd_koniec") private var naKoniec = ""
     @AppStorage("tvml_ap_zebra") private var zebra = false
     @AppStorage("tvml_ap_kontury") private var kontury = false
@@ -1009,10 +1011,21 @@ struct NaZywo: View {
                 if m.t == nil, !m.pracuje { await m.wczytaj() }
             }
         }
-        .onDisappear { m.zakonczLokalnie() }
+        .onDisappear { m.odsluch.ustaw(nil, glosnosc: 0); m.zakonczLokalnie() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in sluchawki = OdsluchMuzyki.sluchawki }
+        .task(id: doOdsluchu) { m.odsluch.ustaw(doOdsluchu.muzyka, glosnosc: doOdsluchu.glosnosc) }
         .alert("Błąd", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK") { m.blad = nil }
         } message: { Text(m.blad ?? "") }
+    }
+
+    private struct DoOdsluchu: Equatable { var muzyka: LiveMuzyka?; var glosnosc = 0.0 }
+    /// Co operator słyszy w telefonie. Z głośnika tylko wtedy, gdy mikrofon nie idzie do widzów, inaczej mieliby muzykę podwójnie.
+    private var doOdsluchu: DoOdsluchu {
+        guard odsluchMuzyki, let t = m.t, t.trwa, t.tryb == "live", t.wycisz != true, let mu = t.muzyka, mu.gra == true,
+              sluchawki || t.stan == "gotowa" || t.pelnaPlansza else { return DoOdsluchu() }
+        let g = (t.glosnosc?["muzyka"] ?? 50) / 100, c = (t.glosnosc?["calosc"] ?? 100) / 100
+        return DoOdsluchu(muzyka: mu, glosnosc: g * g * c * c)
     }
 
     // MARK: przygotowanie (tylko dwie opcje: „Na żywo z telefonu” i „Do studia”, Karol 15.12)
@@ -1188,6 +1201,7 @@ struct NaZywo: View {
             .overlay(alignment: .top) {
                 HStack(spacing: 8) {
                     pigulka(stan.1, stan.0 == Color.white.opacity(0.35) ? nil : stan.0)
+                    WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza)
                     if !live { Spacer(minLength: 0) }
                     if t.fb_stan == "nadaje" {
                         Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.subheadline.weight(.bold)).foregroundStyle(.white)
@@ -1196,7 +1210,7 @@ struct NaZywo: View {
                         pigulka(t.kamery.first { $0.id == m.kam }.map { m.imie($0) } ?? "Kamera", nil)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: live ? .center : .leading).padding(10)
+                .frame(maxWidth: .infinity, alignment: live && !plansza ? .center : .leading).padding(10)
             }
             // Ostrzeżenia z boku: środek obrazu (twarz) i belka zostają odsłonięte.
             .overlay(alignment: .topLeading) {
@@ -1248,7 +1262,7 @@ struct NaZywo: View {
     @ViewBuilder private func pasek(_ t: Transmisja, _ zWiecej: Bool) -> some View {
         if t.tryb == "live" {
             let start = t.stan == "gotowa"
-            Button { if start { Task { await m.rozpocznijZ(naStart) } } else { pytajKoniec = true } } label: {
+            Button { if start { Task { await m.rozpocznij() } } else { pytajKoniec = true } } label: {
                 VStack(spacing: 5) {
                     ZStack {
                         Circle().strokeBorder(.white, lineWidth: 4)
@@ -1261,7 +1275,7 @@ struct NaZywo: View {
             }
             .buttonStyle(.plain).disabled((start && (m.pracuje || m.wyslane == 0)) || m.konczePlansza).opacity(start && m.wyslane == 0 ? 0.5 : 1)
             kafelek("dot.radiowaves.left.and.right", t.leci ? "Nadaje" : t.laczy ? "Łączę…" : "Stream", t.leci ? Kolory.czerwony : Kolory.hex(0x1F62D0)) {
-                if t.leci || t.laczy { pytajStream = true } else { Task { await m.stream(true, plansza: naStart) } }
+                if t.leci || t.laczy { pytajStream = true } else { Task { await m.stream(true) } }
             }
             .disabled(m.pracuje || m.konczePlansza || (start && m.wyslane == 0)).opacity(start && m.wyslane == 0 ? 0.5 : 1)
             kafelek(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true ? "Bez dźwięku" : "Dźwięk", t.wycisz == true ? Kolory.czerwony : nil) {

@@ -1,5 +1,6 @@
 // „Na żywo z telefonu” w pełnej wersji (Karol 15.12: „ma wszystko być”): prawdziwa grafika programu na obrazie, plansze
 // (także na początek i koniec), muzyka w tle, napisy oraz przycisk „Stream” (dokąd nadaje, ustawia się w panelu na komputerze). Samo „Start” nigdy nic nie wysyła na portale.
+import AVFoundation
 import SwiftUI
 import WebKit
 
@@ -15,6 +16,12 @@ struct LiveMuzyka: Decodable, Equatable {
     let tytul: String
     let gra: Bool?
     let petla: Bool?
+    /// Plik, początek (ms) i przygotowana pętla: po `pb` wraca do `pa`.
+    let src: String?
+    let od: Double?
+    let ps: String?
+    let pa: Double?
+    let pb: Double?
 }
 
 struct LivePlanszaWlasna: Identifiable, Equatable {
@@ -42,17 +49,10 @@ extension LiveModel {
     static let stalePlansze = [("zachwile", "Za chwilę"), ("przerwa", "Zaraz wracamy"), ("koniec", "Do zobaczenia")]
 
     /// „Stream”: jedno wciśnięcie i nadaje tam, gdzie wybrano w ustawieniach. Przed startem rusza też program.
-    func stream(_ wlacz: Bool, plansza: String = "") async {
+    func stream(_ wlacz: Bool) async {
         guard let id = t?.id, !pracuje else { return }
         pracuje = true; defer { pracuje = false }
-        if wlacz, !plansza.isEmpty, t?.stan == "gotowa" { await steruj(["plansza": plansza]) }
         do { t = try api.transmisja(try await api.wyslij(["op": "stream", "id": id, "wlacz": wlacz])) } catch { blad = error.localizedDescription }
-    }
-
-    /// Plansza na początek wchodzi przed startem, więc widz nie zobaczy przygotowań.
-    func rozpocznijZ(_ plansza: String) async {
-        if !plansza.isEmpty { await steruj(["plansza": plansza]) }
-        await rozpocznij()
     }
 
     func zakonczZ(_ plansza: String) async {
@@ -81,6 +81,97 @@ extension LiveModel {
         guard utwory == nil else { return }
         if let l = try? await RolkiAPI(token: api.token).muzykaLista() { utwory = l.filter { !$0.src.isEmpty } }
     }
+}
+
+// MARK: - Odsłuch muzyki w telefonie
+
+/// Gra operatorowi to samo, co słyszą widzowie, z tą samą pętlą bez słyszalnego przejścia. Do programu nic stąd nie idzie.
+@MainActor
+final class OdsluchMuzyki {
+    private let silnik = AVAudioEngine()
+    private var gracz: AVAudioPlayerNode?
+    private var zadanie: Task<Void, Never>?
+    private var klucz = ""
+    private var glosnosc = 0.0
+    private var teraz: LiveMuzyka?
+    private var pliki: [String: URL] = [:]
+    private var nasluch: NSObjectProtocol?
+
+    static var sluchawki: Bool {
+        let s: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .usbAudio]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { s.contains($0.portType) }
+    }
+
+    /// nil = cisza.
+    func ustaw(_ m: LiveMuzyka?, glosnosc g: Double) {
+        glosnosc = g; teraz = m
+        gracz?.volume = Float(g)
+        guard let m, let src = m.src, !src.isEmpty else { stop(); return }
+        let petla = m.petla != false
+        var plik = src, a = 0.0, b = 0.0
+        if petla, let ps = m.ps, !ps.isEmpty, let pa = m.pa, let pb = m.pb, pb > pa + 1 { plik = ps; a = pa; b = pb }
+        let k = "\(plik)|\(m.od ?? 0)|\(petla)"
+        guard k != klucz else { return }
+        stop(); klucz = k
+        zadanie = Task { [weak self] in
+            let u = await self?.pobierz(plik)
+            guard let self, !Task.isCancelled, self.klucz == k else { return }
+            guard let u else { self.klucz = ""; return }
+            do { try self.zagraj(u, od: m.od ?? 0, petla: petla, a: a, b: b) } catch { self.stop() }
+        }
+    }
+
+    private func stop() {
+        zadanie?.cancel(); zadanie = nil; klucz = ""
+        if let g = gracz { g.stop(); silnik.stop(); silnik.detach(g); gracz = nil }
+    }
+
+    private func pobierz(_ sciezka: String) async -> URL? {
+        if let u = pliki[sciezka] { return u }
+        guard sciezka.hasPrefix("/assets/uploads/rolki/muzyka/"), let adres = URL(string: "https://tvml.pl" + sciezka),
+              let (tmp, odp) = try? await URLSession.shared.download(from: adres), (odp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let cel = FileManager.default.temporaryDirectory.appendingPathComponent("odsluch-" + adres.lastPathComponent)
+        try? FileManager.default.removeItem(at: cel)
+        guard (try? FileManager.default.moveItem(at: tmp, to: cel)) != nil else { return nil }
+        pliki[sciezka] = cel
+        return cel
+    }
+
+    private func zagraj(_ u: URL, od: Double, petla: Bool, a: Double, b: Double) throws {
+        let f = try AVAudioFile(forReading: u), fs = f.processingFormat.sampleRate, dl = Double(f.length) / fs
+        guard dl > 1 else { return }
+        let kon = b > 0 ? min(b, dl) : dl, pocz = b > 0 ? a : 0
+        var poz = od > 0 ? max(0, Date().timeIntervalSince1970 - od / 1000) : 0
+        if poz >= kon {
+            guard petla, kon > pocz else { return }
+            poz = pocz + (poz - pocz).truncatingRemainder(dividingBy: kon - pocz)
+        }
+        let g = AVAudioPlayerNode()
+        silnik.attach(g); gracz = g
+        silnik.connect(g, to: silnik.mainMixerNode, format: f.processingFormat)
+        let s = AVAudioFramePosition(poz * fs), k = AVAudioFramePosition(kon * fs), p = AVAudioFramePosition(pocz * fs)
+        // Pętla siedzi w pamięci i wchodzi co do próbki zaraz za pierwszym przebiegiem.
+        if petla, k > p, let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(k - p)) {
+            f.framePosition = p
+            try f.read(into: buf, frameCount: AVAudioFrameCount(k - p))
+            if k > s { g.scheduleSegment(f, startingFrame: s, frameCount: AVAudioFrameCount(k - s), at: nil, completionHandler: nil) }
+            g.scheduleBuffer(buf, at: nil, options: .loops, completionHandler: nil)
+        } else if k > s {
+            g.scheduleSegment(f, startingFrame: s, frameCount: AVAudioFrameCount(k - s), at: nil, completionHandler: nil)
+        }
+        if nasluch == nil {
+            // Podłączenie słuchawek zatrzymuje silnik, więc ruszamy jeszcze raz w dobrym miejscu.
+            nasluch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: silnik, queue: .main) { [weak self] _ in
+                Task { @MainActor in guard let self, let m = self.teraz else { return }; self.stop(); self.ustaw(m, glosnosc: self.glosnosc) }
+            }
+        }
+        g.volume = Float(glosnosc)
+        silnik.prepare()
+        try silnik.start()
+        g.play()
+    }
+
+    deinit { if let n = nasluch { NotificationCenter.default.removeObserver(n) } }
 }
 
 // MARK: - Grafika programu na obrazie z kamery
@@ -146,7 +237,7 @@ struct PanelLive: View {
     @Binding var zakladka: String
     @Binding var nowaBelka: Bool
     @Binding var pytajKoniec: Bool
-    @AppStorage("tvml_nd_start") private var naStart = ""
+    @AppStorage("tvml_muz_odsluch") private var odsluchMuzyki = true
     @AppStorage("tvml_nd_koniec") private var naKoniec = ""
     @Environment(\.verticalSizeClass) private var wysokosc
     @State private var dzial = ""
@@ -248,8 +339,7 @@ struct PanelLive: View {
             }
         }
         podpis("Początek i koniec")
-        Toggle("Zacznij od planszy", isOn: Binding(get: { !naStart.isEmpty }, set: { naStart = $0 ? "zachwile" : "" })).tint(.green)
-        if !naStart.isEmpty { wybor("Plansza na początek", $naStart) }
+        opis("Program rusza z tym, co widać na ekranie. Chcesz zacząć od planszy? Pokaż ją przed startem.")
         Toggle("Zakończ planszą", isOn: Binding(get: { !naKoniec.isEmpty }, set: { naKoniec = $0 ? "koniec" : "" })).tint(.green)
         if !naKoniec.isEmpty {
             wybor("Plansza na koniec", $naKoniec)
@@ -298,7 +388,10 @@ struct PanelLive: View {
     @ViewBuilder private var muzyka: some View {
         let mu = t.muzyka
         let gra = mu?.gra == true
-        wiersz(mu?.tytul ?? "Wybierz utwór", mu == nil ? "Usłyszą go widzowie, nie Ty" : gra ? "Gra w programie" : "Zatrzymana", gra ? "Zatrzymaj" : "Graj", na: gra, wylaczony: mu == nil) { zmien(["muzyka": ["gra": !gra]]) }
+        wiersz(mu?.tytul ?? "Wybierz utwór", mu == nil ? "Usłyszą go widzowie" : gra ? "Gra w programie" : "Zatrzymana", gra ? "Zatrzymaj" : "Graj", na: gra, wylaczony: mu == nil) { zmien(["muzyka": ["gra": !gra]]) }
+        Toggle("Odsłuch w telefonie", isOn: $odsluchMuzyki).tint(.green)
+        if odsluchMuzyki, gra, t.wycisz == true { opis("Dźwięk jest wyłączony, więc widzowie też nie słyszą muzyki.") }
+        else if odsluchMuzyki, gra, t.stan != "gotowa", !t.pelnaPlansza, !OdsluchMuzyki.sluchawki { opis("Widzowie słyszą muzykę. Ty usłyszysz ją w słuchawkach, bo z głośnika trafiłaby do mikrofonu drugi raz.") }
         suwak("Głośność muzyki", "muzyka", 50, $glMuz)
         suwak("Głośność mikrofonu", m.kam, 100, $glMik)
         Toggle("Ciszej, gdy ktoś mówi", isOn: Binding(get: { t.muz_scisz ?? true }, set: { zmien(["muz_scisz": $0]) })).tint(.green)
