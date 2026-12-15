@@ -1185,7 +1185,6 @@ struct NaZywo: View {
         }
             .overlay { NakladkaAparatu(m: m).opacity(plansza ? 0 : 1).allowsHitTesting(!plansza) }
             .overlay(alignment: .top) {
-                VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     pigulka(stan.1, stan.0 == Color.white.opacity(0.35) ? nil : stan.0)
                     if !live { Spacer(minLength: 0) }
@@ -1196,10 +1195,11 @@ struct NaZywo: View {
                         pigulka(t.kamery.first { $0.id == m.kam }.map { m.imie($0) } ?? "Kamera", nil)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: live ? .center : .leading)
-                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true) }
-                }
-                .padding(10)
+                .frame(maxWidth: .infinity, alignment: live ? .center : .leading).padding(10)
+            }
+            // Ostrzeżenia z boku: środek obrazu (twarz) i belka zostają odsłonięte.
+            .overlay(alignment: .topLeading) {
+                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 10).padding(.top, 56) }
             }
             // W Live na dole leży belka, więc komunikaty są pośrodku.
             .overlay(alignment: live ? .center : .bottom) {
@@ -1339,15 +1339,21 @@ struct NaZywo: View {
             ZStack(alignment: poziomo ? .trailing : .bottom) {
                 uklad {
                     kadr(t).frame(maxWidth: .infinity, maxHeight: odRazu ? nil : .infinity)
+                    // Poziomo panel staje obok obrazu i nigdy go nie zasłania (Karol 15.12).
+                    if poziomo, wiecejOtwarte {
+                        ScrollView { panel(t).padding(12) }
+                            .frame(width: min(340, g.size.width * 0.42))
+                            .clipShape(RoundedRectangle(cornerRadius: 22)).szklo(22).padding(.vertical, 8)
+                    }
                     pas { pasek(t, !odRazu) }.frame(width: poziomo ? 92 : nil, height: poziomo ? nil : 88)
                         .padding(.vertical, poziomo ? 8 : 0).padding(.horizontal, poziomo ? 0 : 8)
                     if odRazu { ScrollView { panel(t).padding(14) } }
                 }
-                if wiecejOtwarte, !odRazu {
+                if wiecejOtwarte, !odRazu, !poziomo {
                     ScrollView { panel(t).padding(16) }
-                        .frame(width: poziomo ? min(340, g.size.width * 0.46) : nil, height: poziomo ? nil : g.size.height * 0.5)
+                        .frame(height: g.size.height * 0.5)
                         .clipShape(RoundedRectangle(cornerRadius: 22)).szklo(22)
-                        .padding(.trailing, poziomo ? 100 : 8).padding(.leading, poziomo ? 0 : 8).padding(.bottom, poziomo ? 8 : 98).padding(.top, poziomo ? 8 : 0)
+                        .padding(.horizontal, 8).padding(.bottom, 98)
                 }
             }
         }

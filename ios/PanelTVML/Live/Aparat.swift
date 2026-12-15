@@ -869,13 +869,15 @@ struct CzatEkipy: View {
 struct WskazowkiObrazu: View {
     @ObservedObject var m: LiveModel
     let cisza: Bool
+    /// Przy otwartym panelu obraz jest mniejszy, więc mieści się jedno ostrzeżenie.
+    var ile = 2
     /// Od kiedy trwa dany problem, żeby chwilowy ruch ręki nie migał ostrzeżeniem.
     private final class Pamiec { var od: [String: Date] = [:] }
     @State private var pamiec = Pamiec()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { c in
-            VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(trwale(c.date), id: \.self) { n in
                     let poprawka = m.apRady.first { $0.0 == n }?.1
                     Button { if let p = poprawka { m.apUstaw(p); pamiec.od[n] = nil } } label: {
@@ -899,6 +901,6 @@ struct WskazowkiObrazu: View {
         pamiec.od = pamiec.od.filter { nazwy.contains($0.key) }
         for n in nazwy where pamiec.od[n] == nil { pamiec.od[n] = teraz }
         // Cisza między zdaniami to nie błąd, dlatego o cichym mikrofonie mówimy dopiero po 10 sekundach.
-        return Array(nazwy.filter { teraz.timeIntervalSince(pamiec.od[$0] ?? teraz) >= ($0 == "Cicho" ? 10 : 1) }.prefix(2))
+        return Array(nazwy.filter { teraz.timeIntervalSince(pamiec.od[$0] ?? teraz) >= ($0 == "Cicho" ? 10 : 1) }.prefix(ile))
     }
 }
