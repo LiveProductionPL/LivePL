@@ -48,6 +48,7 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let belki: [LiveBelka]?
     let belka_na: String?
     let plansza: String?
+    let napis: String?
     let rezyser: String?
     let widzowie: Int?
     let komentarze: [LiveKomentarz]?
@@ -281,6 +282,8 @@ final class LiveModel: ObservableObject {
     @Published var proba = false
     /// Serwer umie próby (starszy wysłałby próbę na Facebooka — wtedy przełącznika nie pokazujemy).
     @Published var probaMozliwa = false
+    /// Ten telefon tylko reżyseruje (bez własnej kamery).
+    @Published var bezKamery = false
 
     let kamera = Nagrywarka()
     private var doWyslania: [(Bool, Data, Double)] = []
@@ -328,11 +331,12 @@ final class LiveModel: ObservableObject {
         pracuje = true; defer { pracuje = false }
         var body: [String: Any] = ["op": "nowa", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo, "proba": proba]
         if !kto.isEmpty || !funkcja.isEmpty { body["belka"] = ["kto": kto, "funkcja": funkcja] }
+        if bezKamery { body["kamera"] = false }
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
-            kam = (j["kamera"] as? String) ?? "k1"
-            nadawaj()
+            kam = (j["kamera"] as? String) ?? ""
+            if bezKamery || kam.isEmpty { kam = ""; sledz() } else { nadawaj() }
         } catch { blad = error.localizedDescription }
     }
 
@@ -346,6 +350,26 @@ final class LiveModel: ObservableObject {
             try? kamera.przygotuj(pionowo: pionowo)
             nadawaj()
         } catch { blad = error.localizedDescription }
+    }
+
+    /// Podpięcie pod reżyserkę trwającej transmisji — bez kamery tego telefonu.
+    func rezyseruj(_ x: Transmisja) async {
+        t = x; kam = ""; bezKamery = true
+        sledz()
+        await steruj(["rezyseria": true])
+    }
+
+    /// Reżyserka bez kamery: tylko odświeżanie stanu, kamera telefonu wyłączona.
+    private func sledz() {
+        kamera.zatrzymaj()
+        UIApplication.shared.isIdleTimerDisabled = true
+        odswiezanie?.cancel()
+        odswiezanie = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                await self?.odswiez()
+            }
+        }
     }
 
     private func nadawaj() {
@@ -447,6 +471,7 @@ struct NaZywo: View {
     let zamknij: () -> Void
     @State private var pytajKoniec = false
     @State private var nowaBelka = false
+    @State private var pokazRezyserke = false
     @State private var nbKto = ""
     @State private var nbFunkcja = ""
 
@@ -460,7 +485,9 @@ struct NaZywo: View {
         ZStack {
             Color.black.ignoresSafeArea()
             PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo).ignoresSafeArea()
-            if let t = m.t { nadawanie(t) } else { przygotowanie }
+            if let t = m.t {
+                if m.kam.isEmpty { Rezyserka(m: m, zamknij: { m.zakonczLokalnie(); zamknij() }) } else { nadawanie(t) }
+            } else { przygotowanie }
         }
         .preferredColorScheme(.dark)
         .task { m.podglad(); await m.wczytaj() }
@@ -505,8 +532,12 @@ struct NaZywo: View {
                                 Text("\(x.autor) · kamery: \(x.kamery.count)").font(.caption).foregroundStyle(Kolory.tekst2)
                             }
                             Spacer()
-                            Button("Dołącz kamerą") { Task { await m.dolacz(x) } }
-                                .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
+                            VStack(spacing: 6) {
+                                Button("Dołącz kamerą") { Task { await m.dolacz(x) } }
+                                    .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
+                                Button("Reżyseruj") { Task { await m.rezyseruj(x) } }
+                                    .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
+                            }
                         }
                         .padding(12).background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14))
                     }
@@ -521,6 +552,7 @@ struct NaZywo: View {
                     }
                     Toggle("Logo TVML w rogu", isOn: $m.logo).font(.subheadline)
                     if m.probaMozliwa { Toggle("Próba — bez Facebooka", isOn: $m.proba).font(.subheadline) }
+                    Toggle("Tylko reżyseruję (bez kamery tego telefonu)", isOn: $m.bezKamery).font(.subheadline)
                     Button { Task { await m.przygotuj() } } label: {
                         HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj transmisję") }.frame(maxWidth: .infinity)
                     }
@@ -601,7 +633,7 @@ struct NaZywo: View {
                 HStack(spacing: 8) {
                     okragly(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true) { Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) } }
                     okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
-                    okragly("slider.horizontal.3", false) { rezyserka() }
+                    okragly("slider.horizontal.3", false) { pokazRezyserke = true; Task { await m.steruj(["rezyseria": true]) } }
                     if t.stan == "gotowa" {
                         Button { Task { await m.rozpocznij() } } label: { Text(t.proba == true ? "● Rozpocznij próbę" : "● Rozpocznij transmisję").frame(maxWidth: .infinity) }
                             .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
@@ -618,6 +650,7 @@ struct NaZywo: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
             .padding(.horizontal, 8)
         }
+        .sheet(isPresented: $pokazRezyserke) { Rezyserka(m: m, zamknij: { pokazRezyserke = false }) }
         .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
             Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
             if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
