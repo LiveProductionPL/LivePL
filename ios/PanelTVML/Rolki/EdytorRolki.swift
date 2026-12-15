@@ -1201,7 +1201,7 @@ struct NagrywanieLektora: View {
                 Label("Czysty głos — bez wiatru i szumów", systemImage: "sparkles")
             }
             .disabled(nagrywa)
-            Button { nagrywa ? zakoncz() : Task { await zacznij() } } label: {
+            Button { if nagrywa { zakoncz() } else { Task { await zacznij() } } } label: {
                 ZStack {
                     Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
                     if nagrywa { RoundedRectangle(cornerRadius: 6).fill(.red).frame(width: 30, height: 30) }
