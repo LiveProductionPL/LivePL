@@ -422,7 +422,11 @@ struct PanelWidok: View {
         }
         .onOpenURL { model.otworzLink($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { model.otworzLink(u) } }
-        .onChange(of: model.sesja?.token) { _, _ in model.linkPoZalogowaniu() }
+        .overlay(alignment: .bottom) { PasekNagran() }
+        .onChange(of: model.sesja?.token) { _, t in
+            model.linkPoZalogowaniu()
+            WysylkaNagran.wspolna.token = t ?? ""   // niewysłane nagrania z Na żywo ruszają po zalogowaniu
+        }
         .fullScreenCover(isPresented: $model.studio) {
             StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
                         rezyserka: { model.otworzRezyserke() }, zamknij: { model.studio = false })

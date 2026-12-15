@@ -4,7 +4,7 @@
 // Obraz: AVCaptureSession (tylna kamera 1080p30 + mikrofon) → AVAssetWriter w trybie HLS (fMP4): raz segment
 // inicjujący (op init), potem kawałki ~2 s (op kawalek) wysyłane po kolei przez HTTPS na tvml.pl (Cloudflare).
 // Serwer (backend/lib/live.php + live_worker.php) skleja obraz z belkami TVML i wysyła na Facebooka w 1080p.
-// Nic nie zostaje na telefonie — kawałki są tylko w pamięci do chwili wysłania.
+// W LiveTVML obraz idzie na żywo, a surówka zapisuje się na telefonie i po transmisji leci na tvml.pl (NagraniaLive.swift).
 import AVFoundation
 import CoreImage
 import ImageIO
@@ -152,6 +152,28 @@ final class LiveAPI {
     }
 }
 
+extension LiveAPI {
+    /// Część surówki (op nagranie); bez danych = pytanie, ile serwer już ma. 409 z „od” = serwer mówi, skąd wysyłać dalej.
+    func nagranie(_ pola: [String: String], _ dane: Data?) async throws -> [String: Any] {
+        var r = zadanie()
+        r.timeoutInterval = 120
+        let granica = "tvml-" + UUID().uuidString
+        r.setValue("multipart/form-data; boundary=\(granica)", forHTTPHeaderField: "Content-Type")
+        var b = Data()
+        for (n, v) in pola { b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!) }
+        if let dane {
+            b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"plik\"; filename=\"nagranie.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
+            b.append(dane)
+            b.append("\r\n".data(using: .utf8)!)
+        }
+        b.append("--\(granica)--\r\n".data(using: .utf8)!)
+        let (data, resp) = try await URLSession.shared.upload(for: r, from: b)
+        if (resp as? HTTPURLResponse)?.statusCode == 409,
+           let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], j["od"] is Int { return j }
+        return try odpowiedz(data, resp)
+    }
+}
+
 // MARK: - Kamera i kawałki fMP4
 
 final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, AVAssetWriterDelegate {
@@ -177,6 +199,20 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     /// LiveTVML: obraz i dźwięk idą na żywo — wtedy bez kawałków i bez małych podglądów JPEG.
     private var ltv: LTVNadajnik?
     func ustawLtv(_ n: LTVNadajnik?) { kolejka.async { self.ltv = n } }
+    /// Surówka na telefonie: (transmisja, kamera) w czasie programu, nil = nie nagrywamy.
+    private var surowka: (id: String, kam: String)?
+    private var plik: PlikSurowki?
+    private var brakPliku = false
+    /// Różnica zegara serwera i telefonu (ms) — przełączenia kamer w gotowym programie trafiają w punkt.
+    private var roznica = 0.0
+    var brakMiejsca: (() -> Void)?
+    func ustawRoznice(_ ms: Double) { kolejka.async { self.roznica = ms } }
+    func ustawSurowke(_ s: (id: String, kam: String)?) {
+        kolejka.async {
+            if s?.id != self.surowka?.id || s?.kam != self.surowka?.kam { self.zamknijPisarza(); self.brakPliku = false }
+            self.surowka = s
+        }
+    }
     // interkom: osobny plik m4a z mikrofonu; w tym czasie na antenę idzie cisza
     private var ikW: AVAssetWriter?
     private var ikWe: AVAssetWriterInput?
@@ -230,9 +266,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     func zatrzymaj() {
         kolejka.async {
             self.nagrywa = false
-            let p = self.pisarz
-            self.pisarz = nil; self.wideoWe = nil; self.audioWe = nil
-            if let p, p.status == .writing { p.finishWriting {} }
+            self.zamknijPisarza()
             if self.sesja.isRunning { self.sesja.stopRunning() }
         }
     }
@@ -241,7 +275,9 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private func zamknijPisarza() {
         guard let w = pisarz else { return }
         pisarz = nil; wideoWe = nil; audioWe = nil
-        if w.status == .writing { w.finishWriting {} }
+        let f = plik; plik = nil
+        // Ostatni segment przychodzi przed końcem finishWriting — dopiero wtedy zamykamy plik surówki.
+        if w.status == .writing { w.finishWriting { f?.zamknij(); withExtendedLifetime(w) {} } } else { f?.zamknij() }
     }
 
     private func nowyPisarz(start: CMTime, w: Int, h: Int) {
@@ -249,7 +285,8 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         p.outputFileTypeProfile = .mpeg4AppleHLS
         p.preferredOutputSegmentInterval = CMTime(seconds: 2, preferredTimescale: 1)
         p.initialSegmentStartTime = start
-        p.delegate = self
+        // Surówka: segmenty idą prosto do pliku na telefonie, a nie do wysyłki na żywo.
+        if let plik { p.delegate = plik } else { p.delegate = self }
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
             AVVideoCompressionPropertiesKey: [
@@ -288,8 +325,21 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                     return
                 }
             }
-            if let n = ltv { n.klatka(sb); return }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+            if let n = ltv {
+                n.klatka(sb)
+                guard let s = surowka, !brakPliku else { return }
+                if pisarz == nil {
+                    let opoznienie = min(1, max(0, (CMClockGetTime(CMClockGetHostTimeClock()) - czas).seconds))
+                    let ms = Int(Date().timeIntervalSince1970 * 1000 + roznica - opoznienie * 1000)
+                    guard let f = PlikSurowki(id: s.id, kam: s.kam, ms: ms) else { brakPliku = true; brakMiejsca?(); return }
+                    plik = f
+                    nowyPisarz(start: czas, w: CVPixelBufferGetWidth(pb), h: CVPixelBufferGetHeight(pb))
+                }
+                if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
+                if pisarz?.status == .failed { zamknijPisarza() }   // następna klatka zaczyna nową część
+                return
+            }
             if czas.seconds - ostKlatka >= 0.5, let kl = klatka {
                 ostKlatka = czas.seconds
                 let ci = CIImage(cvPixelBuffer: pb)
@@ -301,7 +351,9 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
         } else if let n = ltv {
             // Reporter mówi do studia: na antenę cisza.
-            n.dzwiek(ikW != nil ? (Nagrywarka.cisza(sb) ?? sb) : sb)
+            let d = ikW != nil ? (Nagrywarka.cisza(sb) ?? sb) : sb
+            n.dzwiek(d)
+            if let a = audioWe, pisarz != nil, a.isReadyForMoreMediaData { a.append(d) }
         } else if let a = audioWe, pisarz != nil, a.isReadyForMoreMediaData {
             // Reporter mówi do studia: na antenę cisza (te same próbki, wyzerowane).
             if ikW != nil, let c = Nagrywarka.cisza(sb) { a.append(c) } else { a.append(sb) }
@@ -330,10 +382,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         kolejka.async {
             guard p != self.pauza else { return }
             self.pauza = p
-            if p, let w = self.pisarz {
-                self.pisarz = nil; self.wideoWe = nil; self.audioWe = nil
-                if w.status == .writing { w.finishWriting {} }
-            }
+            if p { self.zamknijPisarza() }
         }
     }
 
@@ -500,6 +549,9 @@ final class LiveModel: ObservableObject {
         kamera.segment = { [weak self] ini, dane, dl in
             Task { @MainActor in self?.dodaj(ini, dane, dl) }
         }
+        kamera.brakMiejsca = { [weak self] in
+            Task { @MainActor in self?.blad = "W telefonie jest mało miejsca — transmisja działa, ale surówka z tej kamery się nie nagra." }
+        }
         kamera.klatka = { [weak self] d in
             Task { @MainActor in self?.wyslijKlatke(d) }
         }
@@ -589,6 +641,7 @@ final class LiveModel: ObservableObject {
     private func nadawaj() {
         UIApplication.shared.isIdleTimerDisabled = true
         nr = 0; wyslane = 0; doWyslania = []
+        WysylkaNagran.wspolna.wstrzymana = true
         if t?.ltv == true { nadawajLtv() }
         kamera.zacznij()
         odswiezanie?.cancel()
@@ -616,7 +669,9 @@ final class LiveModel: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { break }
                 do {
+                    let wyslano = Date().timeIntervalSince1970 * 1000
                     let j = try await self.api.wyslij(["op": "ltv_bilet", "id": id, "kam": k])
+                    if let ms = j["ms"] as? Double { self.kamera.ustawRoznice(ms - (wyslano + Date().timeIntervalSince1970 * 1000) / 2) }
                     guard let url = j["url"] as? String, let bilet = j["bilet"] as? String else { throw BladAPI(opis: "Brak biletu LiveTVML.") }
                     try await n.polacz(url: url, bilet: bilet, pauza: self.wstrzymana)
                     self.wyslane = 1
@@ -645,6 +700,8 @@ final class LiveModel: ObservableObject {
                 naWizji = n.wizja == kam
                 naPodgladzie = n.podglad == kam
             }
+            // Surówka: od „Rozpocznij” do końca transmisji.
+            if n.ltv == true, !kam.isEmpty { kamera.ustawSurowke(["start", "nadaje"].contains(n.stan) ? (n.id, kam) : nil) }
             if !n.trwa { zakonczLokalnie() }
             await ikSprawdz(n.ik_n)
         }
@@ -731,7 +788,14 @@ final class LiveModel: ObservableObject {
 
     func zakonczLokalnie() {
         if mowie { ikPusc() }
+        kamera.ustawSurowke(nil)
         kamera.zatrzymaj()
+        // Chwila na domknięcie pliku, potem wysyłka na tvml.pl (pasek postępu w głównym ekranie panelu).
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            WysylkaNagran.wspolna.wstrzymana = false
+            WysylkaNagran.wspolna.ruszaj()
+        }
         ltvZadanie?.cancel(); ltvZadanie = nil; ltvN = nil
         kamera.ustawLtv(nil)
         odswiezanie?.cancel()
