@@ -68,6 +68,12 @@ def main():
         print(f"::warning::Nie znalazłem aplikacji {BUNDLE} ({s})")
         return
     app = d["data"][0]["id"]
+    # Stan ostatnich budów (czy Apple je przetworzył) — do sprawdzania, gdy wersja nie pojawia się w TestFlight.
+    s2, b = api("GET", f"/builds?filter[app]={app}&sort=-uploadedDate&limit=6&include=buildBetaDetail")
+    det = {x["id"]: x["attributes"] for x in b.get("included", []) if x.get("type") == "buildBetaDetails"}
+    for x in b.get("data", []):
+        at = x["attributes"]; bd = det.get(((x.get("relationships") or {}).get("buildBetaDetail") or {}).get("data", {}) .get("id", ""), {})
+        print(f"Budowa {at.get('version')}: {at.get('processingState')} · wygasła={at.get('expired')} · szyfrowanie={at.get('usesNonExemptEncryption')} · wewn={bd.get('internalBuildState')} · {at.get('uploadedDate')}")
 
     s, d = api("GET", f"/apps/{app}/betaGroups?limit=200")
     grupa = next((g["id"] for g in d.get("data", []) if g["attributes"].get("isInternalGroup") and g["attributes"].get("name") == GRUPA), None)
