@@ -1,6 +1,6 @@
 // Reżyserka natywnie (Karol 15.12.2026): multikamera — podgląd programu i wszystkich kamer, przełączanie wizji,
 // belki, plansze, napis, logo, wyciszenie, start i koniec. Wchodzi się z telefonu, który nadaje, albo bez kamery
-// („Reżyseruj” przy trwającej transmisji / „Tylko reżyseruję” przy nowej). Podglądy kamer robi serwer co ~3 s (op klatki).
+// („Reżyseruj” przy trwającej transmisji / „Tylko reżyseruję” przy nowej). Podglądy kamer: na żywo przez LiveTVML, a bez niego co ~2 s (op klatki).
 import SwiftUI
 
 extension LiveAPI {
@@ -18,6 +18,8 @@ struct Rezyserka: View {
     @ObservedObject var m: LiveModel
     let zamknij: () -> Void
     @State private var klatki: [String: UIImage] = [:]
+    @StateObject private var podglady = LTVPodglady()
+    @State private var tytul = ""
     @State private var napis = ""
     @State private var nowaBelka = false
     @State private var nbKto = ""
@@ -34,7 +36,7 @@ struct Rezyserka: View {
                         program(t)
                         Text("Kamery").font(.headline)
                         if t.kamery.isEmpty {
-                            Text("Czekam na kamery — telefony dołączają w aplikacji: Studio → Na żywo → „Dołącz kamerą”.")
+                            Text("Czekam na kamery — telefony dołączają w aplikacji: Studio → Na żywo → „Studio”, albo kodem QR z panelu.")
                                 .font(.footnote).foregroundStyle(Kolory.tekst2)
                         }
                         LazyVGrid(columns: kolumny, spacing: 8) {
@@ -52,6 +54,7 @@ struct Rezyserka: View {
                             }
                             IkLista(m: m, ile: 5)
                         }
+                        if t.stan == "gotowa" { przedStartem(t) }
                         grafiki(t)
                         sterowanie(t)
                     }
@@ -61,7 +64,9 @@ struct Rezyserka: View {
                 .navigationTitle(t.tytul)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij", action: zamknij) } }
-                .task(id: t.id) { await odswiezajKlatki(t.id) }
+                .task(id: t.id + (t.ltv == true ? "-ltv" : "")) {
+                    if t.ltv == true { await podglady.ogladaj(api: m.api, id: t.id) } else { await odswiezajKlatki(t.id) }
+                }
                 .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
                     Button(t.proba == true ? "Zakończ próbę" : "Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
                     Button("Reżyseruj dalej", role: .cancel) {}
@@ -81,7 +86,32 @@ struct Rezyserka: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear { napis = m.t?.napis ?? "" }
+        .onAppear { napis = m.t?.napis ?? ""; tytul = m.t?.tytul ?? "" }
+    }
+
+    // MARK: przed startem — tytuł, cel i format (Karol 15.12: ustawiane w reżyserce, nie na ekranie startowym)
+
+    private func przedStartem(_ t: Transmisja) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Przed startem").font(.headline)
+            HStack {
+                TextField("Tytuł na Facebooku", text: $tytul).textFieldStyle(.roundedBorder)
+                Button("Zapisz") { Task { await m.steruj(["tytul": tytul]) } }.buttonStyle(.bordered).disabled(tytul.isEmpty || tytul == t.tytul)
+            }
+            HStack(spacing: 8) {
+                wybor("Facebook TVML", t.proba != true) { await m.steruj(["cel": "fb"]) }
+                wybor("Próba", t.proba == true) { await m.steruj(["cel": "proba"]) }
+            }
+            HStack(spacing: 8) {
+                wybor("Poziomo 16:9", t.format != "pionowy") { await m.steruj(["format": "poziomy"]) }
+                wybor("Pionowo 9:16", t.format == "pionowy") { await m.steruj(["format": "pionowy"]) }
+            }
+        }
+    }
+
+    private func wybor(_ nazwa: String, _ on: Bool, _ a: @escaping () async -> Void) -> some View {
+        Button { Task { await a() } } label: { Text(nazwa).frame(maxWidth: .infinity) }
+            .buttonStyle(Przycisk(tlo: on ? Kolory.zloty : Kolory.karta2, kolor: on ? Kolory.naZlotym : .white))
     }
 
     // MARK: program
@@ -90,7 +120,9 @@ struct Rezyserka: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 Kolory.karta2
-                if let o = klatki["prog"], t.stan == "nadaje" {
+                if t.ltv == true, let w = t.wizja, let o = podglady.tory[w] {
+                    LTVObraz(tor: o)
+                } else if let o = klatki["prog"], t.stan == "nadaje" {
                     Image(uiImage: o).resizable().scaledToFit()
                 } else {
                     Text(t.stan == "gotowa" ? "Program pojawi się po rozpoczęciu. Wybierz kamerę na wizję poniżej."
@@ -113,6 +145,7 @@ struct Rezyserka: View {
             .frame(maxHeight: t.format == "pionowy" ? 360 : nil)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if t.ltv == true, let b = podglady.blad { Text(b).font(.caption).foregroundStyle(Kolory.czerwony) }
             if let b = t.blad, !b.isEmpty { Text(b).font(.caption).foregroundStyle(Kolory.czerwony) }
         }
     }
@@ -127,7 +160,9 @@ struct Rezyserka: View {
             VStack(alignment: .leading, spacing: 4) {
                 ZStack {
                     Kolory.karta2
-                    if let o = klatki[k.id] {
+                    if let o = podglady.tory[k.id] {
+                        LTVObraz(tor: o).allowsHitTesting(false)
+                    } else if let o = klatki[k.id] {
                         Image(uiImage: o).resizable().scaledToFill()
                     } else {
                         Image(systemName: k.zywa ? "video.fill" : "video.slash").font(.title2).foregroundStyle(Kolory.tekst2)
@@ -211,7 +246,7 @@ struct Rezyserka: View {
             Toggle("Logo TVML w rogu", isOn: Binding(get: { t.logo ?? true }, set: { v in Task { await m.steruj(["logo": v]) } }))
             Toggle("Wycisz dźwięk", isOn: Binding(get: { t.wycisz ?? false }, set: { v in Task { await m.steruj(["wycisz": v]) } }))
             if t.stan == "gotowa" {
-                Button { Task { await m.rozpocznij() } } label: {
+                Button { Task { if !tytul.isEmpty, tytul != t.tytul { await m.steruj(["tytul": tytul]) }; await m.rozpocznij() } } label: {
                     Text(t.proba == true ? "● Rozpocznij próbę" : "● Rozpocznij transmisję").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white))

@@ -62,6 +62,10 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let rezyser: String?
     /// Reżyserka prowadzi transmisję — reporter może tylko odłączyć swój telefon.
     let rezyseria: Bool?
+    /// Transmisja idzie przez LiveTVML (na żywo), a nie w kawałkach.
+    let ltv: Bool?
+    /// „live” = telefon prosto na Facebooka, „rezyserka” = wiele telefonów i realizator.
+    let tryb: String?
     let widzowie: Int?
     let komentarze: [LiveKomentarz]?
     let fb: LiveFb?
@@ -170,6 +174,9 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private let ciKontekst = CIContext()
     /// Mały JPEG do szybkiego podglądu w reżyserce (co ~0,5 s).
     var klatka: ((Data) -> Void)?
+    /// LiveTVML: obraz i dźwięk idą na żywo — wtedy bez kawałków i bez małych podglądów JPEG.
+    private var ltv: LTVNadajnik?
+    func ustawLtv(_ n: LTVNadajnik?) { kolejka.async { self.ltv = n } }
     // interkom: osobny plik m4a z mikrofonu; w tym czasie na antenę idzie cisza
     private var ikW: AVAssetWriter?
     private var ikWe: AVAssetWriterInput?
@@ -281,6 +288,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                     return
                 }
             }
+            if let n = ltv { n.klatka(sb); return }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
             if czas.seconds - ostKlatka >= 0.5, let kl = klatka {
                 ostKlatka = czas.seconds
@@ -291,6 +299,9 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             }
             if pisarz == nil { nowyPisarz(start: czas, w: CVPixelBufferGetWidth(pb), h: CVPixelBufferGetHeight(pb)) }
             if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
+        } else if let n = ltv {
+            // Reporter mówi do studia: na antenę cisza.
+            n.dzwiek(ikW != nil ? (Nagrywarka.cisza(sb) ?? sb) : sb)
         } else if let a = audioWe, pisarz != nil, a.isReadyForMoreMediaData {
             // Reporter mówi do studia: na antenę cisza (te same próbki, wyzerowane).
             if ikW != nil, let c = Nagrywarka.cisza(sb) { a.append(c) } else { a.append(sb) }
@@ -447,7 +458,9 @@ final class LiveModel: ObservableObject {
     @Published var tytul = ""
     @Published var kto = ""
     @Published var funkcja = ""
-    @Published var pionowo = false
+    @Published var pionowo = UIScreen.main.bounds.height > UIScreen.main.bounds.width
+    /// Ekran startowy: „live”, „studio” albo „rezyserka”.
+    @Published var tryb = "live"
     @Published var logo = true
     @Published var proba = false
     /// Serwer umie próby (starszy wysłałby próbę na Facebooka — wtedy przełącznika nie pokazujemy).
@@ -519,16 +532,25 @@ final class LiveModel: ObservableObject {
 
     /// Przygotuj transmisję i od razu wysyłaj obraz (reżyser widzi kamerę, na Facebooka idzie dopiero po „Rozpocznij”).
     func przygotuj() async {
-        guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł transmisji."; return }
+        guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł — zobaczą go widzowie na Facebooku."; return }
         pracuje = true; defer { pracuje = false }
-        var body: [String: Any] = ["op": "nowa", "urz": urz, "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo, "proba": proba]
-        if !kto.isEmpty || !funkcja.isEmpty { body["belka"] = ["kto": kto, "funkcja": funkcja] }
-        if bezKamery { body["kamera"] = false }
+        bezKamery = false
+        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "logo": logo, "proba": proba]
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
             kam = (j["kamera"] as? String) ?? ""
-            if bezKamery || kam.isEmpty { kam = ""; sledz() } else { nadawaj() }
+            if kam.isEmpty { sledz() } else { nadawaj() }
+        } catch { blad = error.localizedDescription }
+    }
+
+    /// Reżyserka na telefonie, bez strony www: tytuł, cel i format ustawia się już w środku.
+    func nowaRezyserka() async {
+        pracuje = true; defer { pracuje = false }
+        do {
+            let j = try await api.wyslij(["op": "nowa", "urz": urz, "tryb": "rezyserka", "kamera": false, "proba": !fb])
+            t = try api.transmisja(j); kam = ""; bezKamery = true
+            sledz()
         } catch { blad = error.localizedDescription }
     }
 
@@ -567,6 +589,7 @@ final class LiveModel: ObservableObject {
     private func nadawaj() {
         UIApplication.shared.isIdleTimerDisabled = true
         nr = 0; wyslane = 0; doWyslania = []
+        if t?.ltv == true { nadawajLtv() }
         kamera.zacznij()
         odswiezanie?.cancel()
         odswiezanie = Task { [weak self] in
@@ -574,6 +597,41 @@ final class LiveModel: ObservableObject {
                 try? await Task.sleep(for: .seconds(2))
                 await self?.odswiez()
             }
+        }
+    }
+
+    private var ltvN: LTVNadajnik?
+    private var ltvZadanie: Task<Void, Never>?
+
+    /// LiveTVML: łączy i pilnuje połączenia; po zerwaniu bierze nowy bilet i łączy się sam, aż do końca transmisji.
+    private func nadawajLtv() {
+        guard let id = t?.id else { return }
+        let n = LTVNadajnik()
+        let k = kam
+        ltvN = n
+        kamera.ustawLtv(n)
+        polaczenie = false
+        ltvZadanie?.cancel()
+        ltvZadanie = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { break }
+                do {
+                    let j = try await self.api.wyslij(["op": "ltv_bilet", "id": id, "kam": k])
+                    guard let url = j["url"] as? String, let bilet = j["bilet"] as? String else { throw BladAPI(opis: "Brak biletu LiveTVML.") }
+                    try await n.polacz(url: url, bilet: bilet, pauza: self.wstrzymana)
+                    self.wyslane = 1
+                    while !Task.isCancelled, !n.rozlaczone {
+                        self.polaczenie = n.polaczone
+                        try? await Task.sleep(for: .milliseconds(500))
+                    }
+                } catch {
+                    if let b = error as? BladAPI, !b.ponowic, !Task.isCancelled { self.blad = b.opis; break }
+                }
+                self.polaczenie = false
+                await n.rozlacz()
+                if !Task.isCancelled { try? await Task.sleep(for: .seconds(2)) }
+            }
+            await n.rozlacz()
         }
     }
 
@@ -667,13 +725,15 @@ final class LiveModel: ObservableObject {
     }
 
     func ustawPauze(_ p: Bool) {
-        if p != wstrzymana { wstrzymana = p }
+        if p != wstrzymana { wstrzymana = p; if let n = ltvN { Task { await n.pauza(p) } } }
         kamera.ustawPauze(p)
     }
 
     func zakonczLokalnie() {
         if mowie { ikPusc() }
         kamera.zatrzymaj()
+        ltvZadanie?.cancel(); ltvZadanie = nil; ltvN = nil
+        kamera.ustawLtv(nil)
         odswiezanie?.cancel()
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -718,6 +778,11 @@ struct NaZywo: View {
                 if let x = m.trwajace.first(where: { $0.id == id }) { await m.dolacz(x) }
                 else { m.blad = "Ta transmisja już się zakończyła albo nie masz do niej dostępu." }
             }
+            // Ekran startowy: nowa reżyserka pojawia się w „Studio” sama.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                if m.t == nil, !m.pracuje { await m.wczytaj() }
+            }
         }
         .onDisappear { m.zakonczLokalnie() }
         .alert("Błąd", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
@@ -740,62 +805,95 @@ struct NaZywo: View {
             }
             .padding(.horizontal, 16)
             Spacer()
-            if !m.pionowo {
-                Label("Najlepiej trzymaj telefon poziomo — pionowo obraz będzie z pasami po bokach", systemImage: "rotate.right")
-                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-            Spacer()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if !m.fb {
-                        Text("Panel nie ma połączonej strony Facebooka z uprawnieniem do transmisji — połącz ją w panelu: Ustawienia → Social media.")
-                            .font(.footnote).foregroundStyle(Kolory.czerwony)
-                    }
-                    ForEach(m.trwajace) { x in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(x.stan == "nadaje" ? "NA ŻYWO" : "Przygotowana").font(.caption2.weight(.heavy)).foregroundStyle(Kolory.czerwony)
-                                Text(x.tytul).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text("\(x.autor) · kamery: \(x.kamery.count)").font(.caption).foregroundStyle(Kolory.tekst2)
-                            }
-                            Spacer()
-                            VStack(spacing: 6) {
-                                Button("Dołącz kamerą") { Task { await m.dolacz(x) } }
-                                    .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
-                                Button("Reżyseruj") { Task { await m.rezyseruj(x) } }
-                                    .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
-                            }
-                        }
-                        .padding(12).background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14))
-                    }
-                    TextField("Tytuł transmisji", text: $m.tytul).textFieldStyle(.roundedBorder)
-                    HStack {
-                        TextField("Imię i nazwisko (belka)", text: $m.kto).textFieldStyle(.roundedBorder)
-                        TextField("Funkcja", text: $m.funkcja).textFieldStyle(.roundedBorder)
-                    }
+                    // Karol 15.12: Live = prosto na Facebooka, Studio = kamera do reżyserki, Reżyserka = realizacja z telefonu.
                     HStack(spacing: 8) {
-                        formatPrzycisk("Poziomo 16:9", !m.pionowo) { m.zmienFormat(false) }
-                        formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
+                        trybPrzycisk("live", "dot.radiowaves.left.and.right", "Live", "Prosto na Facebooka")
+                        trybPrzycisk("studio", "video.fill", "Studio", "Nadaję do reżyserki")
+                        trybPrzycisk("rezyserka", "slider.horizontal.3", "Reżyserka", "Realizuję z telefonu")
                     }
-                    Toggle("Logo TVML w rogu", isOn: $m.logo).font(.subheadline)
-                    if m.probaMozliwa { Toggle("Próba — bez Facebooka", isOn: $m.proba).font(.subheadline) }
-                    Toggle("Tylko reżyseruję (bez kamery tego telefonu)", isOn: $m.bezKamery).font(.subheadline)
-                    Button { Task { await m.przygotuj() } } label: {
-                        HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj transmisję") }.frame(maxWidth: .infinity)
+                    switch m.tryb {
+                    case "studio": studioStart
+                    case "rezyserka": rezyserkaStart
+                    default: liveStart
                     }
-                    .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-                    .disabled(m.pracuje || (!m.fb && !m.proba))
-                    Text(m.proba ? "Próba: wszystko jak na żywo, ale nic nie idzie na Facebooka. Nagranie z grafikami i surowe z kamer zostaną w archiwum Studia."
-                                 : "Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
-                        .font(.caption).foregroundStyle(Kolory.tekst2)
                 }
                 .padding(16)
             }
-            .frame(maxHeight: 420)
+            .frame(maxHeight: 380)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
             .padding(.horizontal, 8)
         }
+    }
+
+    private func trybPrzycisk(_ id: String, _ ikona: String, _ nazwa: String, _ opis: String) -> some View {
+        let on = m.tryb == id
+        return Button { m.tryb = id } label: {
+            VStack(spacing: 4) {
+                Image(systemName: ikona).font(.title3)
+                Text(nazwa).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(opis).font(.caption2).multilineTextAlignment(.center).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 84).padding(.horizontal, 4)
+            .background(on ? Kolory.zloty : Kolory.karta2, in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(on ? Kolory.naZlotym : .white)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var liveStart: some View {
+        if !m.fb {
+            Text("Panel nie ma połączonej strony Facebooka — połącz ją w panelu: Ustawienia → Social media. Na razie tylko próba.")
+                .font(.footnote).foregroundStyle(Kolory.czerwony)
+        }
+        TextField("Tytuł na Facebooku", text: $m.tytul).textFieldStyle(.roundedBorder)
+        HStack(spacing: 8) {
+            formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
+            formatPrzycisk("Poziomo 16:9", !m.pionowo) { m.zmienFormat(false) }
+        }
+        if m.probaMozliwa { Toggle("Próba — bez Facebooka", isOn: $m.proba).font(.subheadline) }
+        Button { Task { await m.przygotuj() } } label: {
+            HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj live") }.frame(maxWidth: .infinity)
+        }
+        .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
+        .disabled(m.pracuje || (!m.fb && !m.proba))
+        Text(m.proba ? "Próba: wszystko jak na żywo, ale nic nie idzie na Facebooka."
+                     : "Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
+            .font(.caption).foregroundStyle(Kolory.tekst2)
+    }
+
+    @ViewBuilder private var studioStart: some View {
+        let otwarte = m.trwajace.filter { $0.tryb != "live" }
+        if otwarte.isEmpty {
+            Text("Żadna reżyserka nie jest teraz otwarta. Gdy realizator ją otworzy, pojawi się tu sama — albo zeskanuj jej kod QR.")
+                .font(.footnote).foregroundStyle(Kolory.tekst2)
+        }
+        ForEach(otwarte) { x in wiersz(x, "Nadaję") { await m.dolacz(x) } }
+    }
+
+    @ViewBuilder private var rezyserkaStart: some View {
+        ForEach(m.trwajace) { x in wiersz(x, "Realizuję") { await m.rezyseruj(x) } }
+        Button { Task { await m.nowaRezyserka() } } label: {
+            HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text(m.trwajace.isEmpty ? "Otwórz reżyserkę" : "Nowa reżyserka") }.frame(maxWidth: .infinity)
+        }
+        .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym)).disabled(m.pracuje)
+        Text("Przełączasz kamery, belki i plansze z tego telefonu. Obraz dają inne telefony — dołączają przez „Studio”.")
+            .font(.caption).foregroundStyle(Kolory.tekst2)
+    }
+
+    private func wiersz(_ x: Transmisja, _ napis: String, _ a: @escaping () async -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(x.stan == "nadaje" ? "NA ŻYWO" : "Przygotowana").font(.caption2.weight(.heavy)).foregroundStyle(Kolory.czerwony)
+                Text(x.tytul).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(x.autor) · kamery: \(x.kamery.count)").font(.caption).foregroundStyle(Kolory.tekst2)
+            }
+            Spacer()
+            Button(napis) { Task { await a() } }.buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym)).disabled(m.pracuje)
+        }
+        .padding(12).background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func formatPrzycisk(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
@@ -838,8 +936,8 @@ struct NaZywo: View {
                 .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 12)
             }
             VStack(spacing: 10) {
-                interkom(t)
-                if let b = t.belki, !b.isEmpty {
+                if t.tryb != "live" { interkom(t) }
+                if let b = t.belki {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(b) { x in
@@ -855,7 +953,7 @@ struct NaZywo: View {
                                 }
                             }
                             Button { nowaBelka = true } label: {
-                                Image(systemName: "plus").padding(12).background(Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
+                                Label("Belka", systemImage: "plus").font(.caption.weight(.bold)).padding(12).background(Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
                             }
                         }
                         .padding(.horizontal, 12)
@@ -874,7 +972,7 @@ struct NaZywo: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                Text("Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "") + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
+                Text((t.ltv == true ? (m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…") : "Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "")) + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
                     .font(.caption2).foregroundStyle(Kolory.tekst2)
             }
             .padding(.vertical, 12)
@@ -883,14 +981,14 @@ struct NaZywo: View {
         }
         .sheet(isPresented: $pokazRezyserke) { Rezyserka(m: m, zamknij: { pokazRezyserke = false }) }
         .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
-            if t.rezyseria == true {
+            if t.rezyseria == true, t.tryb != "live" {
                 Button("Odłącz mój telefon", role: .destructive) { Task { await m.odlacz(); zamknij() } }
             } else {
                 Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
                 if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
             }
             Button("Nadawaj dalej", role: .cancel) {}
-        } message: { Text(t.rezyseria == true ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : "Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
+        } message: { Text(t.rezyseria == true && t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : "Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)

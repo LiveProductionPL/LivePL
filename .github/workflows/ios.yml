@@ -261,7 +261,7 @@ jobs:
           TVML|-|ios/ExportOptions-tvml.plist"; fi
           # Panel TVML tylko na wyraźne życzenie ([testflight: PanelTVML]), nigdy z samym [testflight]
           if printf ',%s,' "$WYBRANE" | grep -qi ',PanelTVML,'; then APLIKACJE="$APLIKACJE
-          PanelTVML|Panel TVML App Store|ios/ExportOptions-panel.plist"; fi
+          PanelTVML|-|ios/ExportOptions-panel.plist"; fi
           echo "$APLIKACJE" | while IFS='|' read -r SCHEMAT PROFIL OPCJE; do
             SCHEMAT=$(echo "$SCHEMAT" | xargs)
             if [ -n "$WYBRANE" ] && ! printf ',%s,' "$WYBRANE" | grep -qi ",$SCHEMAT,"; then echo "Pomijam $SCHEMAT"; continue; fi
