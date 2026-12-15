@@ -955,13 +955,13 @@ struct WskaznikMikrofonu: View {
         TimelineView(.periodic(from: .now, by: 0.12)) { _ in
             let db = m.kamera.aparat.miara.mik ?? -60
             let pali = Int((max(0, min(1, (db + 54) / 54)) * 10).rounded())
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 ForEach((0..<10).reversed(), id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1.5).fill(i < pali ? barwa(i) : Color.white.opacity(0.22)).frame(width: 14, height: 6)
+                    RoundedRectangle(cornerRadius: 1).fill(i < pali ? barwa(i) : Color.white.opacity(0.35)).frame(width: 4, height: 4)
                 }
-                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.caption.weight(.bold)).frame(height: 18)
+                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.system(size: 10, weight: .bold)).frame(height: 14)
             }
-            .foregroundStyle(.white).frame(width: 18).padding(.horizontal, 5).padding(.vertical, 7).szklo(10)
+            .foregroundStyle(.white).frame(width: 14).shadow(color: .black.opacity(0.7), radius: 1.5)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(wylaczony ? "Mikrofon, widzowie go teraz nie słyszą" : "Poziom mikrofonu")

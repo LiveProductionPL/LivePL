@@ -1211,10 +1211,10 @@ struct NaZywo: View {
                 }
                 .frame(maxWidth: .infinity, alignment: live && !plansza ? .center : .leading).padding(10)
             }
-            .overlay(alignment: .leading) { WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza).padding(.leading, 8).offset(y: -22).allowsHitTesting(false) }
+            .overlay(alignment: .leading) { WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza).padding(.leading, 8).offset(y: -14).allowsHitTesting(false) }
             // Ostrzeżenia z boku: środek obrazu (twarz) i belka zostają odsłonięte.
             .overlay(alignment: .topLeading) {
-                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 46).padding(.top, 56) }
+                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 32).padding(.top, 56) }
             }
             // W Live na dole leży belka, więc komunikaty są pośrodku.
             .overlay(alignment: live ? .center : .bottom) {
