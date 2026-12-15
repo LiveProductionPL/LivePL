@@ -2,7 +2,7 @@ package pl.tvml
 
 import android.animation.ValueAnimator
 import android.content.Context
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -70,11 +70,13 @@ object ProgramyNaZywo {
         return zJson(j.optJSONObject("live"))
     }
 
-    /** Adres tvml.pl przez trasę aplikacji (artykuł, strona), każdy inny w systemie (aplikacja Facebook albo przeglądarka). */
+    /**
+     * Adres tvml.pl i YouTube przez trasę aplikacji (jak inne linki z panelu), każdy inny w systemie: aplikacja Facebook,
+     * jeśli przejmuje takie linki, inaczej przeglądarka (Trasa otwiera zewnętrzne w karcie przeglądarki, bez Facebooka).
+     */
     fun otworz(m: Magazyn, kontekst: Context, adres: String) {
-        val host = runCatching { adres.toUri().host?.lowercase() }.getOrNull().orEmpty()
-        if (host == "tvml.pl" || host.endsWith(".tvml.pl")) otworzAdresAplikacji(m, kontekst, adres)
-        else otworzWSystemie(kontekst, adres.toUri())
+        val c = Trasa.cel(adres, m.kategorieSubportali.keys)
+        if (c == null || c is CelLinku.Zewnetrzny) otworzWSystemie(kontekst, adres.toUri()) else Trasa.otworz(m, kontekst, c, adres)
     }
 
     fun zJson(l: JSONObject?): ProgramNaZywo? {
@@ -106,12 +108,12 @@ fun PasekProgramuNaZywo(m: Magazyn) {
     // czytnik ekranu jednym przyciskiem: „Na żywo: Jarmark świąteczny na Rynku. Oglądaj”
     val mowiony = tn("app.liveStream.spoken", "Na żywo", "Live", "Наживо")
     val opis = if (p.tytul.isEmpty()) "$mowiony. $ogladaj" else "$mowiony: ${p.tytul}. $ogladaj"
-    // kropka pulsuje (przezroczystość 1 → 0,35 i z powrotem w 1 s), a stoi przy wyłączonych animacjach w telefonie
+    // kropka pulsuje (przezroczystość 1 → 0,35 w 1 s i z powrotem w 1 s), a stoi przy wyłączonych animacjach w telefonie
     val bezRuchu = !ValueAnimator.areAnimatorsEnabled()
     val puls by rememberInfiniteTransition(label = "naZywo").animateFloat(
         initialValue = 1f,
         targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(1000, easing = EaseInOut), RepeatMode.Reverse),
         label = "kropka",
     )
     Row(
@@ -129,7 +131,7 @@ fun PasekProgramuNaZywo(m: Magazyn) {
     ) {
         Box(Modifier.size(8.dp).alpha(if (bezRuchu) 1f else puls).clip(CircleShape).background(Color.White))
         Spacer(Modifier.width(6.dp))
-        Text(etykieta, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+        Text(etykieta, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         // pusty tytuł: sama etykieta i „Oglądaj” (miejsce tytułu zostaje puste)
         Text(
@@ -143,6 +145,7 @@ fun PasekProgramuNaZywo(m: Magazyn) {
         )
         Spacer(Modifier.width(10.dp))
         Text(ogladaj, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // strzałka › z 4 odstępu: ikona 16 ma 4 pustego miejsca po lewej stronie znaku
         Icon(Ikony.dalej, null, tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
