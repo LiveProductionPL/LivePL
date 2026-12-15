@@ -59,6 +59,7 @@ struct EdytorRolki: View {
             case .kadr(let i): ArkuszKadru(m: m, i: i).presentationDetents([.height(330), .medium])
             case .ai: MontazAI(m: m).presentationDetents([.large])
             case .szablony: ArkuszSzablonow(m: m).presentationDetents([.medium, .large])
+            case .oprawa: ArkuszOprawy(m: m).presentationDetents([.medium, .large])
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pokazPrzejscie)) { n in
@@ -154,6 +155,11 @@ struct EdytorRolki: View {
             ZStack {
                 Color.black
                 VideoPlayerView(gracz: m.gracz)
+                // Oprawa — ta sama grafika co w filmie, na czas klipów (bez planszy końcowej).
+                if let o = m.oprawaObraz, let ost = m.projekt.klipy.indices.last,
+                   m.czas < m.projekt.poczatki[ost] + m.projekt.klipy[ost].dlugosc {
+                    Image(uiImage: o).resizable().frame(width: R.width * s, height: R.height * s).allowsHitTesting(false)
+                }
                 // Plansza tytułowa na początku (jak w gotowym filmie: przyciemnienie, tytuł na 44% wysokości, tabliczka pod nim).
                 if m.projekt.intro.on, m.czas < 3.0, !(m.projekt.intro.tytul.isEmpty && m.projekt.intro.pod.isEmpty) {
                     let fr = CGSize(width: R.width * s, height: R.height * s)
@@ -295,6 +301,7 @@ struct EdytorRolki: View {
                         edytujNapis = true
                     }
                     Narzedzie("Szablony", "square.grid.2x2") { m.pauza(); arkusz = .szablony }
+                    Narzedzie("Oprawa", "rectangle.inset.filled.and.person.filled") { m.pauza(); arkusz = .oprawa }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
                     Narzedzie("Muzyka z galerii", "music.note.list") { m.pauza(); galeria = true }
@@ -1037,9 +1044,10 @@ extension Notification.Name {
 }
 
 enum Arkusz: Identifiable {
-    case filtr(Int), przejscie(Int), kadr(Int), ai, szablony
+    case filtr(Int), przejscie(Int), kadr(Int), ai, szablony, oprawa
     var id: String {
         switch self {
+        case .oprawa: return "op"
         case .kadr(let i): return "k\(i)"
         case .szablony: return "sz"
         case .filtr(let i): return "f\(i)"
@@ -1253,6 +1261,53 @@ struct NagrywanieLektora: View {
             Task { await m.dodajDzwiek(plik: url, at: t, typ: "lektor", nazwa: "Lektor", czysc: c, dlugosc: dl) }
         }
         zamknij()
+    }
+}
+
+/// Oprawa rolki: kafle z podglądem na klatce bieżącego klipu (grafika z serwera — ta sama co w filmie).
+struct ArkuszOprawy: View {
+    @ObservedObject var m: EdytorModel
+    @Environment(\.dismiss) private var zamknij
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text("Ramka i oznaczenie materiału na całą rolkę. Plakietki są w lewym górnym rogu, logo zostaje w prawym.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.top, 8)
+                let tlo = klatka()
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 12) {
+                    ForEach(Slowniki.oprawy, id: \.id) { o in
+                        let wyb = m.projekt.oprawa == o.id
+                        Button { m.zmien { $0.oprawa = o.id } } label: {
+                            VStack(spacing: 4) {
+                                ZStack {
+                                    if let tlo { Image(uiImage: tlo).resizable().scaledToFill() } else { Color(red: 0.23, green: 0.31, blue: 0.41) }
+                                    if let g = m.oprawy[o.id] { Image(uiImage: g).resizable() }
+                                    else if o.id != "brak" { ProgressView() }
+                                }
+                                .aspectRatio(m.projekt.rozmiar.width / m.projekt.rozmiar.height, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(wyb ? Color.yellow : .clear, lineWidth: 3))
+                                Text(o.nazwa).font(.caption.weight(.semibold)).lineLimit(1)
+                                    .foregroundStyle(wyb ? Color.yellow : Color.primary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Oprawa").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+        }
+        .onAppear { m.wczytajOprawy() }
+    }
+
+    private func klatka() -> UIImage? {
+        let p = m.projekt
+        guard let i = p.klipy.indices.last(where: { p.poczatki[$0] <= m.czas }) ?? p.klipy.indices.first,
+              let md = m.media[p.klipy[i].m] else { return nil }
+        return m.miniatury.obraz(md, md.typ == "obraz" ? 0 : p.klipy[i].od)
     }
 }
 

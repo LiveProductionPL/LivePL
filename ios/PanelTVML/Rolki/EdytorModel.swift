@@ -35,6 +35,31 @@ final class EdytorModel: ObservableObject {
     let gracz = AVPlayer()
     let miniatury = Miniatury()
     let fale = Fale()
+    /// Grafika oprawy do podglądu (z serwera) i pamięć podręczna wszystkich opraw w tym formacie.
+    @Published var oprawaObraz: UIImage?
+    @Published var oprawy: [String: UIImage] = [:]
+    private var oprawyFormat = ""
+
+    func odswiezOprawe() {
+        let st = projekt.oprawa, f = projekt.format
+        if oprawyFormat != f { oprawy = [:]; oprawyFormat = f }
+        if st == "brak" { oprawaObraz = nil; return }
+        if let o = oprawy[st] { oprawaObraz = o; return }
+        Task {
+            let o = await api.oprawa(id, styl: st, format: f)
+            if let o { oprawy[st] = o }
+            if projekt.oprawa == st, projekt.format == f { oprawaObraz = o }
+        }
+    }
+
+    /// Wszystkie oprawy na kafle arkusza wyboru.
+    func wczytajOprawy() {
+        let f = projekt.format
+        if oprawyFormat != f { oprawy = [:]; oprawyFormat = f }
+        for st in Slowniki.oprawy.map(\.id) where st != "brak" && oprawy[st] == nil {
+            Task { if let o = await api.oprawa(id, styl: st, format: f), projekt.format == f { oprawy[st] = o } }
+        }
+    }
 
     private(set) var wczytano = false
     private var zmiany = 0          // licznik zmian projektu
@@ -73,6 +98,7 @@ final class EdytorModel: ObservableObject {
             let r = try await api.wczytaj(id)
             tytul = r.tytul
             projekt = r.projekt ?? Projekt()
+            odswiezOprawe()
             media = Dictionary((r.media ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             niedokonczone = media.values.filter { !$0.gotowy }.map(\.id)
             if r.stan == "kolejka" || r.stan == "render" { render = (r.stan, r.postep, r.etap); sledzRender() }
@@ -150,6 +176,7 @@ final class EdytorModel: ObservableObject {
         czas = min(czas, projekt.calosc)
         // napisy rysuje SwiftUI — podgląd składamy od nowa tylko przy zmianie klipów, muzyki albo formatu
         if p.klipy != przed.klipy || p.muzyka != przed.muzyka || p.dzwieki != przed.dzwieki || p.format != przed.format { przebuduj() }
+        if p.oprawa != przed.oprawa || p.format != przed.format { odswiezOprawe() }
         zmiany += 1
         planujZapis()
     }

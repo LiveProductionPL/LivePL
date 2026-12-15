@@ -160,6 +160,8 @@ struct Projekt: Codable, Equatable {
     var szablon = "tvml"
     var logo = true
     var ramka = "brak"
+    /// Oprawa rolki (serwer rysuje PNG na cały kadr): brak, zimowa, swiateczna, alert, wypadek, pilne, zlota.
+    var oprawa = "brak"
     var klipy: [Klip] = []
     var napisy: [Napis] = []
     var muzyka = Muzyka()
@@ -174,6 +176,7 @@ struct Projekt: Codable, Equatable {
         szablon = try c.decodeIfPresent(String.self, forKey: .szablon) ?? "tvml"
         logo = try c.decodeIfPresent(Bool.self, forKey: .logo) ?? true
         ramka = try c.decodeIfPresent(String.self, forKey: .ramka) ?? "brak"
+        oprawa = try c.decodeIfPresent(String.self, forKey: .oprawa) ?? "brak"
         klipy = try c.decodeIfPresent([Klip].self, forKey: .klipy) ?? []
         napisy = try c.decodeIfPresent([Napis].self, forKey: .napisy) ?? []
         muzyka = try c.decodeIfPresent(Muzyka.self, forKey: .muzyka) ?? Muzyka()
@@ -290,6 +293,10 @@ struct Rolka: Decodable {
 
 /// Listy wartości do menu (jak tvml_rolki_slowniki()).
 enum Slowniki {
+    static let oprawy: [(id: String, nazwa: String)] = [
+        ("brak", "Bez oprawy"), ("zimowa", "Zimowa"), ("swiateczna", "Świąteczna"), ("alert", "Alert"),
+        ("wypadek", "Wypadek"), ("pilne", "Pilne"), ("zlota", "Złota ramka"),
+    ]
     static let filtr = ["brak", "cieply", "zimny", "czb", "kontrast", "kino", "retro", "noc", "jasny", "zywy", "pastel", "zloty", "zimowy", "sepia", "wyblakly", "mroczny", "dramat", "noir", "teal"]
     static let przejscie = ["brak", "przenikanie", "przesun", "wygladz", "zoom", "blysk", "kolo", "piksele", "rozmycie", "ciemnosc",
                             "rozplyw", "zaslona_l", "zaslona_g", "wjazd_p", "wjazd_g", "kolo_zam", "skos", "radar", "sciskanie", "paski", "okno", "drzwi"]

@@ -1,6 +1,7 @@
 // Natywne Studio Rolek — rozmowa z panelem (tvml-db.php?action=reels), tym samym tokenem sesji co panel w WKWebView
 // (panel przekazuje go przy otwieraniu rolki). Nic nie zapisujemy na telefonie poza plikami tymczasowymi do wysłania.
 import Foundation
+import UIKit
 
 struct BladAPI: LocalizedError {
     let opis: String
@@ -69,6 +70,13 @@ final class RolkiAPI {
     func fala(_ id: String, _ mid: String) async -> [Float]? {
         guard let j = try? await wyslij(["op": "fala", "id": id, "mid": mid]), let f = j["fala"] as? [NSNumber], !f.isEmpty else { return nil }
         return f.map { $0.floatValue / 100 }
+    }
+
+    /// Podgląd oprawy — ta sama grafika, którą serwer nałoży w filmie.
+    func oprawa(_ id: String, styl: String, format: String) async -> UIImage? {
+        guard let j = try? await wyslij(["op": "oprawa", "id": id, "styl": styl, "format": format]),
+              let b = j["png"] as? String, let d = Data(base64Encoded: b) else { return nil }
+        return UIImage(data: d)
     }
 
     func usunMedia(_ id: String, _ mid: String) async {
