@@ -609,6 +609,8 @@ extension LiveModel {
         if z.nieostro { r.append(("Brak ostrości", ["ostr": nil, "ostr_v": nil, "pkt": .lista([0.5, 0.5])])) }
         if let x = z.mik, x < -42 { r.append(("Cicho", w < 24 ? ["wzm": .liczba(min(24, w + 6))] : nil)) }
         else if let x = z.mik, x > -1 { r.append(("Dźwięk za głośny", w > -24 ? ["wzm": .liczba(max(-24, w - 6))] : nil)) }
+        if teren.mikrofonOdpadl { r.insert(("Mikrofon odłączony, nagrywa telefon", nil), at: 0) }
+        if teren.slabeLacze { r.append(("Słaby internet", apUst.s("jak") == "oszcz" ? nil : ["jak": .tekst("oszcz")])) }
         if z.goracy { r.append(("Telefon jest gorący", (apUst.l("kl") ?? 30) > 30 ? ["kl": .liczba(30), "roz": .tekst("1080")] : nil)) }
         return r
     }
@@ -779,6 +781,19 @@ struct PanelAparatu: View {
 
     @ViewBuilder private func dzwiek(_ z: MiaraAparatu) -> some View {
         podpis("Mikrofon")
+        ForEach(m.teren.mikrofony) { x in
+            let on = x.nazwa == m.teren.mikrofon
+            Button { m.teren.wybierzMikrofon(x.id) } label: {
+                HStack {
+                    Text(x.nazwa).font(.headline)
+                    Spacer()
+                    if on { Label("Nagrywa", systemImage: "checkmark").font(.subheadline.weight(.bold)) }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 50).foregroundStyle(on ? Kolory.naZlotym : .white).szklo(14, on ? Kolory.zloty : nil, dotyk: true)
+            }
+            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        }
+        if m.teren.mikrofony.count < 2 { opis("Podłącz mikrofon kablem albo odbiornik bezprzewodowy, a pojawi się tutaj.") }
         let p = max(0, min(1, ((z.mik ?? -60) + 60) / 60))
         GeometryReader { g in
             ZStack(alignment: .leading) {

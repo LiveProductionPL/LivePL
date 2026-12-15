@@ -113,6 +113,12 @@ final class LTVNadajnik: NSObject, RoomDelegate, @unchecked Sendable {
     var polaczone: Bool { stan().0?.connectionState == .connected }
     var rozlaczone: Bool { (stan().0?.connectionState ?? .disconnected) == .disconnected }
 
+    /// Serwer ocenia łącze telefonu jako słabe.
+    var slabe: Bool {
+        let q = stan().0?.localParticipant.connectionQuality
+        return q == .poor || q == .lost
+    }
+
     func pauza(_ p: Bool) async {
         guard let v = stan().1 else { return }
         if p { try? await v.mute() } else { try? await v.unmute() }

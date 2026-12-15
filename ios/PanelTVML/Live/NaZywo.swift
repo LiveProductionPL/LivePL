@@ -6,6 +6,7 @@
 // Serwer (backend/lib/live.php + live_worker.php) skleja obraz z belkami TVML i wysyła na Facebooka w 1080p.
 // W LiveTVML obraz idzie na żywo, a surówka zapisuje się na telefonie i po transmisji leci na tvml.pl (NagraniaLive.swift).
 import AVFoundation
+import Combine
 import CoreImage
 import ImageIO
 import SwiftUI
@@ -264,6 +265,101 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var ikWe: AVAssetWriterInput?
     private var ikRuszyl = false
 
+    // Rozmowa telefoniczna, inna aplikacja, zablokowany ekran (Karol 15.12): zapis się domyka, a kamera rusza sama po powrocie.
+    private var maDzialac = false
+    private var nasluch: [NSObjectProtocol] = []
+    /// true = kamera stanęła, false = znowu działa.
+    var przerwana: ((Bool) -> Void)?
+
+    override init() {
+        super.init()
+        let c = NotificationCenter.default
+        nasluch.append(c.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: sesja, queue: nil) { [weak self] _ in self?.stanela() })
+        nasluch.append(c.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: sesja, queue: nil) { [weak self] _ in self?.wznow() })
+        nasluch.append(c.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: sesja, queue: nil) { [weak self] _ in self?.stanela(); self?.wznow(po: 0.7) })
+        nasluch.append(c.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.wznow(po: 0.2) })
+        nasluch.append(c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
+            if n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue { self?.wznow() }
+        })
+    }
+
+    deinit { nasluch.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    private func stanela() {
+        kolejka.async {
+            self.zamknijPisarza()
+            if self.maDzialac { self.przerwana?(true) }
+        }
+    }
+
+    private func wznow(po s: Double = 0) {
+        kolejka.asyncAfter(deadline: .now() + s) {
+            guard self.maDzialac, !self.sesja.isInterrupted else { return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if !self.sesja.isRunning { self.sesja.startRunning() }
+            if self.sesja.isRunning { self.przerwana?(false) }
+        }
+    }
+
+    // Próba przed startem: osobny plik mp4 z 10 sekund, niezależny od nadawania i surówki.
+    private struct Proba {
+        let w: AVAssetWriter
+        let v: AVAssetWriterInput
+        let a: AVAssetWriterInput
+        let od: CMTime
+        let wym: (Int, Int)
+    }
+    private var proba: Proba?
+    private var probaGotowa: ((URL?) -> Void)?
+    func probaStart(_ gotowe: @escaping (URL?) -> Void) { kolejka.async { self.probaKoniec(false); self.probaGotowa = gotowe } }
+    func probaPrzerwij() { kolejka.async { self.probaGotowa = nil; self.probaKoniec(false) } }
+
+    private func probaKoniec(_ ok: Bool) {
+        guard let p = proba else { return }
+        let g = probaGotowa
+        proba = nil; probaGotowa = nil
+        guard ok, p.w.status == .writing else { p.w.cancelWriting(); g?(nil); return }
+        p.v.markAsFinished(); p.a.markAsFinished()
+        let w = p.w
+        w.finishWriting { g?(w.status == .completed ? w.outputURL : nil) }
+    }
+
+    private func probaObraz(_ sb: CMSampleBuffer, _ pb: CVPixelBuffer, _ czas: CMTime) {
+        guard probaGotowa != nil else { return }
+        let szer = CVPixelBufferGetWidth(pb), wys = CVPixelBufferGetHeight(pb)
+        if proba == nil {
+            let u = FileManager.default.temporaryDirectory.appendingPathComponent("proba-" + UUID().uuidString + ".mp4")
+            guard let w = try? AVAssetWriter(outputURL: u, fileType: .mp4) else { let g = probaGotowa; probaGotowa = nil; g?(nil); return }
+            let v = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: szer, AVVideoHeightKey: wys])
+            let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000,
+            ])
+            v.expectsMediaDataInRealTime = true
+            a.expectsMediaDataInRealTime = true
+            if w.canAdd(v) { w.add(v) }
+            if w.canAdd(a) { w.add(a) }
+            w.startWriting()
+            w.startSession(atSourceTime: czas)
+            proba = Proba(w: w, v: v, a: a, od: czas, wym: (szer, wys))
+        }
+        guard let p = proba else { return }
+        if p.wym != (szer, wys) || CMTimeSubtract(czas, p.od).seconds >= 10 || p.w.status != .writing { probaKoniec(true); return }
+        if p.v.isReadyForMoreMediaData { p.v.append(sb) }
+    }
+
+    private func probaDzwiek(_ sb: CMSampleBuffer) {
+        if let p = proba, p.w.status == .writing, p.a.isReadyForMoreMediaData { p.a.append(sb) }
+    }
+
+    /// Inny mikrofon może podawać dźwięk w innym formacie, a zapis ma stały: wtedy zaczyna się nowa część nagrania.
+    private var formatDzwieku: (Double, UInt32) = (0, 0)
+    private func pilnujDzwieku(_ sb: CMSampleBuffer) {
+        guard let fd = CMSampleBufferGetFormatDescription(sb), let o = CMAudioFormatDescriptionGetStreamBasicDescription(fd)?.pointee else { return }
+        let f: (Double, UInt32) = (o.mSampleRate, o.mChannelsPerFrame)
+        if formatDzwieku.0 > 0, f != formatDzwieku { zamknijPisarza() }
+        formatDzwieku = f
+    }
+
     /// Segment gotowy do wysłania: (czy inicjujący, dane, długość w sekundach).
     var segment: ((Bool, Data, Double) -> Void)?
 
@@ -304,7 +400,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .standard }
         }
         sesja.commitConfiguration()
-        kolejka.async { if !self.sesja.isRunning { self.sesja.startRunning() } }
+        kolejka.async { self.maDzialac = true; if !self.sesja.isRunning { self.sesja.startRunning() } }
     }
 
     func zacznij() { kolejka.async { self.nagrywa = true } }
@@ -312,6 +408,8 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     func zatrzymaj() {
         kolejka.async {
             self.nagrywa = false
+            self.maDzialac = false
+            self.probaGotowa = nil; self.probaKoniec(false)
             self.zamknijPisarza()
             if self.sesja.isRunning { self.sesja.stopRunning() }
         }
@@ -363,8 +461,9 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if !ikRuszyl { w.startWriting(); w.startSession(atSourceTime: czas); ikRuszyl = true }
             if a.isReadyForMoreMediaData { a.append(sb) }
         }
-        if output === wideoWy { wyslijTlo(sb, czas.seconds) }
+        if output === wideoWy { wyslijTlo(sb, czas.seconds) } else { pilnujDzwieku(sb) }
         guard nagrywa, !pauza else { return }
+        if output === audioWy { probaDzwiek(sb) }
         if output === wideoWy {
             // Obrót wg poziomu: po zmianie kończymy zapis, żeby nowy segment miał właściwe wymiary.
             if let k = koordynator {
@@ -376,6 +475,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 }
             }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+            probaObraz(sb, pb, czas)
             // Zmiana rozdzielczości: nowa część nagrania, bo zapis ma stałe wymiary.
             if pisarz != nil, wymiary != (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb)) { zamknijPisarza() }
             if let n = ltv {
@@ -681,6 +781,10 @@ final class LiveModel: ObservableObject {
     }()
 
     let kamera = Nagrywarka()
+    // goście, notatki, mikrofon, bateria, próba (Teren.swift)
+    let teren = Teren()
+    private var terenZm: AnyCancellable?
+    var slabeLacze: Bool { ltvN?.slabe == true }
     // aparat (Aparat.swift)
     @Published var apUst = UstAparatu()
     @Published var apInfo = ""
@@ -709,6 +813,8 @@ final class LiveModel: ObservableObject {
         api = LiveAPI(token: token)
         kto = imie
         funkcja = "Telewizja TVML · reporter"
+        terenZm = teren.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        kamera.przerwana = { [weak self] s in Task { @MainActor in self?.kameraStoi(s) } }
         kamera.segment = { [weak self] ini, dane, dl in
             Task { @MainActor in self?.dodaj(ini, dane, dl) }
         }
@@ -754,7 +860,7 @@ final class LiveModel: ObservableObject {
     func przygotuj() async {
         guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł."; return }
         pracuje = true; defer { pracuje = false }
-        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": true]
+        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": true, "belki": teren.goscieJson]
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
@@ -766,7 +872,7 @@ final class LiveModel: ObservableObject {
     func dolacz(_ x: Transmisja) async {
         pracuje = true; defer { pracuje = false }
         do {
-            let j = try await api.wyslij(["op": "dolacz", "id": x.id, "urz": urz])
+            let j = try await api.wyslij(["op": "dolacz", "id": x.id, "urz": urz, "belki": teren.goscieJson] as [String: Any])
             t = try api.transmisja(j)
             kam = (j["kamera"] as? String) ?? ""
             pionowo = t?.format == "pionowy"
@@ -966,6 +1072,9 @@ struct NaZywo: View {
     @State private var pytajStream = false
     @State private var nowaBelka = false
     @State private var wiecejOtwarte = false
+    /// Blokada przed przypadkowym dotknięciem (Teren.swift).
+    @State private var zablokowany = false
+    @AppStorage("tvml_live_notatki_obraz") private var notatkiNaObrazie = true
     /// Panel pokazuje ustawienia aparatu zamiast „Więcej”.
     @State private var panelKamery = false
     /// Zakładka panelu w „Na żywo z telefonu”.
@@ -995,6 +1104,7 @@ struct NaZywo: View {
                 nadawanie(t)
             } else { przygotowanie }
         }
+        .modifier(OslonaTerenu(m: m, zablokowany: $zablokowany))
         // Ten ekran zasłania pasek z głównego ekranu, więc po transmisji wysyłka pokazuje się też tutaj.
         .overlay(alignment: .top) { if m.t?.trwa != true { PasekNagran().padding(.top, 56) } }
         .preferredColorScheme(.dark)
@@ -1055,6 +1165,7 @@ struct NaZywo: View {
                                 trybPrzycisk("studio", "video.fill", "Do studia", "Obraz idzie do reżyserki")
                             }
                             if m.tryb == "studio" { studioStart } else { liveStart }
+                            PrzedWyjazdem(teren: m.teren)
                         }
                         .padding(14)
                     }
@@ -1207,6 +1318,7 @@ struct NaZywo: View {
                     } else if !live {
                         pigulka(t.kamery.first { $0.id == m.kam }.map { m.imie($0) } ?? "Kamera", nil)
                     }
+                    StanTelefonu(teren: m.teren)
                 }
                 .frame(maxWidth: .infinity, alignment: live && !plansza ? .center : .leading).padding(10)
             }
@@ -1225,24 +1337,43 @@ struct NaZywo: View {
                             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Kolory.zloty, lineWidth: 2) }
                     }
                     if live, let b = t.bladNadawania { pigulka(b, Kolory.hex(0x8A1715)) }
+                    KomunikatyTerenu(teren: m.teren, naAntenie: t.stan == "nadaje" && (live || m.naWizji))
                     if !m.apInfo.isEmpty { Label(m.apInfo, systemImage: "camera.aperture").font(.subheadline.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 9).szklo(12) }
                     obrocNapis
                 }
                 .padding(10)
             }
-            .overlay(alignment: live ? .trailing : .bottomTrailing) {
-                Button {
-                    if live { let byla = wiecejOtwarte && liveZakladka == "kamera"; liveZakladka = "kamera"; wiecejOtwarte = !byla }
-                    else { panelKamery = !(panelKamery && panelWidoczny); wiecejOtwarte = panelKamery }
-                } label: {
-                    Image(systemName: "camera.aperture").font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 48, height: 48).szklo(24, dotyk: true)
-                }
-                .buttonStyle(.plain).padding(10).accessibilityLabel("Ustawienia kamery")
-            }
+            .overlay { przyciskiObrazu(t) }
             .aspectRatio(t.format == "pionowy" ? 9.0 / 16.0 : 16.0 / 9.0, contentMode: .fit)
             .clipped()
             // Kadr sięga krawędzi ekranu; ramka leży na obrazie.
             .overlay { Rectangle().strokeBorder(stan.0, lineWidth: 4).allowsHitTesting(false) }
+    }
+
+    /// Z prawej strony kadru: notatki, kamera, próba albo „Moment”, blokada.
+    private func przyciskiObrazu(_ t: Transmisja) -> some View {
+        GeometryReader { g in
+            ZStack(alignment: .trailing) {
+                if notatkiNaObrazie, !panelWidoczny, !m.teren.notatki.isEmpty { KartkaNotatek(tekst: m.teren.notatki) }
+                PrzyciskiObrazu(m: m, t: t, wysokosc: g.size.height, kamera: otworzKamere, zablokuj: {
+                    wiecejOtwarte = false
+                    panelKamery = false
+                    zablokowany = true
+                })
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .trailing)
+        }
+    }
+
+    private func otworzKamere() {
+        if m.t?.tryb == "live" {
+            let byla = wiecejOtwarte && liveZakladka == "kamera"
+            liveZakladka = "kamera"
+            wiecejOtwarte = !byla
+        } else {
+            panelKamery = !(panelKamery && panelWidoczny)
+            wiecejOtwarte = panelKamery
+        }
     }
 
     private var krawedzie: Edge.Set {
@@ -1327,6 +1458,8 @@ struct NaZywo: View {
                 Text("Tej rozmowy nie słychać na antenie. Załóż słuchawki.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 Button { Task { await m.ikSzybka("mow", do: "studio") } } label: { Label("Poproś: mów do mnie", systemImage: "text.bubble") }
                     .buttonStyle(PrzyciskDuzy(tlo: nil, kolor: .white))
+                Text("Notatki").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                PanelNotatek(m: m)
                 Button("Odłącz mój telefon") { pytajKoniec = true }.buttonStyle(PrzyciskDuzy(tlo: Kolory.czerwony.opacity(0.75), kolor: .white))
             }
         }

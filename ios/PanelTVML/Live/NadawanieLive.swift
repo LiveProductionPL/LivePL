@@ -270,7 +270,7 @@ struct PanelLive: View {
     @State private var glMik: Double?
 
     private let zakladki = [("kamera", "Kamera", "camera.aperture"), ("belki", "Belki", "person.text.rectangle"), ("plansze", "Plansze", "rectangle.inset.filled"),
-                            ("muzyka", "Muzyka", "music.note"), ("napisy", "Napisy", "textformat")]
+                            ("muzyka", "Muzyka", "music.note"), ("napisy", "Napisy", "textformat"), ("notatki", "Notatki", "note.text")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -300,6 +300,7 @@ struct PanelLive: View {
             case "plansze": plansze
             case "muzyka": muzyka
             case "napisy": napisy
+            case "notatki": PanelNotatek(m: m)
             default: belki
             }
             if t.stan == "gotowa" {
