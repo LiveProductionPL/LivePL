@@ -613,6 +613,8 @@ struct PanelAparatu: View {
     @ObservedObject var m: LiveModel
     let live: Bool
     @State private var zakladka = "obraz"
+    /// Wybrane pokrętło: ostr, iso, mig, jasn, bal.
+    @State private var pro = "ostr"
     @AppStorage("tvml_ap_siatka") private var siatka = false
     @AppStorage("tvml_ap_poziomica") private var poziomica = false
     @AppStorage("tvml_ap_zebra") private var zebra = false
@@ -648,31 +650,89 @@ struct PanelAparatu: View {
         }
     }
 
+    // MARK: pasek jak w kamerze: AF/MF, ISO, migawka, EV, WB (Karol 15.12)
+
+    private func tryb(_ p: String) -> String { m.apUst.s(p) ?? "auto" }
+    private func napisTrybu(_ p: String) -> String { tryb(p) == "stala" ? "Blokada" : "Auto" }
+    private func opisOstrosci(_ v: Double) -> String { v < 0.03 ? "blisko" : v > 0.97 ? "daleko" : "\(Int(v * 100))%" }
+    private func opisEV(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false))) }
+
+    private func kafelPro(_ p: String, _ nazwa: String, _ wartosc: String, reczne: Bool) -> some View {
+        let on = pro == p
+        return Button { pro = p } label: {
+            VStack(spacing: 2) {
+                Text(nazwa).font(.caption.weight(.bold))
+                Text(wartosc).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(on ? Color.black : reczne ? Kolory.zloty : Color.white)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(on ? Color.black : Color.white)
+            .background(on ? Color.white : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private func pasekPro(_ mo: MozeAparat, _ z: MiaraAparatu) -> some View {
+        let re = tryb("eksp") == "reczna"
+        let mf = tryb("ostr") == "reczna"
+        let iso = re ? (m.apUst.l("iso") ?? z.iso) : z.iso
+        let mig = re ? (m.apUst.l("mig") ?? z.mig) : z.mig
+        let kel = tryb("bal") == "reczna" ? m.apUst.l("kel") : z.kel
+        HStack(spacing: 5) {
+            kafelPro("ostr", mf ? "MF" : "AF", mf ? opisOstrosci(m.apUst.l("ostr_v") ?? 0.5) : napisTrybu("ostr"), reczne: tryb("ostr") != "auto")
+            if mo.reczna {
+                kafelPro("iso", "ISO", iso.map { "\(Int($0))" } ?? "Auto", reczne: tryb("eksp") != "auto")
+                kafelPro("mig", "Migawka", mig.map { "1/\(Int($0.rounded()))" } ?? "Auto", reczne: tryb("eksp") != "auto")
+            }
+            kafelPro("jasn", "EV", re ? "–" : opisEV(m.apUst.l("jasn") ?? 0), reczne: !re && (m.apUst.l("jasn") ?? 0) != 0)
+            kafelPro("bal", "WB", kel.map { "\(Int(($0 / 50).rounded()) * 50) K" } ?? "Auto", reczne: tryb("bal") != "auto")
+        }
+        switch pro {
+        case "iso", "mig": ekspozycja(mo, z, re)
+        case "jasn":
+            if re { opis("EV działa przy automatycznej jasności. Teraz ISO i migawka są ręczne.") }
+            else if mo.jasn.upperBound > mo.jasn.lowerBound { suwak("Jaśniej, ciemniej", "jasn", mo.jasn, 0.1, 0) { opisEV($0) } }
+        case "bal": biel(mo, z)
+        default:
+            wybor("Ostrość", "ostr", [("auto", "AF"), ("stala", "Zablokuj")] + (mo.ostr ? [("reczna", "MF")] : []), "auto") { v in ["ostr_v": v == "reczna" ? .liczba(z.ostrV ?? 0.5) : nil] }
+            if mo.ostr, mf {
+                suwak("Odległość", "ostr_v", 0...1, 0.01, 0.5) { opisOstrosci($0) }
+                Toggle("Zaznacz ostre krawędzie", isOn: $kontury).tint(.green)
+            }
+            if mo.pkt { opis("Dotknij obrazu, żeby ustawić ostrość na to miejsce.") }
+        }
+    }
+
+    @ViewBuilder private func ekspozycja(_ mo: MozeAparat, _ z: MiaraAparatu, _ re: Bool) -> some View {
+        wybor("ISO i migawka", "eksp", [("auto", "Auto"), ("stala", "Zablokuj")] + (mo.reczna ? [("reczna", "Ręcznie")] : []), "auto") { v in
+            v == "reczna" ? ["iso": .liczba((z.iso ?? mo.iso.lowerBound).rounded()), "mig": .liczba((z.mig ?? 50).rounded())] : ["iso": nil, "mig": nil]
+        }
+        if re, pro == "iso" { suwak("Czułość", "iso", mo.iso, 1, mo.iso.lowerBound) { "ISO \(Int($0))" } }
+        if re, pro == "mig" {
+            let czasy = [25, 30, 50, 60, 100, 125, 200, 250, 500, 1000, 2000, 4000].filter { mo.mig.contains(Double($0)) }
+            let teraz = m.apUst.l("mig") ?? 50
+            let nr = czasy.indices.min { abs(Double(czasy[$0]) - teraz) < abs(Double(czasy[$1]) - teraz) } ?? 0
+            if czasy.count > 1 {
+                HStack { Text("Czas migawki"); Spacer(); Text("1/\(czasy[nr]) s").monospacedDigit().fontWeight(.semibold) }.font(.subheadline).accessibilityHidden(true)
+                Slider(value: Binding(get: { Double(nr) }, set: { m.apUstaw(["mig": .liczba(Double(czasy[Int($0.rounded())]))]) }), in: 0...Double(czasy.count - 1), step: 1) { Text("Czas migawki") }
+                    .tint(Kolory.zloty).accessibilityValue("1/\(czasy[nr]) s")
+            }
+        }
+        opis(re ? "ISO i migawka są teraz ręczne. Przy lampach najlepiej 1/50 albo 1/100, wtedy obraz nie miga." : "Ręcznie ustawia się ISO i migawkę razem.")
+    }
+
+    @ViewBuilder private func biel(_ mo: MozeAparat, _ z: MiaraAparatu) -> some View {
+        wybor("Balans bieli", "bal", [("auto", "Auto"), ("stala", "Zablokuj")] + (mo.kel ? [("reczna", "Ręcznie")] : []), "auto") { v in ["kel": v == "reczna" ? .liczba(max(2500, min(8500, (z.kel ?? 5000).rounded()))) : nil] }
+        if mo.kel, m.apUst.s("bal") == "reczna" { suwak("Temperatura", "kel", 2500...8500, 50, 5000) { "\(Int($0)) K" } }
+    }
+
     @ViewBuilder private func obraz(_ mo: MozeAparat, _ z: MiaraAparatu) -> some View {
+        pasekPro(mo, z)
         podpis("Aparat")
         Picker("Aparat", selection: Binding(get: { m.przedni }, set: { p in m.przedni = p; Task { await m.steruj(["kam": m.kam, "obiektyw": p ? "przod" : "tyl"]) } })) {
             Text("Tylny").tag(false); Text("Przedni").tag(true)
         }.pickerStyle(.segmented)
         if mo.ob.count > 1 { wybor("Obiektyw", "ob", mo.ob.map { ($0, ["szeroki": "Szeroki", "glowny": "Główny", "tele": "Tele"][$0] ?? $0) }, "glowny") { _ in ["zoom": nil] } }
         if mo.zoom.upperBound > 1 { suwak("Zoom", "zoom", mo.zoom, 0.1, 1) { $0.formatted(.number.precision(.fractionLength(1))) + "×" } }
-        wybor("Ostrość", "ostr", [("auto", "Auto"), ("stala", "Zablokuj")] + (mo.ostr ? [("reczna", "Ręcznie")] : []), "auto") { v in ["ostr_v": v == "reczna" ? .liczba(z.ostrV ?? 0.5) : nil] }
-        if mo.ostr, m.apUst.s("ostr") == "reczna" { suwak("Odległość", "ostr_v", 0...1, 0.01, 0.5) { $0 < 0.03 ? "blisko" : $0 > 0.97 ? "daleko" : "\(Int($0 * 100))%" } }
-        if mo.pkt { opis("Dotknij obrazu, żeby ustawić ostrość na to miejsce.") }
-        wybor("Jasność", "eksp", [("auto", "Auto"), ("stala", "Zablokuj")] + (mo.reczna ? [("reczna", "Ręcznie")] : []), "auto") { v in
-            v == "reczna" ? ["iso": .liczba((z.iso ?? mo.iso.lowerBound).rounded()), "mig": .liczba((z.mig ?? 50).rounded())] : ["iso": nil, "mig": nil]
-        }
-        if m.apUst.s("eksp") == "reczna" {
-            suwak("Czułość", "iso", mo.iso, 1, mo.iso.lowerBound) { "ISO \(Int($0))" }
-            let czasy = [25, 30, 50, 60, 100, 125, 200, 250, 500, 1000, 2000, 4000].filter { mo.mig.contains(Double($0)) }
-            let teraz = m.apUst.l("mig") ?? 50, bliski = czasy.min { abs(Double($0) - teraz) < abs(Double($1) - teraz) } ?? 50
-            HStack {
-                Text("Czas migawki").font(.subheadline)
-                Spacer()
-                Picker("Czas migawki", selection: Binding(get: { bliski }, set: { m.apUstaw(["mig": .liczba(Double($0))]) })) { ForEach(czasy, id: \.self) { Text("1/\($0) s").tag($0) } }.tint(.white)
-            }
-        } else if mo.jasn.upperBound > mo.jasn.lowerBound {
-            suwak("Jaśniej, ciemniej", "jasn", mo.jasn, 0.1, 0) { $0.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false))) }
-        }
         if mo.lampa { suwak("Lampa", "lampa", 0...1, 0.1, 0) { $0 > 0 ? "\(Int($0 * 100))%" : "wyłączona" } }
         if mo.stab.count > 1 { wybor("Stabilizacja", "stab", mo.stab.map { ($0, ["brak": "Brak", "zwykla": "Zwykła", "kinowa": "Kinowa"][$0] ?? $0) }, "zwykla") }
         if mo.hdr { przelacznik("HDR", "hdr") }
@@ -689,8 +749,6 @@ struct PanelAparatu: View {
     }
 
     @ViewBuilder private func kolory(_ mo: MozeAparat, _ z: MiaraAparatu) -> some View {
-        wybor("Balans bieli", "bal", [("auto", "Auto"), ("stala", "Zablokuj")] + (mo.kel ? [("reczna", "Ręcznie")] : []), "auto") { v in ["kel": v == "reczna" ? .liczba(max(2500, min(8500, (z.kel ?? 5000).rounded()))) : nil] }
-        if mo.kel, m.apUst.s("bal") == "reczna" { suwak("Temperatura", "kel", 2500...8500, 50, 5000) { "\(Int($0)) K" } }
         suwak("Ciepło", "ciep", -100...100, 1, 0) { "\(Int($0))" }
         suwak("Kontrast", "kontr", -100...100, 1, 0) { "\(Int($0))" }
         suwak("Nasycenie", "nasyc", -100...100, 1, 0) { "\(Int($0))" }

@@ -145,6 +145,7 @@ struct PanelLive: View {
     @Binding var pytajKoniec: Bool
     @AppStorage("tvml_nd_start") private var naStart = ""
     @AppStorage("tvml_nd_koniec") private var naKoniec = ""
+    @Environment(\.verticalSizeClass) private var wysokosc
     @State private var dzial = ""
     @State private var pasek = ""
     @State private var pytaj: LivePortal?
@@ -156,9 +157,12 @@ struct PanelLive: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t.tytul).font(.title3.weight(.bold))
-                Text(lacze).font(.footnote).foregroundStyle(.white.opacity(0.7))
+            // Telefon poziomo ma mało miejsca w pionie, więc od razu widać zakładki i pokrętła.
+            if wysokosc != .compact {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.tytul).font(.title3.weight(.bold))
+                    Text(lacze).font(.footnote).foregroundStyle(.white.opacity(0.7))
+                }
             }
             ScrollViewReader { p in
                 ScrollView(.horizontal, showsIndicators: false) {
