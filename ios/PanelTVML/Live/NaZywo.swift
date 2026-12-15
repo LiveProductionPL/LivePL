@@ -894,6 +894,22 @@ struct NaZywo: View {
         }
     }
 
+    private func stanLacza(_ t: Transmisja) -> String {
+        var o: String
+        if t.ltv == true {
+            o = m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…"
+            if nagrania.nagrane > 0 {
+                let mb: Int = nagrania.nagrane / 1_000_000
+                o += " · nagrywam: \(mb) MB"
+            }
+        } else {
+            o = "Wysłano \(m.wyslane) kaw."
+            if m.kolejka > 1 { o += " · w kolejce \(m.kolejka)" }
+        }
+        if let b = t.blad, !b.isEmpty { o += " · " + b }
+        return o
+    }
+
     private func trybPrzycisk(_ id: String, _ ikona: String, _ nazwa: String, _ opis: String) -> some View {
         let on = m.tryb == id
         return Button { m.tryb = id } label: {
@@ -1039,7 +1055,7 @@ struct NaZywo: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                Text((t.ltv == true ? (m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…") + (nagrania.nagrane > 0 ? " · nagrywam: \(nagrania.nagrane / 1_000_000) MB" : "") : "Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "")) + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
+                Text(stanLacza(t))
                     .font(.caption2).foregroundStyle(Kolory.tekst2)
             }
             .padding(.vertical, 12)
