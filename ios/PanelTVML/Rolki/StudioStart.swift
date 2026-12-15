@@ -53,7 +53,6 @@ extension RolkiAPI {
 struct StudioStart: View {
     let token: String
     let imie: String
-    let rezyserka: () -> Void
     let zamknij: () -> Void
 
     @State private var rolki: [RolkaSkrot] = []
@@ -104,7 +103,7 @@ struct StudioStart: View {
                         wPrzegladarce: { otwarta = nil })
         }
         .fullScreenCover(isPresented: $naZywo) {
-            NaZywo(token: token, imie: imie, rezyserka: { naZywo = false; rezyserka() }, zamknij: { naZywo = false })
+            NaZywo(token: token, imie: imie, zamknij: { naZywo = false })
         }
         .confirmationDialog("Usunąć rolkę?", isPresented: Binding(get: { doUsuniecia != nil }, set: { if !$0 { doUsuniecia = nil } }), titleVisibility: .visible) {
             Button("Usuń „\(doUsuniecia?.tytul ?? "")”", role: .destructive) {

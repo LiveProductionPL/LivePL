@@ -170,10 +170,13 @@ struct PrzyciskMow: View {
     @State private var wcisniety = false
 
     var body: some View {
-        Text(mowie ? "● Mówisz… puść, aby wysłać" : "🎙 " + tekst)
-            .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity).padding(.vertical, 16)
-            .background(mowie ? Kolory.czerwony : Kolory.zloty, in: RoundedRectangle(cornerRadius: 14))
+        VStack(spacing: 4) {
+            Image(systemName: "mic.fill").font(.title2)
+            Text(mowie ? "Mówisz, puść" : "Trzymaj i mów").font(.footnote.weight(.bold)).multilineTextAlignment(.center)
+            Text(tekst).font(.caption).lineLimit(1)
+        }
+            .padding(4).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .szklo(18, mowie ? Kolory.czerwony : Kolory.zloty, dotyk: true)
             .foregroundStyle(mowie ? Color.white : Kolory.naZlotym)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)

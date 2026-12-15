@@ -208,6 +208,21 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
     }
     private var ostKlatka: Double = 0
+    /// Mała kopia obrazu na rozmyte tło pod szkłem (4 razy na sekundę, szerokość 64 px, więc nie obciąża nadawania).
+    var tlo: ((CGImage) -> Void)?
+    private var ostTlo: Double = 0
+    private func wyslijTlo(_ sb: CMSampleBuffer, _ s: Double) {
+        guard let tlo, s - ostTlo >= 0.25, let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+        ostTlo = s
+        var ci = CIImage(cvPixelBuffer: pb)
+        if let k = koordynator {
+            let brak = (Int((k.videoRotationAngleForHorizonLevelCapture - (wideoWy.connection(with: .video)?.videoRotationAngle ?? 0)).rounded()) + 360) % 360
+            ci = ci.oriented(brak == 90 ? .right : brak == 180 ? .down : brak == 270 ? .left : .up)
+        }
+        let skala = 64 / max(1, ci.extent.width)
+        ci = ci.transformed(by: CGAffineTransform(scaleX: skala, y: skala))
+        if let cg = ciKontekst.createCGImage(ci, from: ci.extent) { tlo(cg) }
+    }
     private let ciKontekst = CIContext()
     /// Mały JPEG do szybkiego podglądu w reżyserce (co ~0,5 s).
     var klatka: ((Data) -> Void)?
@@ -328,6 +343,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             if !ikRuszyl { w.startWriting(); w.startSession(atSourceTime: czas); ikRuszyl = true }
             if a.isReadyForMoreMediaData { a.append(sb) }
         }
+        if output === wideoWy { wyslijTlo(sb, czas.seconds) }
         guard nagrywa, !pauza else { return }
         if output === wideoWy {
             // Obrót wg poziomu: po zmianie kończymy zapis, żeby nowy segment miał właściwe wymiary.
@@ -501,6 +517,45 @@ struct PodgladKamery: UIViewRepresentable {
     }
 }
 
+// MARK: - Szkło (Karol 15.12: „zamiast ciemnego tła glass, szczególnie jak jest kamera”)
+
+/// Osobny obiekt, żeby odświeżanie tła nie przerysowywało całego ekranu.
+@MainActor
+final class TloKamery: ObservableObject {
+    @Published var obraz: CGImage?
+}
+
+struct TloSzkla: View {
+    @ObservedObject var tlo: TloKamery
+    @Environment(\.accessibilityReduceTransparency) private var bezPrzezroczystosci
+    var body: some View {
+        Color(white: 0.2)
+            .overlay {
+                if let o = tlo.obraz, !bezPrzezroczystosci {
+                    Image(decorative: o, scale: 1).resizable().interpolation(.high).scaledToFill()
+                        .blur(radius: 26, opaque: true).saturation(1.3).brightness(-0.08)
+                        .animation(.linear(duration: 0.25), value: o)
+                } else {
+                    Image("LivePlansza").resizable().scaledToFill()
+                }
+            }
+            .clipped().ignoresSafeArea().accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Liquid Glass na iOS 26, a na starszych systemach rozmyty materiał z jasnym brzegiem.
+    @ViewBuilder func szklo(_ r: CGFloat, _ kolor: Color? = nil, dotyk: Bool = false) -> some View {
+        let k = RoundedRectangle(cornerRadius: r, style: .continuous)
+        if #available(iOS 26.0, *) {
+            glassEffect((kolor.map { Glass.regular.tint($0) } ?? Glass.regular).interactive(dotyk), in: k)
+        } else {
+            background { ZStack { k.fill(.ultraThinMaterial); if let kolor { k.fill(kolor.opacity(0.8).gradient) } } }
+                .overlay { k.strokeBorder(.white.opacity(0.28), lineWidth: 1).allowsHitTesting(false) }
+        }
+    }
+}
+
 // MARK: - Model ekranu
 
 @MainActor
@@ -524,6 +579,7 @@ final class LiveModel: ObservableObject {
     @Published var pionowo = false
     private var formatReczny = false
     @Published var trzymanyPionowo: Bool?
+    let tlo = TloKamery()
 
     /// Co napisać, gdy telefon jest trzymany inaczej niż format transmisji (nil = trzymany dobrze).
     var obrocTelefon: String? {
@@ -531,11 +587,9 @@ final class LiveModel: ObservableObject {
         let cel = t.map { $0.format == "pionowy" } ?? pionowo
         return p == cel ? nil : (cel ? "Obróć telefon pionowo" : "Obróć telefon poziomo")
     }
-    /// Ekran startowy: „live”, „studio” albo „rezyserka”.
+    /// Ekran startowy: „live” albo „studio” (reżyserka jest tylko na komputerze).
     @Published var tryb = "live"
     @Published var logo = true
-    /// Ten telefon tylko reżyseruje (bez własnej kamery).
-    @Published var bezKamery = false
     // tally i interkom (Interkom.swift)
     @Published var naPodgladzie = false
     @Published var wstrzymana = false
@@ -577,6 +631,7 @@ final class LiveModel: ObservableObject {
                 self?.trzymanyPionowo = pion
             }
         }
+        kamera.tlo = { [weak self] o in Task { @MainActor in self?.tlo.obraz = o } }
         kamera.klatka = { [weak self] d in
             Task { @MainActor in self?.wyslijKlatke(d) }
         }
@@ -610,23 +665,12 @@ final class LiveModel: ObservableObject {
     func przygotuj() async {
         guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł."; return }
         pracuje = true; defer { pracuje = false }
-        bezKamery = false
         let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": true]
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
             kam = (j["kamera"] as? String) ?? ""
-            if kam.isEmpty { sledz() } else { nadawaj() }
-        } catch { blad = error.localizedDescription }
-    }
-
-    /// Reżyserka na telefonie, bez strony www: tytuł i format ustawia się już w środku.
-    func nowaRezyserka() async {
-        pracuje = true; defer { pracuje = false }
-        do {
-            let j = try await api.wyslij(["op": "nowa", "urz": urz, "tryb": "rezyserka", "kamera": false, "proba": true])
-            t = try api.transmisja(j); kam = ""; bezKamery = true
-            sledz()
+            if kam.isEmpty { blad = "Serwer nie przydzielił kamery. Spróbuj jeszcze raz."; t = nil } else { nadawaj() }
         } catch { blad = error.localizedDescription }
     }
 
@@ -640,26 +684,6 @@ final class LiveModel: ObservableObject {
             try? kamera.przygotuj(pionowo: pionowo)
             nadawaj()
         } catch { blad = error.localizedDescription }
-    }
-
-    /// Podpięcie pod reżyserkę trwającej transmisji — bez kamery tego telefonu.
-    func rezyseruj(_ x: Transmisja) async {
-        t = x; kam = ""; bezKamery = true
-        sledz()
-        await steruj(["rezyseria": true])
-    }
-
-    /// Reżyserka bez kamery: tylko odświeżanie stanu, kamera telefonu wyłączona.
-    private func sledz() {
-        kamera.zatrzymaj()
-        UIApplication.shared.isIdleTimerDisabled = true
-        odswiezanie?.cancel()
-        odswiezanie = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                await self?.odswiez()
-            }
-        }
     }
 
     private func nadawaj() {
@@ -841,32 +865,26 @@ final class LiveModel: ObservableObject {
 struct NaZywo: View {
     @StateObject private var m: LiveModel
     @ObservedObject private var nagrania = WysylkaNagran.wspolna
-    let rezyserka: () -> Void
     let zamknij: () -> Void
     @State private var pytajKoniec = false
     @State private var nowaBelka = false
-    @State private var pokazRezyserke = false
+    @State private var wiecejOtwarte = false
     @State private var nbKto = ""
     @State private var nbFunkcja = ""
     /// Transmisja z kodu QR — dołącz kamerą od razu po otwarciu.
     let dolaczId: String?
 
-    init(token: String, imie: String, dolacz: String? = nil, rezyserka: @escaping () -> Void, zamknij: @escaping () -> Void) {
+    init(token: String, imie: String, dolacz: String? = nil, zamknij: @escaping () -> Void) {
         _m = StateObject(wrappedValue: LiveModel(token: token, imie: imie))
         dolaczId = dolacz
-        self.rezyserka = rezyserka
         self.zamknij = zamknij
     }
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo).ignoresSafeArea()
+            TloSzkla(tlo: m.tlo)
             if let t = m.t {
-                if m.kam.isEmpty { Rezyserka(m: m, zamknij: { m.zakonczLokalnie(); zamknij() }) } else {
-                    nadawanie(t)
-                    Rectangle().strokeBorder(tally(t).0, lineWidth: 8).ignoresSafeArea().allowsHitTesting(false)
-                }
+                nadawanie(t)
             } else { przygotowanie }
         }
         // Ten ekran zasłania pasek z głównego ekranu, więc po transmisji wysyłka pokazuje się też tutaj.
@@ -890,48 +908,56 @@ struct NaZywo: View {
         } message: { Text(m.blad ?? "") }
     }
 
-    // MARK: przygotowanie (Figma 7:3)
+    // MARK: przygotowanie (tylko dwie opcje: „Na żywo z telefonu” i „Do studia”, Karol 15.12)
 
     private var przygotowanie: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { m.zakonczLokalnie(); zamknij() } label: {
-                    Image(systemName: "xmark").font(.headline).frame(width: 40, height: 40).background(.ultraThinMaterial, in: Circle())
-                }
-                Spacer()
-                Text("Na żywo").font(.headline)
-                Spacer()
-                Color.clear.frame(width: 40, height: 40)
-            }
-            .padding(.horizontal, 16)
-            if m.tryb == "live" { obrocNapis.padding(.top, 8) }
-            Spacer()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Karol 15.12: Live = sam z telefonu, Studio = kamera do reżyserki, Reżyserka = realizacja z telefonu.
-                    HStack(spacing: 8) {
-                        trybPrzycisk("live", "dot.radiowaves.left.and.right", "Live", "Nadaję sam z telefonu")
-                        trybPrzycisk("studio", "video.fill", "Studio", "Nadaję do reżyserki")
-                        trybPrzycisk("rezyserka", "rectangle.split.2x2", "Reżyserka", "Dla reżysera transmisji")
+        GeometryReader { g in
+            let poziomo = g.size.width > g.size.height
+            let uklad = poziomo ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 14))
+            VStack(spacing: 10) {
+                HStack {
+                    Button { m.zakonczLokalnie(); zamknij() } label: {
+                        Image(systemName: "xmark").font(.headline).foregroundStyle(.white)
+                            .frame(width: 44, height: 44).szklo(22, dotyk: true)
                     }
-                    switch m.tryb {
-                    case "studio": studioStart
-                    case "rezyserka": rezyserkaStart
-                    default: liveStart
-                    }
+                    .accessibilityLabel("Zamknij")
+                    Spacer()
+                    Image("LogoAntenowe").resizable().scaledToFit().frame(height: poziomo ? 30 : 42).accessibilityLabel("TVML")
+                    Spacer()
+                    Color.clear.frame(width: 44, height: 44)
                 }
-                .padding(16)
+                uklad {
+                    // Własny obraz widać jeszcze przed startem.
+                    if m.tryb == "live" {
+                        ZStack(alignment: .bottom) {
+                            PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo)
+                            obrocNapis.padding(.bottom, 10)
+                        }
+                        .aspectRatio(m.pionowo ? 9.0 / 16.0 : 16.0 / 9.0, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .frame(maxWidth: .infinity, maxHeight: poziomo ? .infinity : g.size.height * 0.42)
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 12) {
+                                trybPrzycisk("live", "dot.radiowaves.left.and.right", "Na żywo z\u{00A0}telefonu", "Nadaję sam")
+                                trybPrzycisk("studio", "video.fill", "Do studia", "Obraz idzie do reżyserki")
+                            }
+                            if m.tryb == "studio" { studioStart } else { liveStart }
+                        }
+                        .padding(2)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
             }
-            .frame(maxHeight: 380)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 14).padding(.bottom, 8)
         }
     }
 
     private func stanLacza(_ t: Transmisja) -> String {
         var o: String
         if t.ltv == true {
-            o = m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…"
+            o = m.polaczenie ? "Łącze działa" : "Łączę ze studiem…"
             if nagrania.nagrane > 0 {
                 let mb: Int = nagrania.nagrane / 1_000_000
                 o += " · nagrywam: \(mb) MB"
@@ -947,171 +973,288 @@ struct NaZywo: View {
     private func trybPrzycisk(_ id: String, _ ikona: String, _ nazwa: String, _ opis: String) -> some View {
         let on = m.tryb == id
         return Button { m.tryb = id } label: {
-            VStack(spacing: 4) {
-                Image(systemName: ikona).font(.title3)
-                Text(nazwa).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(opis).font(.caption2).multilineTextAlignment(.center).lineLimit(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Image(systemName: ikona).font(.title3.weight(.semibold))
+                    .frame(width: 46, height: 46)
+                    .background(on ? AnyShapeStyle(Kolory.zloty.gradient) : AnyShapeStyle(Color.white.opacity(0.12)), in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(on ? Kolory.naZlotym : .white)
+                Spacer(minLength: 10)
+                Text(nazwa).font(.headline).multilineTextAlignment(.leading)
+                Text(opis).font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, minHeight: 84).padding(.horizontal, 4)
-            .background(on ? Kolory.zloty : Kolory.karta2, in: RoundedRectangle(cornerRadius: 14))
-            .foregroundStyle(on ? Kolory.naZlotym : .white)
+            .frame(maxWidth: .infinity, minHeight: 126, alignment: .leading).padding(14)
+            .szklo(20)
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(on ? Kolory.zloty : Color.white.opacity(0.14), lineWidth: 2) }
+            .foregroundStyle(.white)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var liveStart: some View {
-        TextField("Tytuł", text: $m.tytul).textFieldStyle(.roundedBorder)
-        HStack(spacing: 8) {
-            formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
-            formatPrzycisk("Poziomo 16:9", !m.pionowo) { m.zmienFormat(false) }
+        // Po zamknięciu aplikacji wraca się do swojego Live (serwer oddaje tę samą kamerę).
+        ForEach(m.trwajace.filter { x in x.tryb == "live" && x.kamery.contains { $0.moja } }) { x in wiersz(x, "Wróć") { await m.dolacz(x) } }
+        TextField("Tytuł transmisji", text: $m.tytul)
+            .font(.body).padding(.horizontal, 16).frame(minHeight: 52)
+            .szklo(14)
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.18)) }
+        Picker("Format", selection: Binding(get: { m.pionowo }, set: { m.zmienFormat($0) })) {
+            Text("Poziomo").tag(false)
+            Text("Pionowo").tag(true)
         }
+        .pickerStyle(.segmented)
         Button { Task { await m.przygotuj() } } label: {
-            HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj live") }.frame(maxWidth: .infinity)
+            HStack(spacing: 10) { if m.pracuje { ProgressView().tint(Kolory.naZlotym) } else { Image(systemName: "video.fill") }; Text("Przygotuj transmisję") }
         }
-        .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
+        .buttonStyle(PrzyciskDuzy(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
         .disabled(m.pracuje)
-        Text("Najpierw sprawdzisz obraz. Na Facebooka idzie dopiero po „Stream FB”.")
-            .font(.caption).foregroundStyle(Kolory.tekst2)
+        Text("Na Facebooka wysyła dopiero „Stream FB”.")
+            .font(.footnote).foregroundStyle(.white.opacity(0.7))
     }
 
     @ViewBuilder private var studioStart: some View {
         let otwarte = m.trwajace.filter { $0.tryb != "live" }
         if otwarte.isEmpty {
-            Text("Żadna reżyserka nie jest teraz otwarta. Gdy realizator ją otworzy, pojawi się tu sama — albo zeskanuj jej kod QR.")
-                .font(.footnote).foregroundStyle(Kolory.tekst2)
+            VStack(spacing: 8) {
+                Image(systemName: "rectangle.split.2x2").font(.title).frame(width: 68, height: 68)
+                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 20))
+                Text("Czekam na reżyserkę").font(.headline)
+                Text("Pojawi się tu sama, gdy reżyser otworzy ją na komputerze. Możesz też zeskanować jej kod QR.")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).padding(22)
+            .szklo(20)
         }
         ForEach(otwarte) { x in wiersz(x, "Nadaję") { await m.dolacz(x) } }
     }
 
-    @ViewBuilder private var rezyserkaStart: some View {
-        ForEach(m.trwajace) { x in wiersz(x, "Realizuję") { await m.rezyseruj(x) } }
-        Button { Task { await m.nowaRezyserka() } } label: {
-            HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text(m.trwajace.isEmpty ? "Otwórz reżyserkę" : "Nowa reżyserka") }.frame(maxWidth: .infinity)
-        }
-        .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym)).disabled(m.pracuje)
-        Text("Przełączasz kamery, belki i plansze z tego telefonu. Obraz dają inne telefony — dołączają przez „Studio”.")
-            .font(.caption).foregroundStyle(Kolory.tekst2)
-    }
-
+    /// Cały wiersz jest jednym dużym przyciskiem.
     private func wiersz(_ x: Transmisja, _ napis: String, _ a: @escaping () async -> Void) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(x.stan == "nadaje" ? "NA ŻYWO" : "Przygotowana").font(.caption2.weight(.heavy)).foregroundStyle(Kolory.czerwony)
-                Text(x.tytul).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("\(x.autor) · kamery: \(x.kamery.count)").font(.caption).foregroundStyle(Kolory.tekst2)
+        Button { Task { await a() } } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(x.stan == "nadaje" ? "Trwa " + czas(x.czas) : "Przygotowana").font(.caption.weight(.bold)).monospacedDigit()
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(x.stan == "nadaje" ? Kolory.czerwony : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                    Text(x.tytul).font(.headline).multilineTextAlignment(.leading).lineLimit(2)
+                    Text("\(x.autor), kamery: \(x.kamery.count)").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                }
+                Spacer(minLength: 0)
+                Text(napis).font(.subheadline.weight(.bold)).foregroundStyle(Kolory.naZlotym)
+                    .padding(.horizontal, 16).padding(.vertical, 13).background(Kolory.zloty.gradient, in: RoundedRectangle(cornerRadius: 12))
             }
-            Spacer()
-            Button(napis) { Task { await a() } }.buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym)).disabled(m.pracuje)
+            .padding(14).foregroundStyle(.white)
+            .szklo(20)
         }
-        .padding(12).background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14))
+        .buttonStyle(.plain).disabled(m.pracuje)
     }
 
-    private func formatPrzycisk(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Text(t).frame(maxWidth: .infinity) }
-            .buttonStyle(Przycisk(tlo: on ? Kolory.zloty : Kolory.karta2, kolor: on ? Kolory.naZlotym : .white))
-    }
-
-    // MARK: nadawanie (Figma 7:48)
+    // MARK: nadawanie: „człowiek musi widzieć, co nadaje”, także po obróceniu telefonu (Karol 15.12)
 
     @ViewBuilder private var obrocNapis: some View {
         if let o = m.obrocTelefon {
             Label(o, systemImage: "rotate.right.fill")
-                .font(.title3.weight(.heavy)).foregroundStyle(.black)
-                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .font(.subheadline.weight(.bold)).foregroundStyle(.black)
+                .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Color.orange, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 12)
         }
     }
 
-    private func nadawanie(_ t: Transmisja) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Text(t.stan == "nadaje" ? (t.proba == true ? "● TRWA · bez Facebooka · " : "● NA ŻYWO · ") + czas(t.czas) : (t.stan == "start" ? "Uruchamiam…" : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
-                    .font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(t.stan == "nadaje" && t.proba != true ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
-                if t.stan == "nadaje", t.proba != true {
-                    Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.caption.weight(.bold))
-                        .padding(.horizontal, 10).padding(.vertical, 6).background(Color.black.opacity(0.6), in: Capsule())
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            Text(tally(t).1)
-                .font(.title3.weight(.heavy)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .background(tally(t).0, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 12)
-            obrocNapis
-            if let r = t.rezyser {
-                Text("Reżyseruje: \(r)").font(.caption).padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.black.opacity(0.6), in: Capsule())
-            }
-            Spacer()
-            if let k = t.komentarze?.suffix(3), !k.isEmpty, t.stan == "nadaje" {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(k), id: \.self) { c in
-                        (Text(c.kto + " ").bold() + Text(c.t)).font(.caption).lineLimit(2)
-                    }
-                }
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 12)
-            }
-            VStack(spacing: 10) {
-                if t.tryb != "live" { interkom(t) }
-                if let b = t.belki {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(b) { x in
-                                let na = t.belka_na == x.id
-                                Button { Task { await m.steruj(["belka_na": na ? NSNull() as Any : x.id as Any]) } } label: {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(x.kto).font(.caption.weight(.bold)).lineLimit(1)
-                                        Text(na ? "Na wizji — zdejmij" : "Pokaż belkę").font(.caption2)
-                                    }
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(na ? Kolory.zloty : Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
-                                    .foregroundStyle(na ? Kolory.naZlotym : .white)
-                                }
-                            }
-                            Button { nowaBelka = true } label: {
-                                Label("Belka", systemImage: "plus").font(.caption.weight(.bold)).padding(12).background(Kolory.karta2, in: RoundedRectangle(cornerRadius: 12))
-                            }
+    /// Cały kadr bez przycinania; w samodzielnym Live widać też to, co nakładamy widzom.
+    private func kadr(_ t: Transmisja) -> some View {
+        let stan = tally(t)
+        let live = t.tryb == "live"
+        let przerwa = live && !(t.plansza ?? "").isEmpty
+        return PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo)
+            .overlay {
+                if przerwa {
+                    ZStack {
+                        Color.black.overlay { Image("LivePlansza").resizable().scaledToFill() }.clipped()
+                        VStack(spacing: 8) {
+                            Text("Przerwa").font(.title2.weight(.heavy)).padding(.horizontal, 16).padding(.vertical, 6).background(Kolory.hex(0xC22021))
+                            Text("Widzowie nie widzą teraz Twojego obrazu").font(.footnote)
                         }
-                        .padding(.horizontal, 12)
+                        .foregroundStyle(.white)
                     }
                 }
-                HStack(spacing: 8) {
-                    okragly(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true) { Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) } }
-                    okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
-                    okragly("rectangle.split.2x2", false) { pokazRezyserke = true; Task { await m.steruj(["rezyseria": true]) } }
-                    if t.stan == "gotowa" {
-                        Button { Task { await m.rozpocznij() } } label: { Text("● Rozpocznij transmisję").frame(maxWidth: .infinity) }
-                            .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
-                    } else {
-                        Button { pytajKoniec = true } label: { Text("■ Zakończ").frame(maxWidth: .infinity) }
-                            .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white))
-                    }
-                }
-                .padding(.horizontal, 12)
-                if t.tryb == "live" { StreamFB(m: m, t: t).padding(.horizontal, 12) }
-                Text(stanLacza(t))
-                    .font(.caption2).foregroundStyle(Kolory.tekst2)
             }
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .padding(.horizontal, 8)
+            .overlay(alignment: .topTrailing) {
+                if live, !przerwa, t.logo == true { Image("LogoAntenowe").resizable().scaledToFit().frame(width: 58).padding(14).accessibilityHidden(true) }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if live, !przerwa, let b = t.belki?.first(where: { $0.id == t.belka_na }) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(b.kto).font(.footnote.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(Kolory.hex(0xC22021))
+                        if !b.funkcja.isEmpty { Text(b.funkcja).font(.caption).foregroundStyle(.black).padding(.horizontal, 10).padding(.vertical, 4).background(.white) }
+                    }
+                    .padding(12)
+                }
+            }
+            .overlay(alignment: .top) {
+                HStack(spacing: 8) {
+                    pigulka(stan.1, stan.0 == Color.white.opacity(0.35) ? nil : stan.0)
+                    if !live { Spacer(minLength: 0) }
+                    if t.fb_stan == "nadaje" {
+                        Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 7).szklo(10)
+                    } else if !live {
+                        pigulka(t.kamery.first { $0.id == m.kam }?.nazwa ?? "Kamera", nil)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    if !live, let w = m.ikLog.first(where: { $0.od == "studio" && Date().timeIntervalSince($0.at) < 25 }) {
+                        Label(w.typ == "glos" ? "Reżyser mówi do Ciebie" : w.tekst, systemImage: w.typ == "glos" ? "speaker.wave.2.fill" : "text.bubble.fill")
+                            .font(.headline).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
+                            .szklo(12)
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Kolory.zloty, lineWidth: 2) }
+                    }
+                    if live, let b = t.fb_blad, !b.isEmpty { pigulka(b, Kolory.hex(0x8A1715)) }
+                    obrocNapis
+                }
+                .padding(10)
+            }
+            .aspectRatio(t.format == "pionowy" ? 9.0 / 16.0 : 16.0 / 9.0, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(5)
+            .overlay { RoundedRectangle(cornerRadius: 17).strokeBorder(stan.0, lineWidth: 5) }
+    }
+
+    private func pigulka(_ s: String, _ kolor: Color?) -> some View {
+        Text(s).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.white).lineLimit(2)
+            .padding(.horizontal, 12).padding(.vertical, 7).szklo(12, kolor)
+    }
+
+    /// Najważniejsze przyciski: obok kadru, gdy telefon leży poziomo, albo pod nim.
+    @ViewBuilder private func pasek(_ t: Transmisja, _ zWiecej: Bool) -> some View {
+        if t.tryb == "live" {
+            let start = t.stan == "gotowa"
+            Button { if start { Task { await m.rozpocznij() } } else { pytajKoniec = true } } label: {
+                VStack(spacing: 5) {
+                    ZStack {
+                        Circle().strokeBorder(.white, lineWidth: 4)
+                        if start { Circle().fill(Kolory.czerwony).padding(7) } else { RoundedRectangle(cornerRadius: 4).fill(Kolory.czerwony).frame(width: 20, height: 20) }
+                    }
+                    .frame(width: 48, height: 48)
+                    Text(start ? (m.wyslane == 0 ? "Łączę…" : "Nadawaj") : "Zakończ").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(start && (m.pracuje || m.wyslane == 0)).opacity(start && m.wyslane == 0 ? 0.5 : 1)
+            StreamFB(m: m, t: t)
+            kafelek(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true ? "Bez dźwięku" : "Dźwięk", t.wycisz == true ? Kolory.czerwony : nil) {
+                Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) }
+            }
+            kafelek("pause.fill", t.plansza == "przerwa" ? "Wróć" : "Przerwa", t.plansza == "przerwa" ? Kolory.zloty : nil) {
+                Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) }
+            }
+        } else {
+            let kanaly = kanalyRozmowy(t)
+            PrzyciskMow(tekst: kanaly.first { $0.0 == m.kanal }?.1 ?? "Reżyser", mowie: m.mowie,
+                        start: { m.ikZacznij(kanaly.contains { $0.0 == m.kanal } ? m.kanal : "studio") }, stop: { m.ikPusc() })
+                .layoutPriority(1)
+            kafelek("checkmark", "Gotowy", nil) { Task { await m.ikSzybka("gotowy", do: "studio") } }
+            kafelek("clock", "Chwila", nil) { Task { await m.ikSzybka("chwila", do: "studio") } }
         }
-        .sheet(isPresented: $pokazRezyserke) { Rezyserka(m: m, zamknij: { pokazRezyserke = false }) }
-        .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
-            if t.rezyseria == true, t.tryb != "live" {
+        if zWiecej { kafelek(wiecejOtwarte ? "xmark" : "ellipsis", wiecejOtwarte ? "Zamknij" : "Więcej", nil) { wiecejOtwarte.toggle() } }
+    }
+
+    private func kafelek(_ ikona: String, _ nazwa: String, _ kolor: Color?, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { KafelekPaska(ikona: ikona, nazwa: nazwa, kolor: kolor) }.buttonStyle(.plain)
+    }
+
+    private func kanalyRozmowy(_ t: Transmisja) -> [(String, String)] {
+        [("studio", "Reżyser"), ("wszyscy", "Wszyscy")] + t.kamery.filter { $0.id != m.kam }.map { ($0.id, $0.nazwa) }
+    }
+
+    @ViewBuilder private func wiecej(_ t: Transmisja) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.tytul).font(.title3.weight(.bold))
+                Text(stanLacza(t)).font(.footnote).foregroundStyle(.white.opacity(0.7))
+            }
+            if t.tryb == "live" {
+                Text("Belki z nazwiskiem").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                ForEach(t.belki ?? []) { x in
+                    let na = t.belka_na == x.id
+                    Button { Task { await m.steruj(["belka_na": na ? NSNull() as Any : x.id as Any]) } } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(x.kto).font(.headline)
+                                if !x.funkcja.isEmpty { Text(x.funkcja).font(.footnote).foregroundStyle(.white.opacity(0.7)) }
+                            }
+                            Spacer()
+                            Text(na ? "Zdejmij" : "Pokaż").font(.subheadline.weight(.bold)).padding(.horizontal, 14).padding(.vertical, 10)
+                                .background(na ? Kolory.czerwony : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .padding(12).foregroundStyle(.white).szklo(16, na ? Kolory.czerwony.opacity(0.5) : nil)
+                        .overlay { if na { RoundedRectangle(cornerRadius: 16).strokeBorder(Kolory.czerwony, lineWidth: 2) } }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { nowaBelka = true } label: { Label("Dodaj osobę", systemImage: "plus") }.buttonStyle(PrzyciskDuzy(tlo: nil, kolor: .white))
+                if let k = t.komentarze?.suffix(5), !k.isEmpty, t.stan == "nadaje" {
+                    Text("Komentarze").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                    ForEach(Array(k), id: \.self) { c in (Text(c.kto + " ").bold() + Text(c.t)).font(.subheadline) }
+                }
+                if t.stan == "gotowa" {
+                    Button("Anuluj transmisję") { pytajKoniec = true }.buttonStyle(PrzyciskDuzy(tlo: Kolory.czerwony.opacity(0.75), kolor: .white))
+                }
+            } else {
+                if let r = t.rezyser { Text("Reżyseruje: \(r)").font(.subheadline) }
+                Text("Do kogo mówisz").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(kanalyRozmowy(t), id: \.0) { k in
+                            Button(k.1) { m.kanal = k.0 }
+                                .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+                                .szklo(12, m.kanal == k.0 ? Kolory.zloty : nil, dotyk: true)
+                                .foregroundStyle(m.kanal == k.0 ? Kolory.naZlotym : .white)
+                        }
+                    }
+                }
+                Text("Tej rozmowy nie słychać na antenie. Załóż słuchawki.").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                Button { Task { await m.ikSzybka("mow", do: "studio") } } label: { Label("Poproś: mów do mnie", systemImage: "text.bubble") }
+                    .buttonStyle(PrzyciskDuzy(tlo: nil, kolor: .white))
+                Button("Odłącz mój telefon") { pytajKoniec = true }.buttonStyle(PrzyciskDuzy(tlo: Kolory.czerwony.opacity(0.75), kolor: .white))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
+    }
+
+    private func nadawanie(_ t: Transmisja) -> some View {
+        GeometryReader { g in
+            let poziomo = g.size.width > g.size.height
+            // Poziomy kadr na telefonie trzymanym pionowo zostawia miejsce pod spodem: „Więcej” widać wtedy od razu.
+            let odRazu = !poziomo && t.format != "pionowy"
+            let uklad = poziomo ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+            let pas = poziomo ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+            ZStack(alignment: poziomo ? .trailing : .bottom) {
+                uklad {
+                    kadr(t).frame(maxWidth: .infinity, maxHeight: odRazu ? nil : .infinity)
+                    pas { pasek(t, !odRazu) }.frame(width: poziomo ? 100 : nil, height: poziomo ? nil : 88)
+                    if odRazu { ScrollView { wiecej(t).padding(6) } }
+                }
+                if wiecejOtwarte, !odRazu {
+                    ScrollView { wiecej(t).padding(16) }
+                        .frame(width: poziomo ? min(340, g.size.width * 0.46) : nil, height: poziomo ? nil : g.size.height * 0.5)
+                        .clipShape(RoundedRectangle(cornerRadius: 22)).szklo(22)
+                        .padding(.trailing, poziomo ? 110 : 0).padding(.bottom, poziomo ? 0 : 98)
+                }
+            }
+        }
+        .padding(8)
+        .confirmationDialog(t.tryb == "live" ? "Zakończyć?" : "Odłączyć telefon?", isPresented: $pytajKoniec, titleVisibility: .visible) {
+            if t.tryb != "live" {
                 Button("Odłącz mój telefon", role: .destructive) { Task { await m.odlacz(); zamknij() } }
             } else {
                 Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
                 if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
             }
             Button("Nadawaj dalej", role: .cancel) {}
-        } message: { Text(t.rezyseria == true && t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na Facebooku też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
+        } message: { Text(t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na Facebooku też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)
@@ -1124,52 +1267,18 @@ struct NaZywo: View {
         }
     }
 
-    /// Tally jak w reżyserce: czerwony = NA ANTENIE, zielony = PODGLĄD (zaraz wchodzisz), ciemny = czekaj.
+    /// Ramka i napis na kadrze: czerwony = na antenie, zielony = zaraz wchodzisz, ciemny = czekaj.
     private func tally(_ t: Transmisja) -> (Color, String) {
-        if m.wstrzymana { return (Color(white: 0.4), "Ⅱ WSTRZYMANA PRZEZ REŻYSERA") }
-        if !m.polaczenie { return (.orange, "BRAK ŁĄCZA — ponawiam") }
-        if m.naWizji { return (Kolory.czerwony, t.stan == "nadaje" ? "● NA ANTENIE" : "NA ANTENIE po starcie") }
-        if m.naPodgladzie { return (Color(red: 0.13, green: 0.70, blue: 0.35), "PODGLĄD · zaraz wchodzisz") }
-        return (Color(white: 0.18), "CZEKAJ")
-    }
-
-    /// Interkom (Figma 12:37): wiadomość reżysera, kanał, „przytrzymaj i mów”, szybkie odpowiedzi.
-    @ViewBuilder private func interkom(_ t: Transmisja) -> some View {
-        let kanaly = [("studio", "Studio"), ("wszyscy", "Wszyscy")] + t.kamery.filter { $0.id != m.kam }.map { ($0.id, $0.nazwa) }
-        VStack(alignment: .leading, spacing: 8) {
-            if let w = m.ikLog.first(where: { $0.od == "studio" && Date().timeIntervalSince($0.at) < 25 }) {
-                (Text("Reżyserka: ").bold().foregroundColor(Kolory.zloty) + Text(w.typ == "glos" ? "🎙 mówi (\(String(format: "%.1f", w.dl)) s)" : w.tekst))
-                    .font(.subheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(kanaly, id: \.0) { k in
-                        Button(k.1) { m.kanal = k.0 }
-                            .font(.caption.weight(.bold)).padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(m.kanal == k.0 ? Kolory.zloty : Kolory.karta2, in: Capsule())
-                            .foregroundStyle(m.kanal == k.0 ? Kolory.naZlotym : .white)
-                    }
-                }
-            }
-            PrzyciskMow(tekst: "Przytrzymaj — mów do: " + (kanaly.first { $0.0 == m.kanal }?.1 ?? "Studio"), mowie: m.mowie,
-                        start: { m.ikZacznij(kanaly.contains { $0.0 == m.kanal } ? m.kanal : "studio") }, stop: { m.ikPusc() })
-            HStack(spacing: 6) {
-                ForEach(["gotowy", "chwila", "mow"], id: \.self) { k in
-                    Button { Task { await m.ikSzybka(k, do: "studio") } } label: { Text(ikTekstSzybki(k)).font(.caption.weight(.bold)).frame(maxWidth: .infinity) }
-                        .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
-                }
-            }
+        let spokoj = Color.white.opacity(0.35)
+        if !m.polaczenie { return (.orange, "Brak łącza, ponawiam") }
+        if t.tryb == "live" {
+            if t.stan == "nadaje" { return t.fb_stan == "nadaje" ? (Kolory.hex(0xE5322D), "Na żywo " + czas(t.czas)) : (spokoj, "Trwa " + czas(t.czas)) }
+            return (spokoj, t.stan == "gotowa" ? "Sprawdź obraz" : t.stan == "start" ? "Uruchamiam…" : "Kończę…")
         }
-        .padding(.horizontal, 12)
-    }
-
-    private func okragly(_ ikona: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) {
-            Image(systemName: ikona).font(.title3).frame(width: 48, height: 48)
-                .background(on ? Kolory.zloty : Kolory.karta2, in: Circle())
-                .foregroundStyle(on ? Kolory.naZlotym : .white)
-        }
+        if m.wstrzymana { return (Color(white: 0.4), "Wstrzymana przez reżysera") }
+        if m.naWizji { return (Kolory.hex(0xE5322D), t.stan == "nadaje" ? "Na antenie " + czas(t.czas) : "Na antenie po starcie") }
+        if m.naPodgladzie { return (Kolory.hex(0x22B35A), "Zaraz wchodzisz") }
+        return (spokoj, "Czekaj na znak")
     }
 
     private func czas(_ s: Int) -> String {
@@ -1189,26 +1298,20 @@ struct StreamFB: View {
     private var wlaczony: Bool { stan == "nadaje" || stan == "laczy" }
     private var napis: String {
         switch stan {
-        case "nadaje": return "● Na Facebooku — zatrzymaj"
-        case "laczy": return "Łączę z Facebookiem… (anuluj)"
-        case "konczy": return "Kończę Stream FB…"
+        case "nadaje": return "Zatrzymaj FB"
+        case "laczy": return "Anuluj FB"
+        case "konczy": return "Kończę…"
         default: return "Stream FB"
         }
     }
 
     var body: some View {
         if t.stan == "nadaje", t.fb_stan != nil {
-            VStack(spacing: 6) {
-                Button { pytaj = true } label: { Text(napis).frame(maxWidth: .infinity) }
-                    .buttonStyle(Przycisk(tlo: stan == "nadaje" ? Kolory.czerwony : Color(red: 0.09, green: 0.47, blue: 0.95), kolor: .white))
-                    .disabled(pracuje || stan == "konczy" || (!m.fb && !wlaczony))
-                    .opacity(stan == "konczy" || (!m.fb && !wlaczony) ? 0.6 : 1)
-                if let b = t.fb_blad, !b.isEmpty {
-                    Text(b).font(.caption).foregroundStyle(Kolory.czerwony)
-                } else if !m.fb, !wlaczony {
-                    Text("Strona TVML na Facebooku nie jest połączona z panelem.").font(.caption).foregroundStyle(Kolory.tekst2)
-                }
+            let zablokowany = stan == "konczy" || (!m.fb && !wlaczony)
+            Button { pytaj = true } label: {
+                KafelekPaska(ikona: "dot.radiowaves.left.and.right", nazwa: napis, kolor: stan == "nadaje" ? Kolory.czerwony : Kolory.hex(0x1F62D0))
             }
+            .buttonStyle(.plain).disabled(pracuje || zablokowany).opacity(zablokowany ? 0.5 : 1)
             .confirmationDialog(wlaczony ? "Zatrzymać Stream FB?" : "Włączyć Stream FB?", isPresented: $pytaj, titleVisibility: .visible) {
                 let wl = !wlaczony
                 Button(wl ? "Włącz Stream FB" : "Zatrzymaj Stream FB", role: wl ? nil : .destructive) {
@@ -1219,5 +1322,35 @@ struct StreamFB: View {
                 Text(wlaczony ? "Transmisja na Facebooku się zakończy, a program u nas trwa dalej." : "Program „\(t.tytul)” od razu zobaczą widzowie na Facebooku TVML.")
             }
         }
+    }
+}
+
+/// Przycisk paska obok kadru: ikona i krótka nazwa.
+struct KafelekPaska: View {
+    let ikona: String
+    let nazwa: String
+    let kolor: Color?
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(systemName: ikona).font(.title3.weight(.semibold))
+            Text(nazwa).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+        }
+        .padding(4).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(kolor == Kolory.zloty ? Kolory.naZlotym : .white)
+        .szklo(18, kolor, dotyk: true)
+        .contentShape(Rectangle())
+    }
+}
+
+struct PrzyciskDuzy: ButtonStyle {
+    let tlo: Color?
+    let kolor: Color
+    @Environment(\.isEnabled) private var wlaczony
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline).foregroundStyle(kolor)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .szklo(18, tlo, dotyk: true)
+            .opacity(wlaczony ? 1 : 0.5).scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }

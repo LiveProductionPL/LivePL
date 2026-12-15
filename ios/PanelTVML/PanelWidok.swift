@@ -178,7 +178,6 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     /// Otwiera pozycję z „Do zrobienia” tak jak Pulpit (DashboardTodo.go: szkic w edytorze, zakładka Zleceń AI…).
-    /// Reżyserka transmisji — panel w przeglądarce (Studio → Na żywo), także z telefonu.
     /// Kod QR z reżyserki otwiera aplikację (Karol 15.12): od razu ekran Na żywo i dołączenie kamerą.
     func otworzLink(_ url: URL) {
         let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -199,18 +198,6 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         liveDolacz = id
         naZywo = true
     }
-
-    func otworzRezyserke() {
-        naZywo = false
-        studio = false
-        otwarty = "Studio — reżyserka"
-        webView.evaluateJavaScript("""
-        (function(){ window.TVML_REZYSERKA = true;
-          var b = document.querySelector('.nav-item[data-view="studio-rolek"]'); if (b) b.click();
-          setTimeout(function(){ if (window.PanelStudioLive) { PanelStudioLive.zakladki(); PanelStudioLive.przelacz('live'); } }, 400); })();
-        """)
-    }
-
 
     func otworzGo(_ go: [String: Any], tytul: String) {
         if (go["view"] as? String) == "studio-rolek" { studio = true; return }
@@ -428,12 +415,10 @@ struct PanelWidok: View {
             WysylkaNagran.wspolna.token = t ?? ""   // niewysłane nagrania z Na żywo ruszają po zalogowaniu
         }
         .fullScreenCover(isPresented: $model.studio) {
-            StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
-                        rezyserka: { model.otworzRezyserke() }, zamknij: { model.studio = false })
+            StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", zamknij: { model.studio = false })
         }
         .fullScreenCover(isPresented: $model.naZywo) {
-            NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", dolacz: model.liveDolacz,
-                   rezyserka: { model.otworzRezyserke() }, zamknij: { model.naZywo = false; model.liveDolacz = nil })
+            NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", dolacz: model.liveDolacz, zamknij: { model.naZywo = false; model.liveDolacz = nil })
         }
         .fullScreenCover(item: $model.rolka) { r in
             EdytorRolki(id: r.id, token: r.token, odAI: r.ai,
