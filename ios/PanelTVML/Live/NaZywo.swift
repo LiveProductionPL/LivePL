@@ -337,7 +337,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                     nowyPisarz(start: czas, w: CVPixelBufferGetWidth(pb), h: CVPixelBufferGetHeight(pb))
                 }
                 if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
-                if pisarz?.status == .failed { zamknijPisarza() }   // następna klatka zaczyna nową część
+                if pisarz?.status == .failed { WysylkaNagran.zglos(pisarz?.error); zamknijPisarza() }   // następna klatka zaczyna nową część
                 return
             }
             if czas.seconds - ostKlatka >= 0.5, let kl = klatka {
@@ -641,7 +641,7 @@ final class LiveModel: ObservableObject {
     private func nadawaj() {
         UIApplication.shared.isIdleTimerDisabled = true
         nr = 0; wyslane = 0; doWyslania = []
-        WysylkaNagran.wspolna.wstrzymana = true
+        WysylkaNagran.wspolna.nowaTransmisja()
         if t?.ltv == true { nadawajLtv() }
         kamera.zacznij()
         odswiezanie?.cancel()
@@ -701,6 +701,7 @@ final class LiveModel: ObservableObject {
                 naPodgladzie = n.podglad == kam
             }
             // Surówka: od „Rozpocznij” do końca transmisji.
+            if n.ltv == true, !kam.isEmpty, n.stan == "nadaje" { WysylkaNagran.wspolna.nagrywanieRuszylo() }
             if n.ltv == true, !kam.isEmpty { kamera.ustawSurowke(["start", "nadaje"].contains(n.stan) ? (n.id, kam) : nil) }
             if !n.trwa { zakonczLokalnie() }
             await ikSprawdz(n.ik_n)
@@ -793,8 +794,7 @@ final class LiveModel: ObservableObject {
         // Chwila na domknięcie pliku, potem wysyłka na tvml.pl (pasek postępu w głównym ekranie panelu).
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
-            WysylkaNagran.wspolna.wstrzymana = false
-            WysylkaNagran.wspolna.ruszaj()
+            WysylkaNagran.wspolna.koniecTransmisji()
         }
         ltvZadanie?.cancel(); ltvZadanie = nil; ltvN = nil
         kamera.ustawLtv(nil)
@@ -807,6 +807,7 @@ final class LiveModel: ObservableObject {
 
 struct NaZywo: View {
     @StateObject private var m: LiveModel
+    @ObservedObject private var nagrania = WysylkaNagran.wspolna
     let rezyserka: () -> Void
     let zamknij: () -> Void
     @State private var pytajKoniec = false
@@ -835,6 +836,8 @@ struct NaZywo: View {
                 }
             } else { przygotowanie }
         }
+        // Ten ekran zasłania pasek z głównego ekranu, więc po transmisji wysyłka pokazuje się też tutaj.
+        .overlay(alignment: .top) { if m.t?.trwa != true { PasekNagran().padding(.top, 56) } }
         .preferredColorScheme(.dark)
         .task {
             m.podglad(); await m.wczytaj()
@@ -1036,7 +1039,7 @@ struct NaZywo: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                Text((t.ltv == true ? (m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…") : "Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "")) + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
+                Text((t.ltv == true ? (m.polaczenie ? "LiveTVML: połączono" : "LiveTVML: łączę…") + (nagrania.nagrane > 0 ? " · nagrywam: \(nagrania.nagrane / 1_000_000) MB" : "") : "Wysłano \(m.wyslane) kaw." + (m.kolejka > 1 ? " · w kolejce \(m.kolejka)" : "")) + ((t.blad ?? "").isEmpty ? "" : " · " + (t.blad ?? "")))
                     .font(.caption2).foregroundStyle(Kolory.tekst2)
             }
             .padding(.vertical, 12)

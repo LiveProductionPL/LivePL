@@ -32,7 +32,11 @@ final class PlikSurowki: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
     func dopisz(_ d: Data) {
         blokada.lock(); defer { blokada.unlock() }
         guard !zamkniety else { return }
-        try? uchwyt.write(contentsOf: d)
+        do {
+            try uchwyt.write(contentsOf: d)
+            let n = d.count
+            Task { @MainActor in WysylkaNagran.wspolna.nagrane += n }
+        } catch { WysylkaNagran.zglos(error) }
     }
 
     func zamknij() {
@@ -59,6 +63,10 @@ final class WysylkaNagran: ObservableObject {
     static let wspolna = WysylkaNagran()
     @Published private(set) var napis = ""
     @Published private(set) var blad = ""
+    /// Ile bajtów surówki telefon zapisał w tej transmisji — widać to na ekranie nadawania.
+    @Published var nagrane = 0
+    private var oczekiwane = false
+    private var powod = ""
     /// W czasie transmisji łącze jest dla obrazu — wysyłka czeka.
     var wstrzymana = false { didSet { if !wstrzymana, oldValue { ruszaj() } } }
     var token = "" { didSet { if token != oldValue { ruszaj() } } }
@@ -87,6 +95,29 @@ final class WysylkaNagran: ObservableObject {
 
     func zamknijBlad() { blad = "" }
 
+    /// Początek nadawania: licznik od zera, wysyłka starszych nagrań czeka.
+    func nowaTransmisja() { wstrzymana = true; nagrane = 0; oczekiwane = false; powod = ""; blad = "" }
+    /// Serwer ruszył z transmisją — od tej chwili telefon ma nagrywać.
+    func nagrywanieRuszylo() { if !oczekiwane { oczekiwane = true } }
+    nonisolated static func zglos(_ e: Error?) {
+        let o = e.map { ($0 as NSError).localizedDescription + " (\(($0 as NSError).code))" } ?? "nieznany błąd zapisu"
+        Task { @MainActor in wspolna.powod = o }
+    }
+    /// Koniec nadawania. Brak nagrania nie może przejść po cichu (próba 15.12).
+    func koniecTransmisji() {
+        let brak = oczekiwane && nagrane == 0
+        oczekiwane = false
+        wstrzymana = false
+        ruszaj()
+        if brak { blad = "Telefon nie nagrał tej transmisji: " + (powod.isEmpty ? "kamera nie podała obrazu do zapisu." : powod) }
+    }
+
+    /// Plik z ostatnich sekund jeszcze się domyka — wysyłka na niego czeka.
+    private func domykaSie() -> Bool {
+        guard let k = PlikSurowki.katalog(), let p = try? FileManager.default.contentsOfDirectory(at: k, includingPropertiesForKeys: nil) else { return false }
+        return p.contains { $0.pathExtension == "part" }
+    }
+
     func ruszaj() {
         guard zadanie == nil, !token.isEmpty, !wstrzymana else { return }
         zadanie = Task { [weak self] in
@@ -101,18 +132,31 @@ final class WysylkaNagran: ObservableObject {
         let tlo = UIApplication.shared.beginBackgroundTask(withName: "nagranie-tvml")
         defer { if tlo != .invalid { UIApplication.shared.endBackgroundTask(tlo) } }
         let api = LiveAPI(token: token)
+        var czekam = 0
+        while domykaSie(), czekam < 20, !wstrzymana {
+            _ = lista()   // porzucony plik (ponad 30 s bez zapisu) zmienia tu nazwę na gotowy
+            if !domykaSie() { break }
+            napis = "Kończę zapisywać nagranie…"
+            czekam += 1
+            try? await Task.sleep(for: .seconds(2))
+        }
         let wsz = lista()
         for (i, n) in wsz.enumerated() {
             if wstrzymana { return }
             let zostalo = wsz[(i + 1)...].filter { $0.id == n.id && $0.kam == n.kam }.count
             do {
+                napis = "Wysyłam nagranie na TVML…"
                 try await wyslij(n, zostalo, api) { p in
                     self.napis = "Wysyłam nagranie na TVML: \(p)%" + (wsz.count > 1 ? " (\(i + 1) z \(wsz.count))" : "")
                 }
-                blad = ""
+                if blad.hasPrefix("Nagranie czeka") { blad = "" }
             } catch let b as BladAPI {
                 // Transmisji już nie ma w panelu — nagranie nie ma dokąd iść.
-                if b.kod == 404 { try? FileManager.default.removeItem(at: n.url); continue }
+                if b.kod == 404 {
+                    try? FileManager.default.removeItem(at: n.url)
+                    blad = "Nagranie usunięte z telefonu: tej transmisji nie ma już w panelu."
+                    continue
+                }
                 blad = "Nagranie czeka w telefonie: " + b.opis
                 if b.ponowic { return }
             } catch {
@@ -126,7 +170,11 @@ final class WysylkaNagran: ObservableObject {
         let u = try FileHandle(forReadingFrom: n.url)
         defer { try? u.close() }
         let rozmiar = Int(try u.seekToEnd())
-        if rozmiar < 1000 { try? FileManager.default.removeItem(at: n.url); return }
+        if rozmiar < 1000 {
+            try? FileManager.default.removeItem(at: n.url)
+            if blad.isEmpty { blad = "Jedna z części nagrania w telefonie była pusta." }
+            return
+        }
         var od = -1, proby = 0
         while true {
             if wstrzymana { return }
