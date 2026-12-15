@@ -451,13 +451,13 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var naZywoTestowe = false
     private var naZywoSprawdzone = 0L
 
-    /** Sprawdza program na żywo, najwyżej raz na 10 s (wejście na Start i powrót do aplikacji naraz pytają tylko raz). */
+    /** Sprawdza program na żywo, najwyżej raz na 3 s (start aplikacji i pierwszy powrót na wierzch naraz pytają tylko raz). */
     suspend fun sprawdzNaZywo() {
         if (naZywoTestowe) {
             programNaZywo = ProgramyNaZywo.przyklad
             return
         }
-        if (System.currentTimeMillis() - naZywoSprawdzone < 10_000) return
+        if (System.currentTimeMillis() - naZywoSprawdzone < 3_000) return
         val p = ProgramyNaZywo.pobierz()
         naZywoSprawdzone = System.currentTimeMillis()
         programNaZywo = p

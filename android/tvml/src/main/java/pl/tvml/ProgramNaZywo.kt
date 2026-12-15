@@ -1,6 +1,8 @@
 package pl.tvml
 
-import androidx.compose.animation.core.LinearEasing
+import android.animation.ValueAnimator
+import android.content.Context
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,14 +10,16 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +70,13 @@ object ProgramyNaZywo {
         return zJson(j.optJSONObject("live"))
     }
 
+    /** Adres tvml.pl przez trasę aplikacji (artykuł, strona), każdy inny w systemie (aplikacja Facebook albo przeglądarka). */
+    fun otworz(m: Magazyn, kontekst: Context, adres: String) {
+        val host = runCatching { adres.toUri().host?.lowercase() }.getOrNull().orEmpty()
+        if (host == "tvml.pl" || host.endsWith(".tvml.pl")) otworzAdresAplikacji(m, kontekst, adres)
+        else otworzWSystemie(kontekst, adres.toUri())
+    }
+
     fun zJson(l: JSONObject?): ProgramNaZywo? {
         if (l == null) return null
         val adres = l.s("url").trim()
@@ -76,9 +87,9 @@ object ProgramyNaZywo {
 }
 
 /**
- * Pasek „NA ŻYWO” na Starcie. Sprawdza program przy wejściu na Start, po powrocie do aplikacji i co 60 s, dopóki Start
- * jest na ekranie; po zakończeniu programu znika sam. Stuknięcie otwiera transmisję w systemie: aplikacja Facebook,
- * jeśli przejmuje takie linki, inaczej przeglądarka.
+ * Pasek „NA ŻYWO” na Starcie, 1:1 z TVML iOS 2.11. Sprawdza program przy wejściu na Start, po powrocie do aplikacji
+ * i co 60 s, dopóki Start jest na ekranie; po zakończeniu programu znika sam. Stuknięcie: adres tvml.pl przez trasę
+ * aplikacji, każdy inny w systemie (aplikacja Facebook, jeśli przejmuje takie linki, inaczej przeglądarka).
  */
 @Composable
 fun PasekProgramuNaZywo(m: Magazyn) {
@@ -90,34 +101,37 @@ fun PasekProgramuNaZywo(m: Magazyn) {
     }
     val p = m.programNaZywo ?: return
     val kontekst = LocalContext.current
-    val naZywo = tn("app.liveNow", "NA ŻYWO", "LIVE", "НАЖИВО")
-    val ogladaj = tn("app.liveWatch", "Oglądaj", "Watch", "Дивитися")
-    // czytnik ekranu: „Na żywo: Jarmark świąteczny na Rynku. Oglądaj” (napis zwykłymi literami, nie wersalikami)
-    val mowiony = naZywo.lowercase(Jezyk.locale).replaceFirstChar { it.titlecase(Jezyk.locale) }
+    val etykieta = tn("app.liveStream.badge", "NA ŻYWO", "LIVE", "НАЖИВО")
+    val ogladaj = tn("app.liveStream.watch", "Oglądaj", "Watch", "Дивитися")
+    // czytnik ekranu jednym przyciskiem: „Na żywo: Jarmark świąteczny na Rynku. Oglądaj”
+    val mowiony = tn("app.liveStream.spoken", "Na żywo", "Live", "Наживо")
     val opis = if (p.tytul.isEmpty()) "$mowiony. $ogladaj" else "$mowiony: ${p.tytul}. $ogladaj"
-    // spokojne pulsowanie kropki: 1 → 0,35 → 1 w 1,6 s
+    // kropka pulsuje (przezroczystość 1 → 0,35 i z powrotem w 1 s), a stoi przy wyłączonych animacjach w telefonie
+    val bezRuchu = !ValueAnimator.areAnimatorsEnabled()
     val puls by rememberInfiniteTransition(label = "naZywo").animateFloat(
         initialValue = 1f,
         targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "kropka",
     )
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .background(ProgramyNaZywo.CZERWIEN)
-            .clickable { otworzWSystemie(kontekst, p.adres.toUri()) }
+            .clickable { ProgramyNaZywo.otworz(m, kontekst, p.adres) }
             .clearAndSetSemantics {
                 contentDescription = opis
                 role = Role.Button
             }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(8.dp).alpha(puls).clip(CircleShape).background(Color.White))
-        Text(naZywo, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+        Box(Modifier.size(8.dp).alpha(if (bezRuchu) 1f else puls).clip(CircleShape).background(Color.White))
+        Spacer(Modifier.width(6.dp))
+        Text(etykieta, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        // pusty tytuł: sama etykieta i „Oglądaj” (miejsce tytułu zostaje puste)
         Text(
             p.tytul,
             color = Color.White,
@@ -127,11 +141,8 @@ fun PasekProgramuNaZywo(m: Magazyn) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Box(
-            Modifier.height(28.dp).clip(CircleShape).background(Color.White).padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(ogladaj, color = ProgramyNaZywo.CZERWIEN, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+        Spacer(Modifier.width(10.dp))
+        Text(ogladaj, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Icon(Ikony.dalej, null, tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
