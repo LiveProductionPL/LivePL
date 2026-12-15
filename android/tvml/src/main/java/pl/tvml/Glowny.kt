@@ -63,6 +63,9 @@ fun Glowny(m: Magazyn) {
     // przy otwartym filmie reszta aplikacji jest pod odtwarzaczem: czytnik ekranu jej nie czyta
     Column(Modifier.fillMaxSize().background(b.tlo).then(if (m.film != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         Baner(m)
+        // TVML 2.11: „NA ŻYWO” z tytułem i „Oglądaj”, gdy trwa program (tylko na samym Starcie, nie w otwartym artykule)
+        val naStarcie = sciezka.isEmpty() && (m.zakladki.firstOrNull { it.id == m.zakladka } ?: m.zakladki.firstOrNull())?.cel == ZakladkaApp.Cel.Start
+        if (naStarcie) PasekProgramuNaZywo(m)
         PasekPodgladu(m)
         KomunikatyAplikacji(m)
         Box(Modifier.weight(1f).fillMaxWidth()) {

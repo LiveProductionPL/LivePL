@@ -445,6 +445,23 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     var wznowienia by mutableIntStateOf(0)
     /** Czy aplikacja jest na ekranie (onStart–onStop): tylko wtedy artykuł czeka na tłumaczenie od razu. */
     var naEkranie by mutableStateOf(true)
+    /** TVML 2.11: program nadawany teraz na żywo (/api/v1/live, pasek na Starcie w ProgramNaZywo.kt); null = bez paska. */
+    var programNaZywo by mutableStateOf<ProgramNaZywo?>(null)
+    /** Do zrzutów w wersji debug (--ez naZywo true): pasek z przykładowym programem. */
+    var naZywoTestowe = false
+    private var naZywoSprawdzone = 0L
+
+    /** Sprawdza program na żywo, najwyżej raz na 10 s (wejście na Start i powrót do aplikacji naraz pytają tylko raz). */
+    suspend fun sprawdzNaZywo() {
+        if (naZywoTestowe) {
+            programNaZywo = ProgramyNaZywo.przyklad
+            return
+        }
+        if (System.currentTimeMillis() - naZywoSprawdzone < 10_000) return
+        val p = ProgramyNaZywo.pobierz()
+        naZywoSprawdzone = System.currentTimeMillis()
+        programNaZywo = p
+    }
     /** Rozmiar tekstu artykułów: 0 mały, 1 średni, 2 duży. */
     var rozmiar by mutableIntStateOf(ustawienia.getInt("rozmiar", 1))
         private set
