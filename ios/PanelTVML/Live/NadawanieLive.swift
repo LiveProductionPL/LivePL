@@ -85,6 +85,25 @@ extension LiveModel {
 
 // MARK: - Odsłuch muzyki w telefonie
 
+/// Poziom z wątku dźwięku dla wskaźnika na ekranie.
+final class PoziomMuzyki: @unchecked Sendable {
+    private let zamek = NSLock()
+    private var v = -90.0
+    var db: Double { zamek.lock(); defer { zamek.unlock() }; return v }
+    func nowy(_ d: Double) { zamek.lock(); v = max(d, v - 2.5); zamek.unlock() }
+    func zero() { zamek.lock(); v = -90; zamek.unlock() }
+
+    /// Poza głównym wątkiem, bo system woła to z wątku dźwięku.
+    func podepnij(_ g: AVAudioPlayerNode) {
+        g.installTap(onBus: 0, bufferSize: 2048, format: nil) { [self] b, _ in
+            guard let k = b.floatChannelData, b.frameLength > 0 else { return }
+            var m: Float = 0
+            for c in 0..<Int(b.format.channelCount) { for i in stride(from: 0, to: Int(b.frameLength), by: 2) { m = max(m, abs(k[c][i * b.stride])) } }
+            nowy(20 * log10(Double(m) + 1e-5))
+        }
+    }
+}
+
 /// Gra operatorowi to samo, co słyszą widzowie, z tą samą pętlą bez słyszalnego przejścia. Do programu nic stąd nie idzie.
 @MainActor
 final class OdsluchMuzyki {
@@ -93,6 +112,10 @@ final class OdsluchMuzyki {
     private var zadanie: Task<Void, Never>?
     private var klucz = ""
     private var glosnosc = 0.0
+    private var slychac = false
+    private let miernik = PoziomMuzyki()
+    /// Poziom, z jakim muzyka idzie do widzów.
+    var poziom: Double { gracz == nil || glosnosc <= 0 ? -90 : miernik.db + 20 * log10(glosnosc) }
     private var teraz: LiveMuzyka?
     private var pliki: [String: URL] = [:]
     private var nasluch: NSObjectProtocol?
@@ -103,9 +126,9 @@ final class OdsluchMuzyki {
     }
 
     /// nil = cisza.
-    func ustaw(_ m: LiveMuzyka?, glosnosc g: Double) {
-        glosnosc = g; teraz = m
-        gracz?.volume = Float(g)
+    func ustaw(_ m: LiveMuzyka?, glosnosc g: Double, slychac s: Bool) {
+        glosnosc = g; slychac = s; teraz = m
+        gracz?.volume = s ? Float(g) : 0
         guard let m, let src = m.src, !src.isEmpty else { stop(); return }
         let petla = m.petla != false
         var plik = src, a = 0.0, b = 0.0
@@ -123,7 +146,7 @@ final class OdsluchMuzyki {
 
     private func stop() {
         zadanie?.cancel(); zadanie = nil; klucz = ""
-        if let g = gracz { g.stop(); silnik.stop(); silnik.detach(g); gracz = nil }
+        if let g = gracz { g.removeTap(onBus: 0); g.stop(); miernik.zero(); silnik.stop(); silnik.detach(g); gracz = nil }
     }
 
     private func pobierz(_ sciezka: String) async -> URL? {
@@ -162,10 +185,11 @@ final class OdsluchMuzyki {
         if nasluch == nil {
             // Podłączenie słuchawek zatrzymuje silnik, więc ruszamy jeszcze raz w dobrym miejscu.
             nasluch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: silnik, queue: .main) { [weak self] _ in
-                Task { @MainActor in guard let self, let m = self.teraz else { return }; self.stop(); self.ustaw(m, glosnosc: self.glosnosc) }
+                Task { @MainActor in guard let self, let m = self.teraz else { return }; self.stop(); self.ustaw(m, glosnosc: self.glosnosc, slychac: self.slychac) }
             }
         }
-        g.volume = Float(glosnosc)
+        g.volume = slychac ? Float(glosnosc) : 0
+        miernik.podepnij(g)
         silnik.prepare()
         try silnik.start()
         g.play()

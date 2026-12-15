@@ -1011,21 +1011,20 @@ struct NaZywo: View {
                 if m.t == nil, !m.pracuje { await m.wczytaj() }
             }
         }
-        .onDisappear { m.odsluch.ustaw(nil, glosnosc: 0); m.zakonczLokalnie() }
+        .onDisappear { m.odsluch.ustaw(nil, glosnosc: 0, slychac: false); m.zakonczLokalnie() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in sluchawki = OdsluchMuzyki.sluchawki }
-        .task(id: doOdsluchu) { m.odsluch.ustaw(doOdsluchu.muzyka, glosnosc: doOdsluchu.glosnosc) }
+        .task(id: doOdsluchu) { m.odsluch.ustaw(doOdsluchu.muzyka, glosnosc: doOdsluchu.glosnosc, slychac: doOdsluchu.slychac) }
         .alert("Błąd", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK") { m.blad = nil }
         } message: { Text(m.blad ?? "") }
     }
 
-    private struct DoOdsluchu: Equatable { var muzyka: LiveMuzyka?; var glosnosc = 0.0 }
-    /// Co operator słyszy w telefonie. Z głośnika tylko wtedy, gdy mikrofon nie idzie do widzów, inaczej mieliby muzykę podwójnie.
+    private struct DoOdsluchu: Equatable { var muzyka: LiveMuzyka?; var glosnosc = 0.0; var slychac = false }
+    /// Muzyka z programu: zawsze do wskaźnika, a do ucha operatora według przełącznika. Z głośnika tylko wtedy, gdy mikrofon nie idzie do widzów, inaczej mieliby muzykę podwójnie.
     private var doOdsluchu: DoOdsluchu {
-        guard odsluchMuzyki, let t = m.t, t.trwa, t.tryb == "live", t.wycisz != true, let mu = t.muzyka, mu.gra == true,
-              sluchawki || t.stan == "gotowa" || t.pelnaPlansza else { return DoOdsluchu() }
+        guard let t = m.t, t.trwa, t.tryb == "live", t.wycisz != true, let mu = t.muzyka, mu.gra == true else { return DoOdsluchu() }
         let g = (t.glosnosc?["muzyka"] ?? 50) / 100, c = (t.glosnosc?["calosc"] ?? 100) / 100
-        return DoOdsluchu(muzyka: mu, glosnosc: g * g * c * c)
+        return DoOdsluchu(muzyka: mu, glosnosc: g * g * c * c, slychac: odsluchMuzyki && (sluchawki || t.stan == "gotowa" || t.pelnaPlansza))
     }
 
     // MARK: przygotowanie (tylko dwie opcje: „Na żywo z telefonu” i „Do studia”, Karol 15.12)
@@ -1211,10 +1210,10 @@ struct NaZywo: View {
                 }
                 .frame(maxWidth: .infinity, alignment: live && !plansza ? .center : .leading).padding(10)
             }
-            .overlay(alignment: .leading) { WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza).padding(.leading, 8).offset(y: -14).allowsHitTesting(false) }
+            .overlay(alignment: .leading) { WskaznikiDzwieku(m: m, mikWylaczony: t.wycisz == true || plansza, muzyka: doOdsluchu.muzyka != nil).padding(.leading, 8).offset(y: -14).allowsHitTesting(false) }
             // Ostrzeżenia z boku: środek obrazu (twarz) i belka zostają odsłonięte.
             .overlay(alignment: .topLeading) {
-                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 32).padding(.top, 56) }
+                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, doOdsluchu.muzyka != nil ? 46 : 32).padding(.top, 56) }
             }
             // W Live na dole leży belka, więc komunikaty są pośrodku.
             .overlay(alignment: live ? .center : .bottom) {

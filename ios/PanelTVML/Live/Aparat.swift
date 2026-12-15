@@ -946,28 +946,36 @@ struct CzatEkipy: View {
     }
 }
 
-/// Poziom mikrofonu pionowo przy krawędzi obrazu, widoczny przez cały czas (Karol 15.12). Szary = widzowie teraz mikrofonu nie słyszą.
-struct WskaznikMikrofonu: View {
+/// Poziomy dźwięku pionowo przy krawędzi obrazu (Karol 15.12): mikrofon zawsze, obok muzyka, gdy gra. Szary = widzowie tego nie słyszą.
+struct WskaznikiDzwieku: View {
     @ObservedObject var m: LiveModel
-    let wylaczony: Bool
+    let mikWylaczony: Bool
+    let muzyka: Bool
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.12)) { _ in
-            let db = m.kamera.aparat.miara.mik ?? -60
-            let pali = Int((max(0, min(1, (db + 54) / 54)) * 10).rounded())
-            VStack(spacing: 2) {
-                ForEach((0..<10).reversed(), id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1).fill(i < pali ? barwa(i) : Color.white.opacity(0.35)).frame(width: 4, height: 4)
-                }
-                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.system(size: 10, weight: .bold)).frame(height: 14)
+            HStack(alignment: .bottom, spacing: 2) {
+                slupek(m.kamera.aparat.miara.mik ?? -60, mikWylaczony ? "mic.slash.fill" : "mic.fill", szary: mikWylaczony)
+                if muzyka { slupek(m.odsluch.poziom, "music.note", szary: false) }
             }
-            .foregroundStyle(.white).frame(width: 14).shadow(color: .black.opacity(0.7), radius: 1.5)
+            .foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 1.5)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(wylaczony ? "Mikrofon, widzowie go teraz nie słyszą" : "Poziom mikrofonu")
+        .accessibilityLabel((mikWylaczony ? "Mikrofon, widzowie go teraz nie słyszą" : "Poziom mikrofonu") + (muzyka ? " i muzyki" : ""))
     }
 
-    private func barwa(_ i: Int) -> Color { wylaczony ? .white.opacity(0.6) : i >= 9 ? Kolory.czerwony : i >= 7 ? Kolory.zloty : Kolory.hex(0x4CC26B) }
+    private func slupek(_ db: Double, _ ikona: String, szary: Bool) -> some View {
+        let pali = Int((max(0, min(1, (db + 54) / 54)) * 10).rounded())
+        return VStack(spacing: 2) {
+            ForEach((0..<10).reversed(), id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1).fill(i < pali ? barwa(i, szary) : Color.white.opacity(0.35)).frame(width: 4, height: 4)
+            }
+            Image(systemName: ikona).font(.system(size: 10, weight: .bold)).frame(height: 14)
+        }
+        .frame(width: 14)
+    }
+
+    private func barwa(_ i: Int, _ szary: Bool) -> Color { szary ? .white.opacity(0.6) : i >= 9 ? Kolory.czerwony : i >= 7 ? Kolory.zloty : Kolory.hex(0x4CC26B) }
 }
 
 /// Ostrzeżenia na samym obrazie (Karol 15.12): brak ostrości, za ciemno, za jasno, dźwięk. Dotknięcie od razu poprawia.
