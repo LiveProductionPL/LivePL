@@ -60,6 +60,8 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let plansza: String?
     let napis: String?
     let rezyser: String?
+    /// Reżyserka prowadzi transmisję — reporter może tylko odłączyć swój telefon.
+    let rezyseria: Bool?
     let widzowie: Int?
     let komentarze: [LiveKomentarz]?
     let fb: LiveFb?
@@ -577,7 +579,7 @@ final class LiveModel: ObservableObject {
 
     func odswiez() async {
         guard let id = t?.id else { return }
-        if let j = try? await api.wyslij(["op": "stan", "id": id]), let n = try? api.transmisja(j) {
+        if let j = try? await api.wyslij(["op": "stan", "id": id, "rezyseria": kam.isEmpty]), let n = try? api.transmisja(j) {
             t = n
             if !kam.isEmpty, let k = n.kamery.first(where: { $0.id == kam }) {
                 ustawPauze(k.pauza ?? false)
@@ -881,10 +883,14 @@ struct NaZywo: View {
         }
         .sheet(isPresented: $pokazRezyserke) { Rezyserka(m: m, zamknij: { pokazRezyserke = false }) }
         .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
-            Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
-            if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
+            if t.rezyseria == true {
+                Button("Odłącz mój telefon", role: .destructive) { Task { await m.odlacz(); zamknij() } }
+            } else {
+                Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
+                if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
+            }
             Button("Nadawaj dalej", role: .cancel) {}
-        } message: { Text("Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
+        } message: { Text(t.rezyseria == true ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : "Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)
