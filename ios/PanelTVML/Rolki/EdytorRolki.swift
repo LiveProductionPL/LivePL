@@ -1121,7 +1121,7 @@ struct ArkuszFiltra: View {
 
 /// Nagrywarka lektora na AVAudioEngine z przetwarzaniem głosu iPhone'a (wyciszanie otoczenia i echa, jak „Izolacja głosu”):
 /// głos jest czysty już w pliku. Mikser zamienia wejście na mono 48 kHz (mikrofon z przetwarzaniem bywa wielokanałowy).
-final class Nagrywarka: @unchecked Sendable {
+final class NagrywarkaGlosu: @unchecked Sendable {
     private let silnik = AVAudioEngine()
     private let mikser = AVAudioMixerNode()
     private var plik: AVAudioFile?
@@ -1171,7 +1171,7 @@ final class Nagrywarka: @unchecked Sendable {
 struct NagrywanieLektora: View {
     @ObservedObject var m: EdytorModel
     @Environment(\.dismiss) private var zamknij
-    @State private var nagrywarka: Nagrywarka?
+    @State private var nagrywarka: NagrywarkaGlosu?
     @State private var start: Double = 0
     @State private var czasNagr: Double = 0
     @State private var poziom: CGFloat = 0
@@ -1229,7 +1229,7 @@ struct NagrywanieLektora: View {
             try s.setCategory(.playAndRecord, mode: czysty ? .voiceChat : .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
             try s.setActive(true)
         } catch { blad = "Mikrofon jest zajęty."; return }
-        let n = Nagrywarka(url: FileManager.default.temporaryDirectory.appendingPathComponent("lektor-\(UUID().uuidString).m4a"))
+        let n = NagrywarkaGlosu(url: FileManager.default.temporaryDirectory.appendingPathComponent("lektor-\(UUID().uuidString).m4a"))
         start = m.czas
         m.gracz.isMuted = true
         do { try n.start(czysty: czysty) } catch {
