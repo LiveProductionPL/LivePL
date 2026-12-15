@@ -75,6 +75,16 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let komentarze: [LiveKomentarz]?
     let fb: LiveFb?
     let blad: String?
+    // „Na żywo z telefonu”: portale, muzyka, napisy (NadawanieLive.swift). Starszy serwer tych pól nie podaje.
+    let portale: [LivePortal]?
+    let muzyka: LiveMuzyka?
+    let muz_scisz: Bool?
+    let glosnosc: [String: Double]?
+    let na_zywo: Bool?
+    let zegar: Bool?
+    let pasek: String?
+    let pasek_on: Bool?
+    let pasek_zrodlo: String?
 
     var trwa: Bool { ["gotowa", "start", "nadaje", "konczy"].contains(stan) }
 }
@@ -674,6 +684,11 @@ final class LiveModel: ObservableObject {
     // aparat (Aparat.swift)
     @Published var apUst = UstAparatu()
     @Published var apInfo = ""
+    // grafika, plansze i muzyka (NadawanieLive.swift)
+    @Published var metaTekst = ""
+    @Published var plansze: [LivePlanszaWlasna]?
+    @Published var utwory: [Utwor]?
+    @Published var konczePlansza = false
     @Published var przedni = false
     var apCzeka: [String: Any] = [:]
     var apLeci = false
@@ -762,7 +777,7 @@ final class LiveModel: ObservableObject {
     private func nadawaj() {
         UIApplication.shared.isIdleTimerDisabled = true
         nr = 0; wyslane = 0; doWyslania = []
-        apUst = UstAparatu(); apCzeka = [:]; apN = -1; przedni = false
+        apUst = UstAparatu(); apCzeka = [:]; apN = -1; przedni = false; metaTekst = ""
         WysylkaNagran.wspolna.nowaTransmisja()
         if t?.ltv == true { nadawajLtv() }
         kamera.zacznij()
@@ -784,7 +799,7 @@ final class LiveModel: ObservableObject {
         let n = LTVNadajnik()
         let k = kam
         ltvN = n
-        n.meta = { [weak self] s in Task { @MainActor in self?.apMeta(s) } }
+        n.meta = { [weak self] s in Task { @MainActor in if let s, !s.isEmpty { self?.metaTekst = s }; self?.apMeta(s) } }
         kamera.ustawLtv(n)
         polaczenie = false
         ltvZadanie?.cancel()
@@ -951,6 +966,10 @@ struct NaZywo: View {
     @State private var wiecejOtwarte = false
     /// Panel pokazuje ustawienia aparatu zamiast „Więcej”.
     @State private var panelKamery = false
+    /// Zakładka panelu w „Na żywo z telefonu”.
+    @State private var liveZakladka = "kamera"
+    @AppStorage("tvml_nd_start") private var naStart = ""
+    @AppStorage("tvml_nd_koniec") private var naKoniec = ""
     @AppStorage("tvml_ap_zebra") private var zebra = false
     @AppStorage("tvml_ap_kontury") private var kontury = false
     @State private var nbKto = ""
@@ -1094,7 +1113,7 @@ struct NaZywo: View {
         }
         .buttonStyle(PrzyciskDuzy(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
         .disabled(m.pracuje)
-        Text("Na Facebooka wysyła dopiero „Stream FB”.")
+        Text("Najpierw zobaczysz swój obraz. Facebooka i inne portale włączasz osobno.")
             .font(.footnote).foregroundStyle(.white.opacity(0.7))
     }
 
@@ -1150,34 +1169,23 @@ struct NaZywo: View {
     private func kadr(_ t: Transmisja) -> some View {
         let stan = tally(t)
         let live = t.tryb == "live"
-        let przerwa = live && !(t.plansza ?? "").isEmpty
-        return PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo, aparat: m.kamera.aparat, wlasny: m.kamera.aparat.wlasnyPodglad || zebra || kontury)
-            .overlay { NakladkaAparatu(m: m) }
-            .overlay {
-                if przerwa {
-                    ZStack {
-                        Color.black.overlay { Image("LivePlansza").resizable().scaledToFill() }.clipped()
-                        VStack(spacing: 8) {
-                            Text("Przerwa").font(.title2.weight(.heavy)).padding(.horizontal, 16).padding(.vertical, 6).background(Kolory.hex(0xC22021))
-                            Text("Widzowie nie widzą teraz Twojego obrazu").font(.footnote)
-                        }
-                        .foregroundStyle(.white)
-                    }
-                }
+        let plansza = live && t.pelnaPlansza
+        return GeometryReader { g in
+            ZStack(alignment: .bottomTrailing) {
+                Color.black
+                // Przy planszy na całym ekranie operator widzi siebie w małym okienku nad nią.
+                PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo, aparat: m.kamera.aparat, wlasny: m.kamera.aparat.wlasnyPodglad || zebra || kontury)
+                    .frame(width: g.size.width * (plansza ? 0.27 : 1), height: g.size.height * (plansza ? 0.27 : 1))
+                    .clipShape(RoundedRectangle(cornerRadius: plansza ? 10 : 0))
+                    .overlay { if plansza { RoundedRectangle(cornerRadius: 10).strokeBorder(.white, lineWidth: 2) } }
+                    .padding(plansza ? 12 : 0).zIndex(1)
+                // To samo, co dostają widzowie: belka z animacją, plansze, pasek, logo.
+                if live { GrafikaProgramu(meta: m.metaTekst).frame(width: g.size.width, height: g.size.height).allowsHitTesting(false).zIndex(plansza ? 0 : 2) }
             }
-            .overlay(alignment: .topTrailing) {
-                if live, !przerwa, t.logo == true { Image("LogoAntenowe").resizable().scaledToFit().frame(width: 58).padding(14).accessibilityHidden(true) }
-            }
-            .overlay(alignment: .bottomLeading) {
-                if live, !przerwa, let b = t.belki?.first(where: { $0.id == t.belka_na }) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(b.kto).font(.footnote.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(Kolory.hex(0xC22021))
-                        if !b.funkcja.isEmpty { Text(b.funkcja).font(.caption).foregroundStyle(.black).padding(.horizontal, 10).padding(.vertical, 4).background(.white) }
-                    }
-                    .padding(12)
-                }
-            }
+        }
+            .overlay { NakladkaAparatu(m: m).opacity(plansza ? 0 : 1).allowsHitTesting(!plansza) }
             .overlay(alignment: .top) {
+                VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     pigulka(stan.1, stan.0 == Color.white.opacity(0.35) ? nil : stan.0)
                     if !live { Spacer(minLength: 0) }
@@ -1188,9 +1196,13 @@ struct NaZywo: View {
                         pigulka(t.kamery.first { $0.id == m.kam }.map { m.imie($0) } ?? "Kamera", nil)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                .frame(maxWidth: .infinity, alignment: live ? .center : .leading)
+                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true) }
+                }
+                .padding(10)
             }
-            .overlay(alignment: .bottom) {
+            // W Live na dole leży belka, więc komunikaty są pośrodku.
+            .overlay(alignment: live ? .center : .bottom) {
                 VStack(spacing: 8) {
                     if !live, let w = m.ikLog.first(where: { $0.od == "studio" && Date().timeIntervalSince($0.at) < 25 }) {
                         Label(w.typ == "glos" ? "Reżyser mówi do Ciebie" : w.tekst, systemImage: w.typ == "glos" ? "speaker.wave.2.fill" : "text.bubble.fill")
@@ -1204,8 +1216,11 @@ struct NaZywo: View {
                 }
                 .padding(10)
             }
-            .overlay(alignment: .bottomTrailing) {
-                Button { panelKamery = !(panelKamery && panelWidoczny); wiecejOtwarte = panelKamery } label: {
+            .overlay(alignment: live ? .trailing : .bottomTrailing) {
+                Button {
+                    if live { let byla = wiecejOtwarte && liveZakladka == "kamera"; liveZakladka = "kamera"; wiecejOtwarte = !byla }
+                    else { panelKamery = !(panelKamery && panelWidoczny); wiecejOtwarte = panelKamery }
+                } label: {
                     Image(systemName: "camera.aperture").font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 48, height: 48).szklo(24, dotyk: true)
                 }
                 .buttonStyle(.plain).padding(10).accessibilityLabel("Ustawienia kamery")
@@ -1232,24 +1247,24 @@ struct NaZywo: View {
     @ViewBuilder private func pasek(_ t: Transmisja, _ zWiecej: Bool) -> some View {
         if t.tryb == "live" {
             let start = t.stan == "gotowa"
-            Button { if start { Task { await m.rozpocznij() } } else { pytajKoniec = true } } label: {
+            Button { if start { Task { await m.rozpocznijZ(naStart) } } else { pytajKoniec = true } } label: {
                 VStack(spacing: 5) {
                     ZStack {
                         Circle().strokeBorder(.white, lineWidth: 4)
                         if start { Circle().fill(Kolory.czerwony).padding(7) } else { RoundedRectangle(cornerRadius: 4).fill(Kolory.czerwony).frame(width: 20, height: 20) }
                     }
                     .frame(width: 48, height: 48)
-                    Text(start ? (m.wyslane == 0 ? "Łączę…" : "Nadawaj") : "Zakończ").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                    Text(start ? (m.wyslane == 0 ? "Łączę…" : "Nadawaj") : m.konczePlansza ? "Kończę…" : "Zakończ").font(.footnote.weight(.bold)).foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(start && (m.pracuje || m.wyslane == 0)).opacity(start && m.wyslane == 0 ? 0.5 : 1)
-            StreamFB(m: m, t: t)
+            .buttonStyle(.plain).disabled((start && (m.pracuje || m.wyslane == 0)) || m.konczePlansza).opacity(start && m.wyslane == 0 ? 0.5 : 1)
+            kafelek("dot.radiowaves.left.and.right", t.leci ? "Nadaje" : "Portale", t.leci ? Kolory.czerwony : Kolory.hex(0x1F62D0)) { liveZakladka = "nadaj"; wiecejOtwarte = true }
             kafelek(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true ? "Bez dźwięku" : "Dźwięk", t.wycisz == true ? Kolory.czerwony : nil) {
                 Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) }
             }
-            kafelek("pause.fill", t.plansza == "przerwa" ? "Wróć" : "Przerwa", t.plansza == "przerwa" ? Kolory.zloty : nil) {
-                Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) }
+            kafelek(t.jestPlansza ? "video.fill" : "pause.fill", t.jestPlansza ? "Pokaż kamerę" : "Przerwa", t.jestPlansza ? Kolory.zloty : nil) {
+                Task { await m.steruj(["plansza": t.jestPlansza ? NSNull() as Any : "przerwa" as Any]) }
             }
         } else {
             let kanaly = kanalyRozmowy(t)
@@ -1272,38 +1287,13 @@ struct NaZywo: View {
 
     @ViewBuilder private func wiecej(_ t: Transmisja) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t.tytul).font(.title3.weight(.bold))
-                Text(stanLacza(t)).font(.footnote).foregroundStyle(.white.opacity(0.7))
-            }
             if t.tryb == "live" {
-                Text("Belki z nazwiskiem").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                ForEach(t.belki ?? []) { x in
-                    let na = t.belka_na == x.id
-                    Button { Task { await m.steruj(["belka_na": na ? NSNull() as Any : x.id as Any]) } } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(x.kto).font(.headline)
-                                if !x.funkcja.isEmpty { Text(x.funkcja).font(.footnote).foregroundStyle(.white.opacity(0.7)) }
-                            }
-                            Spacer()
-                            Text(na ? "Zdejmij" : "Pokaż").font(.subheadline.weight(.bold)).padding(.horizontal, 14).padding(.vertical, 10)
-                                .background(na ? Kolory.czerwony : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .padding(12).foregroundStyle(.white).szklo(16, na ? Kolory.czerwony.opacity(0.5) : nil)
-                        .overlay { if na { RoundedRectangle(cornerRadius: 16).strokeBorder(Kolory.czerwony, lineWidth: 2) } }
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button { nowaBelka = true } label: { Label("Dodaj osobę", systemImage: "plus") }.buttonStyle(PrzyciskDuzy(tlo: nil, kolor: .white))
-                if let k = t.komentarze?.suffix(5), !k.isEmpty, t.stan == "nadaje" {
-                    Text("Komentarze").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                    ForEach(Array(k), id: \.self) { c in (Text(c.kto + " ").bold() + Text(c.t)).font(.subheadline) }
-                }
-                if t.stan == "gotowa" {
-                    Button("Anuluj transmisję") { pytajKoniec = true }.buttonStyle(PrzyciskDuzy(tlo: Kolory.czerwony.opacity(0.75), kolor: .white))
-                }
+                PanelLive(m: m, t: t, lacze: stanLacza(t), zakladka: $liveZakladka, nowaBelka: $nowaBelka, pytajKoniec: $pytajKoniec)
             } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.tytul).font(.title3.weight(.bold))
+                    Text(stanLacza(t)).font(.footnote).foregroundStyle(.white.opacity(0.7))
+                }
                 if let r = t.rezyser { Text("Reżyseruje: \(r)").font(.subheadline) }
                 Text("Do kogo mówisz i piszesz").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1327,7 +1317,7 @@ struct NaZywo: View {
     }
 
     @ViewBuilder private func panel(_ t: Transmisja) -> some View {
-        if panelKamery {
+        if panelKamery, t.tryb != "live" {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Kamera").font(.title3.weight(.bold)).foregroundStyle(.white)
@@ -1367,11 +1357,12 @@ struct NaZywo: View {
             if t.tryb != "live" {
                 Button("Odłącz mój telefon", role: .destructive) { Task { await m.odlacz(); zamknij() } }
             } else {
-                Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
+                if t.stan == "nadaje", !naKoniec.isEmpty { Button("Plansza końcowa i koniec") { Task { await m.zakonczZ(naKoniec); zamknij() } } }
+                Button(t.stan == "nadaje" && !naKoniec.isEmpty ? "Zakończ od razu" : "Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
                 if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
             }
             Button("Nadawaj dalej", role: .cancel) {}
-        } message: { Text(t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na Facebooku też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
+        } message: { Text(t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na portalach też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)
@@ -1389,7 +1380,7 @@ struct NaZywo: View {
         let spokoj = Color.white.opacity(0.35)
         if !m.polaczenie { return (.orange, "Brak łącza, ponawiam") }
         if t.tryb == "live" {
-            if t.stan == "nadaje" { return t.fb_stan == "nadaje" ? (Kolory.hex(0xE5322D), "Na żywo " + czas(t.czas)) : (spokoj, "Trwa " + czas(t.czas)) }
+            if t.stan == "nadaje" { return t.leci ? (Kolory.hex(0xE5322D), "Na żywo " + czas(t.czas)) : (spokoj, "Trwa " + czas(t.czas)) }
             return (spokoj, t.stan == "gotowa" ? "Sprawdź obraz" : t.stan == "start" ? "Uruchamiam…" : "Kończę…")
         }
         if m.wstrzymana { return (Color(white: 0.4), "Wstrzymana przez reżysera") }
@@ -1401,44 +1392,6 @@ struct NaZywo: View {
     private func czas(_ s: Int) -> String {
         let h = s / 3600, mm = (s / 60) % 60, ss = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, mm, ss) : String(format: "%d:%02d", mm, ss)
-    }
-}
-
-/// „Stream FB” (Karol 15.12): jedyna droga na Facebooka. Włącza i wyłącza wysyłanie trwającego programu; program i nagrania lecą dalej.
-struct StreamFB: View {
-    @ObservedObject var m: LiveModel
-    let t: Transmisja
-    @State private var pytaj = false
-    @State private var pracuje = false
-
-    private var stan: String { t.fb_stan ?? "" }
-    private var wlaczony: Bool { stan == "nadaje" || stan == "laczy" }
-    private var napis: String {
-        switch stan {
-        case "nadaje": return "Zatrzymaj FB"
-        case "laczy": return "Anuluj FB"
-        case "konczy": return "Kończę…"
-        default: return "Stream FB"
-        }
-    }
-
-    var body: some View {
-        if t.stan == "nadaje", t.fb_stan != nil {
-            let zablokowany = stan == "konczy" || (!m.fb && !wlaczony)
-            Button { pytaj = true } label: {
-                KafelekPaska(ikona: "dot.radiowaves.left.and.right", nazwa: napis, kolor: stan == "nadaje" ? Kolory.czerwony : Kolory.hex(0x1F62D0))
-            }
-            .buttonStyle(.plain).disabled(pracuje || zablokowany).opacity(zablokowany ? 0.5 : 1)
-            .confirmationDialog(wlaczony ? "Zatrzymać Stream FB?" : "Włączyć Stream FB?", isPresented: $pytaj, titleVisibility: .visible) {
-                let wl = !wlaczony
-                Button(wl ? "Włącz Stream FB" : "Zatrzymaj Stream FB", role: wl ? nil : .destructive) {
-                    Task { pracuje = true; await m.streamFB(wl); pracuje = false }
-                }
-                Button("Anuluj", role: .cancel) {}
-            } message: {
-                Text(wlaczony ? "Transmisja na Facebooku się zakończy, a program u nas trwa dalej." : "Program „\(t.tytul)” od razu zobaczą widzowie na Facebooku TVML.")
-            }
-        }
     }
 }
 

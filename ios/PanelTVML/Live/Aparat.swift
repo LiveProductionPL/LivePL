@@ -583,7 +583,7 @@ extension LiveModel {
         func jasniej(_ d: Double) -> [String: Wartosc?] { ["eksp": nil, "iso": nil, "mig": nil, "jasn": .liczba(max(m.jasn.lowerBound, min(m.jasn.upperBound, j + d)))] }
         if let x = z.jasn, x < 0.17 { r.append(("Za ciemno", j < m.jasn.upperBound ? jasniej(1) : nil)) }
         else if let x = z.jasn, x > 0.84 { r.append(("Za jasno", j > m.jasn.lowerBound ? jasniej(-1) : nil)) }
-        if z.nieostro { r.append(("Nieostro", ["ostr": nil, "ostr_v": nil, "pkt": .lista([0.5, 0.5])])) }
+        if z.nieostro { r.append(("Brak ostrości", ["ostr": nil, "ostr_v": nil, "pkt": .lista([0.5, 0.5])])) }
         if let x = z.mik, x < -42 { r.append(("Cicho", w < 24 ? ["wzm": .liczba(min(24, w + 6))] : nil)) }
         else if let x = z.mik, x > -1 { r.append(("Dźwięk za głośny", w > -24 ? ["wzm": .liczba(max(-24, w - 6))] : nil)) }
         if z.goracy { r.append(("Telefon jest gorący", (apUst.l("kl") ?? 30) > 30 ? ["kl": .liczba(30), "roz": .tekst("1080")] : nil)) }
@@ -862,5 +862,43 @@ struct CzatEkipy: View {
         guard !wysylam else { return }
         wysylam = true
         Task { if await m.czatWyslij(s, do: doKogo), tekst == s { tekst = "" }; wysylam = false }
+    }
+}
+
+/// Ostrzeżenia na samym obrazie (Karol 15.12): brak ostrości, za ciemno, za jasno, dźwięk. Dotknięcie od razu poprawia.
+struct WskazowkiObrazu: View {
+    @ObservedObject var m: LiveModel
+    let cisza: Bool
+    /// Od kiedy trwa dany problem, żeby chwilowy ruch ręki nie migał ostrzeżeniem.
+    private final class Pamiec { var od: [String: Date] = [:] }
+    @State private var pamiec = Pamiec()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { c in
+            VStack(spacing: 6) {
+                ForEach(trwale(c.date), id: \.self) { n in
+                    let poprawka = m.apRady.first { $0.0 == n }?.1
+                    Button { if let p = poprawka { m.apUstaw(p); pamiec.od[n] = nil } } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+                            Text(n)
+                            if poprawka != nil { Text("Popraw").foregroundStyle(.black).padding(.horizontal, 10).padding(.vertical, 5).background(.white, in: RoundedRectangle(cornerRadius: 8)) }
+                        }
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(Kolory.hex(0x7A4B00).opacity(0.92), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain).disabled(poprawka == nil)
+                }
+            }
+        }
+    }
+
+    private func trwale(_ teraz: Date) -> [String] {
+        let dzwiek: Set<String> = ["Cicho", "Dźwięk za głośny"]
+        let nazwy = m.apRady.map { $0.0 }.filter { !cisza || !dzwiek.contains($0) }
+        pamiec.od = pamiec.od.filter { nazwy.contains($0.key) }
+        for n in nazwy where pamiec.od[n] == nil { pamiec.od[n] = teraz }
+        // Cisza między zdaniami to nie błąd, dlatego o cichym mikrofonie mówimy dopiero po 10 sekundach.
+        return Array(nazwy.filter { teraz.timeIntervalSince(pamiec.od[$0] ?? teraz) >= ($0 == "Cicho" ? 10 : 1) }.prefix(2))
     }
 }
