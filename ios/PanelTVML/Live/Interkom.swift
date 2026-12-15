@@ -156,7 +156,7 @@ extension LiveModel {
         case "studio": return "Reżyserka"
         case "wszyscy": return "wszyscy"
         case "ja": return "Ty"
-        default: return t?.kamery.first(where: { $0.id == x })?.nazwa ?? x
+        default: return t?.kamery.first(where: { $0.id == x }).map { imie($0) } ?? x
         }
     }
 }

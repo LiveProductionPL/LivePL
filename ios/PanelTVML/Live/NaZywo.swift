@@ -23,6 +23,8 @@ struct LiveKamera: Decodable, Identifiable, Equatable {
     let pauza: Bool?
     /// Reżyser wybrał obiektyw: „tyl” albo „przod”.
     let obiektyw: String?
+    /// Ustawienia aparatu od operatora albo reżysera (Aparat.swift).
+    let ust: UstAparatu?
 }
 
 struct LiveBelka: Codable, Identifiable, Equatable {
@@ -192,6 +194,10 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var poprzedniKoniec: CMTime = .invalid
     private var pauza = false
     private var przod = false
+    /// Zaawansowane ustawienia obrazu i dźwięku.
+    let aparat = SterAparatu()
+    private var obiektyw = "glowny"
+    private var wymiary = (0, 0)
     /// Obraz zawsze prosto, jak w aparacie (Karol 15.12: „telefony mamy w pionie, a reżyserka pokazuje w poziomie”).
     private var koordynator: AVCaptureDevice.RotationCoordinator?
     private var kat: CGFloat = -1
@@ -276,6 +282,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         kam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
         kam.unlockForConfiguration()
         pilnujObrotu(kam)
+        aparat.wyzeruj(); aparat.podlacz(kam); obiektyw = "glowny"
         wideoWy.alwaysDiscardsLateVideoFrames = true
         wideoWy.setSampleBufferDelegate(self, queue: kolejka)
         audioWy.setSampleBufferDelegate(self, queue: kolejka)
@@ -303,13 +310,15 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     /// Zamyka bieżący zapis (np. po obrocie telefonu) — następna klatka zaczyna nowy z nowym segmentem inicjującym.
     private func zamknijPisarza() {
         guard let w = pisarz else { return }
-        pisarz = nil; wideoWe = nil; audioWe = nil
+        pisarz = nil; wideoWe = nil; audioWe = nil; wymiary = (0, 0)
         let f = plik; plik = nil
         // Ostatni segment przychodzi przed końcem finishWriting — dopiero wtedy zamykamy plik surówki.
         if w.status == .writing { w.finishWriting { f?.zamknij(); withExtendedLifetime(w) {} } } else { f?.zamknij() }
     }
 
     private func nowyPisarz(start: CMTime, w: Int, h: Int) {
+        wymiary = (w, h)
+        let kl = Int(aparat.ust.l("kl") ?? 30)
         let p = AVAssetWriter(contentType: UTType(AVFileType.mp4.rawValue)!)
         p.outputFileTypeProfile = .mpeg4AppleHLS
         p.preferredOutputSegmentInterval = CMTime(seconds: 2, preferredTimescale: 1)
@@ -319,8 +328,8 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 6_000_000, AVVideoExpectedSourceFrameRateKey: 30,
-                AVVideoMaxKeyFrameIntervalKey: 60, AVVideoMaxKeyFrameIntervalDurationKey: 2,
+                AVVideoAverageBitRateKey: (max(w, h) > 1920 ? 20_000_000 : 6_000_000) * (kl > 30 ? 3 : 2) / 2, AVVideoExpectedSourceFrameRateKey: kl,
+                AVVideoMaxKeyFrameIntervalKey: kl * 2, AVVideoMaxKeyFrameIntervalDurationKey: 2,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoAllowFrameReorderingKey: false,
             ],
         ])
@@ -337,7 +346,8 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         poprzedniKoniec = start
     }
 
-    func captureOutput(_ output: AVCaptureOutput, didOutput sb: CMSampleBuffer, from connection: AVCaptureConnection) {
+    func captureOutput(_ output: AVCaptureOutput, didOutput surowa: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let sb = output === wideoWy ? aparat.obraz(surowa, katKlatki: connection.videoRotationAngle) : aparat.dzwiek(surowa)
         let czas = CMSampleBufferGetPresentationTimeStamp(sb)
         if output === audioWy, let w = ikW, let a = ikWe {
             if !ikRuszyl { w.startWriting(); w.startSession(atSourceTime: czas); ikRuszyl = true }
@@ -356,8 +366,10 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 }
             }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+            // Zmiana rozdzielczości: nowa część nagrania, bo zapis ma stałe wymiary.
+            if pisarz != nil, wymiary != (CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb)) { zamknijPisarza() }
             if let n = ltv {
-                n.klatka(sb)
+                n.klatka(aparat.naZywo(sb))
                 guard let s = surowka, !brakPliku else { return }
                 if pisarz == nil {
                     let opoznienie = min(1, max(0, (CMClockGetTime(CMClockGetHostTimeClock()) - czas).seconds))
@@ -420,13 +432,31 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     func ustawObiektyw(przod p: Bool) {
         kolejka.async {
             guard p != self.przod, self.sesja.isRunning else { return }
-            guard let nowa = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: p ? .front : .back),
+            self.wymien(przod: p, ob: self.aparat.ust.s("ob") ?? "glowny")
+            self.aparat.ustaw(self.aparat.ust, sesja: self.sesja, polaczenie: self.wideoWy.connection(with: .video))
+        }
+    }
+
+    /// Ustawienia aparatu z telefonu albo od reżysera.
+    func ustawAparat(_ u: UstAparatu) {
+        kolejka.async {
+            let ob = u.s("ob") ?? "glowny"
+            if ob != self.obiektyw, !self.przod, self.sesja.isRunning { self.wymien(przod: false, ob: ob) }
+            self.aparat.ustaw(u, sesja: self.sesja, polaczenie: self.wideoWy.connection(with: .video))
+        }
+    }
+
+    private func wymien(przod p: Bool, ob: String) {
+            obiektyw = ob
+            guard let nowa = SterAparatu.urzadzenie(przod: p, ob: ob),
                   let we = try? AVCaptureDeviceInput(device: nowa) else { return }
+            if self.przod == p, self.sesja.inputs.contains(where: { ($0 as? AVCaptureDeviceInput)?.device == nowa }) { return }
             self.sesja.beginConfiguration()
             if let stara = self.sesja.inputs.compactMap({ $0 as? AVCaptureDeviceInput }).first(where: { $0.device.hasMediaType(.video) }) {
                 self.sesja.removeInput(stara)
             }
             if self.sesja.canAddInput(we) { self.sesja.addInput(we) }
+            if self.sesja.canSetSessionPreset(.hd1920x1080) { self.sesja.sessionPreset = .hd1920x1080 }
             try? nowa.lockForConfiguration()
             nowa.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
             nowa.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
@@ -439,7 +469,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             self.sesja.commitConfiguration()
             self.pilnujObrotu(nowa)
             self.przod = p
-        }
+            self.aparat.podlacz(nowa)
     }
 
     func ikStart(url: URL) {
@@ -479,6 +509,11 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 struct PodgladKamery: UIViewRepresentable {
     let sesja: AVCaptureSession
     let pionowo: Bool
+    let aparat: SterAparatu
+    /// Na cały ekran (z przycięciem) albo cały kadr.
+    var wypelnij = false
+    /// Klatki z kolorami, pasami albo konturami zamiast czystego obrazu z aparatu.
+    var wlasny = false
 
     final class Widok: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
@@ -487,6 +522,31 @@ struct PodgladKamery: UIViewRepresentable {
         var obserwacja: NSKeyValueObservation?
         var urzadzenie: AVCaptureDevice?
 
+        let ekran = AVSampleBufferDisplayLayer()
+        weak var aparat: SterAparatu?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            if ekran.superlayer == nil { ekran.isHidden = true; layer.addSublayer(ekran) }
+            ekran.frame = bounds
+            CATransaction.commit()
+            ustawKat()
+            // Pod koniec animacji obrotu ekran podaje już ostateczne położenie.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.ustawKat() }
+        }
+
+        override func didMoveToWindow() { super.didMoveToWindow(); urzadzenie = nil; ustawObrot() }
+
+        /// Tylny aparat: kąt wprost z położenia ekranu (koordynator po obrocie potrafił zostać przy starym — zgłoszenie Karola 15.12).
+        func ustawKat() {
+            guard let c = warstwa.connection, let o = window?.windowScene?.interfaceOrientation, o != .unknown else { return }
+            var a: CGFloat = o == .portrait ? 90 : o == .portraitUpsideDown ? 270 : o == .landscapeRight ? 0 : 180
+            if urzadzenie?.position == .front, o.isLandscape { a = 180 - a }
+            if c.isVideoRotationAngleSupported(a), c.videoRotationAngle != a { c.videoRotationAngle = a }
+            aparat?.katPodgladu = a
+        }
+
         /// Podgląd zawsze prosto (jak w aparacie), także po zmianie obiektywu.
         func ustawObrot() {
             let kam = warstwa.session?.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first { $0.hasMediaType(.video) }
@@ -494,26 +554,26 @@ struct PodgladKamery: UIViewRepresentable {
             urzadzenie = kam
             let k = AVCaptureDevice.RotationCoordinator(device: kam, previewLayer: warstwa)
             koordynator = k
-            let ustaw = { [weak self] in
-                guard let c = self?.warstwa.connection else { return }
-                let a = k.videoRotationAngleForHorizonLevelPreview
-                if c.isVideoRotationAngleSupported(a) { c.videoRotationAngle = a }
-            }
-            ustaw()
-            obserwacja = k.observe(\.videoRotationAngleForHorizonLevelPreview) { _, _ in DispatchQueue.main.async { ustaw() } }
+            ustawKat()
+            obserwacja = k.observe(\.videoRotationAngleForHorizonLevelPreview) { [weak self] _, _ in DispatchQueue.main.async { self?.ustawKat() } }
         }
     }
 
     func makeUIView(context: Context) -> Widok {
         let v = Widok()
         v.warstwa.session = sesja
-        v.warstwa.videoGravity = .resizeAspect
-        v.backgroundColor = .black
+        v.aparat = aparat
+        aparat.ekran(v.ekran)
         return v
     }
 
     func updateUIView(_ v: Widok, context: Context) {
-        DispatchQueue.main.async { v.ustawObrot() }
+        v.warstwa.videoGravity = wypelnij ? .resizeAspectFill : .resizeAspect
+        v.ekran.videoGravity = wypelnij ? .resizeAspectFill : .resizeAspect
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        v.ekran.isHidden = !wlasny
+        CATransaction.commit()
+        DispatchQueue.main.async { v.ustawObrot(); v.ustawKat() }
     }
 }
 
@@ -611,6 +671,19 @@ final class LiveModel: ObservableObject {
     }()
 
     let kamera = Nagrywarka()
+    // aparat (Aparat.swift)
+    @Published var apUst = UstAparatu()
+    @Published var apInfo = ""
+    @Published var przedni = false
+    var apCzeka: [String: Any] = [:]
+    var apLeci = false
+    var apN = -1
+    var apInfoZadanie: Task<Void, Never>?
+    func ltvJakosc() {
+        guard let n = ltvN else { return }
+        let j = apUst.s("jak") ?? "norm", p = wstrzymana
+        Task { await n.jakosc(j, pauza: p) }
+    }
     private var doWyslania: [(Bool, Data, Double)] = []
     private var nr = 0
     private var wysylam = false
@@ -689,6 +762,7 @@ final class LiveModel: ObservableObject {
     private func nadawaj() {
         UIApplication.shared.isIdleTimerDisabled = true
         nr = 0; wyslane = 0; doWyslania = []
+        apUst = UstAparatu(); apCzeka = [:]; apN = -1; przedni = false
         WysylkaNagran.wspolna.nowaTransmisja()
         if t?.ltv == true { nadawajLtv() }
         kamera.zacznij()
@@ -710,6 +784,7 @@ final class LiveModel: ObservableObject {
         let n = LTVNadajnik()
         let k = kam
         ltvN = n
+        n.meta = { [weak self] s in Task { @MainActor in self?.apMeta(s) } }
         kamera.ustawLtv(n)
         polaczenie = false
         ltvZadanie?.cancel()
@@ -742,12 +817,17 @@ final class LiveModel: ObservableObject {
         guard let id = t?.id else { return }
         var pyt: [String: Any] = ["op": "stan", "id": id, "rezyseria": kam.isEmpty]
         // Reżyserka widzi, jak trzymany jest telefon („Obróć telefon”); format transmisji się od tego nie zmienia.
-        if !kam.isEmpty { pyt["kam"] = kam; if let p = trzymanyPionowo { pyt["pion"] = p } }
+        if !kam.isEmpty { pyt["kam"] = kam; if let p = trzymanyPionowo { pyt["pion"] = p }
+            let zdalnie = UserDefaults.standard.object(forKey: "tvml_ap_zdalnie") as? Bool ?? true
+            pyt["aparat"] = ["zdalnie": zdalnie, "moze": kamera.aparat.moze.json, "miara": kamera.aparat.miara.json] as [String: Any]
+        }
         if let j = try? await api.wyslij(pyt), let n = try? api.transmisja(j) {
             t = n
             if !kam.isEmpty, let k = n.kamery.first(where: { $0.id == kam }) {
                 ustawPauze(k.pauza ?? false)
-                kamera.ustawObiektyw(przod: k.obiektyw == "przod")
+                przedni = k.obiektyw == "przod"
+                kamera.ustawObiektyw(przod: przedni)
+                apPrzyjmij(k.ust)
                 naWizji = n.wizja == kam
                 naPodgladzie = n.podglad == kam
             }
@@ -869,6 +949,10 @@ struct NaZywo: View {
     @State private var pytajKoniec = false
     @State private var nowaBelka = false
     @State private var wiecejOtwarte = false
+    /// Panel pokazuje ustawienia aparatu zamiast „Więcej”.
+    @State private var panelKamery = false
+    @AppStorage("tvml_ap_zebra") private var zebra = false
+    @AppStorage("tvml_ap_kontury") private var kontury = false
     @State private var nbKto = ""
     @State private var nbFunkcja = ""
     /// Transmisja z kodu QR — dołącz kamerą od razu po otwarciu.
@@ -883,6 +967,8 @@ struct NaZywo: View {
     var body: some View {
         ZStack {
             TloSzkla(tlo: m.tlo)
+            // Przed startem obraz z aparatu jest na całym ekranie (Karol 15.12), a przyciski leżą na nim.
+            if m.t == nil { PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo, aparat: m.kamera.aparat, wypelnij: true, wlasny: zebra || kontury).ignoresSafeArea() }
             if let t = m.t {
                 nadawanie(t)
             } else { przygotowanie }
@@ -891,6 +977,7 @@ struct NaZywo: View {
         .overlay(alignment: .top) { if m.t?.trwa != true { PasekNagran().padding(.top, 56) } }
         .preferredColorScheme(.dark)
         .task {
+            m.kamera.aparat.pomoce(zebra: zebra, kontury: kontury)
             m.podglad(); await m.wczytaj()
             if let id = dolaczId, m.t == nil {
                 if let x = m.trwajace.first(where: { $0.id == id }) { await m.dolacz(x) }
@@ -913,7 +1000,6 @@ struct NaZywo: View {
     private var przygotowanie: some View {
         GeometryReader { g in
             let poziomo = g.size.width > g.size.height
-            let uklad = poziomo ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 14))
             VStack(spacing: 10) {
                 HStack {
                     Button { m.zakonczLokalnie(); zamknij() } label: {
@@ -926,17 +1012,10 @@ struct NaZywo: View {
                     Spacer()
                     Color.clear.frame(width: 44, height: 44)
                 }
-                uklad {
-                    // Własny obraz widać jeszcze przed startem.
-                    if m.tryb == "live" {
-                        ZStack(alignment: .bottom) {
-                            PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo)
-                            obrocNapis.padding(.bottom, 10)
-                        }
-                        .aspectRatio(m.pionowo ? 9.0 / 16.0 : 16.0 / 9.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .frame(maxWidth: .infinity, maxHeight: poziomo ? .infinity : g.size.height * 0.42)
-                    }
+                HStack(alignment: .bottom, spacing: 12) {
+                    if poziomo { obrocNapis.frame(maxWidth: .infinity).padding(.bottom, 10) }
+                    VStack(spacing: 12) {
+                    if !poziomo { Spacer(minLength: 0); obrocNapis }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             HStack(spacing: 12) {
@@ -945,10 +1024,17 @@ struct NaZywo: View {
                             }
                             if m.tryb == "studio" { studioStart } else { liveStart }
                         }
-                        .padding(2)
+                        .padding(14)
                     }
                     .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: poziomo ? .infinity : g.size.height * 0.56)
+                    .fixedSize(horizontal: false, vertical: !poziomo && m.trwajace.count < 2)
+                    .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    }
+                    .frame(width: poziomo ? min(400, g.size.width * 0.5) : nil)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: poziomo ? .trailing : .bottom)
             }
             .padding(.horizontal, 14).padding(.bottom, 8)
         }
@@ -1065,7 +1151,8 @@ struct NaZywo: View {
         let stan = tally(t)
         let live = t.tryb == "live"
         let przerwa = live && !(t.plansza ?? "").isEmpty
-        return PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo)
+        return PodgladKamery(sesja: m.kamera.sesja, pionowo: m.pionowo, aparat: m.kamera.aparat, wlasny: m.kamera.aparat.wlasnyPodglad || zebra || kontury)
+            .overlay { NakladkaAparatu(m: m) }
             .overlay {
                 if przerwa {
                     ZStack {
@@ -1098,7 +1185,7 @@ struct NaZywo: View {
                         Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                             .padding(.horizontal, 12).padding(.vertical, 7).szklo(10)
                     } else if !live {
-                        pigulka(t.kamery.first { $0.id == m.kam }?.nazwa ?? "Kamera", nil)
+                        pigulka(t.kamery.first { $0.id == m.kam }.map { m.imie($0) } ?? "Kamera", nil)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(10)
@@ -1112,15 +1199,29 @@ struct NaZywo: View {
                             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Kolory.zloty, lineWidth: 2) }
                     }
                     if live, let b = t.fb_blad, !b.isEmpty { pigulka(b, Kolory.hex(0x8A1715)) }
+                    if !m.apInfo.isEmpty { Label(m.apInfo, systemImage: "camera.aperture").font(.subheadline.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 9).szklo(12) }
                     obrocNapis
                 }
                 .padding(10)
             }
+            .overlay(alignment: .bottomTrailing) {
+                Button { panelKamery = !(panelKamery && panelWidoczny); wiecejOtwarte = panelKamery } label: {
+                    Image(systemName: "camera.aperture").font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 48, height: 48).szklo(24, dotyk: true)
+                }
+                .buttonStyle(.plain).padding(10).accessibilityLabel("Ustawienia kamery")
+            }
             .aspectRatio(t.format == "pionowy" ? 9.0 / 16.0 : 16.0 / 9.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(5)
-            .overlay { RoundedRectangle(cornerRadius: 17).strokeBorder(stan.0, lineWidth: 5) }
+            .clipped()
+            // Kadr sięga krawędzi ekranu; ramka leży na obrazie.
+            .overlay { Rectangle().strokeBorder(stan.0, lineWidth: 4).allowsHitTesting(false) }
     }
+
+    private var krawedzie: Edge.Set {
+        let o = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.interfaceOrientation
+        return o == .landscapeRight ? [.bottom, .trailing] : o == .landscapeLeft ? [.bottom, .leading] : []
+    }
+
+    private var panelWidoczny: Bool { wiecejOtwarte || panelKamery }
 
     private func pigulka(_ s: String, _ kolor: Color?) -> some View {
         Text(s).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.white).lineLimit(2)
@@ -1158,7 +1259,7 @@ struct NaZywo: View {
             kafelek("checkmark", "Gotowy", nil) { Task { await m.ikSzybka("gotowy", do: "studio") } }
             kafelek("clock", "Chwila", nil) { Task { await m.ikSzybka("chwila", do: "studio") } }
         }
-        if zWiecej { kafelek(wiecejOtwarte ? "xmark" : "ellipsis", wiecejOtwarte ? "Zamknij" : "Więcej", nil) { wiecejOtwarte.toggle() } }
+        if zWiecej { kafelek(wiecejOtwarte ? "xmark" : "ellipsis", wiecejOtwarte ? "Zamknij" : t.tryb == "live" ? "Więcej" : "Czat", nil) { wiecejOtwarte.toggle(); panelKamery = false } }
     }
 
     private func kafelek(_ ikona: String, _ nazwa: String, _ kolor: Color?, _ a: @escaping () -> Void) -> some View {
@@ -1166,7 +1267,7 @@ struct NaZywo: View {
     }
 
     private func kanalyRozmowy(_ t: Transmisja) -> [(String, String)] {
-        [("studio", "Reżyser"), ("wszyscy", "Wszyscy")] + t.kamery.filter { $0.id != m.kam }.map { ($0.id, $0.nazwa) }
+        [("studio", "Reżyser"), ("wszyscy", "Wszyscy")] + t.kamery.filter { $0.id != m.kam }.map { ($0.id, m.imie($0)) }
     }
 
     @ViewBuilder private func wiecej(_ t: Transmisja) -> some View {
@@ -1204,7 +1305,7 @@ struct NaZywo: View {
                 }
             } else {
                 if let r = t.rezyser { Text("Reżyseruje: \(r)").font(.subheadline) }
-                Text("Do kogo mówisz").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                Text("Do kogo mówisz i piszesz").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(kanalyRozmowy(t), id: \.0) { k in
@@ -1215,6 +1316,7 @@ struct NaZywo: View {
                         }
                     }
                 }
+                CzatEkipy(m: m, doKogo: kanalyRozmowy(t).contains { $0.0 == m.kanal } ? m.kanal : "studio", nazwa: kanalyRozmowy(t).first { $0.0 == m.kanal }?.1 ?? "Reżyser")
                 Text("Tej rozmowy nie słychać na antenie. Załóż słuchawki.").font(.footnote).foregroundStyle(.white.opacity(0.7))
                 Button { Task { await m.ikSzybka("mow", do: "studio") } } label: { Label("Poproś: mów do mnie", systemImage: "text.bubble") }
                     .buttonStyle(PrzyciskDuzy(tlo: nil, kolor: .white))
@@ -1222,6 +1324,19 @@ struct NaZywo: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
+    }
+
+    @ViewBuilder private func panel(_ t: Transmisja) -> some View {
+        if panelKamery {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Kamera").font(.title3.weight(.bold)).foregroundStyle(.white)
+                    Spacer()
+                    Button { panelKamery = false; wiecejOtwarte = false } label: { Image(systemName: "xmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44) }.accessibilityLabel("Zamknij ustawienia kamery")
+                }
+                PanelAparatu(m: m, live: t.tryb == "live")
+            }
+        } else { wiecej(t) }
     }
 
     private func nadawanie(_ t: Transmisja) -> some View {
@@ -1234,18 +1349,20 @@ struct NaZywo: View {
             ZStack(alignment: poziomo ? .trailing : .bottom) {
                 uklad {
                     kadr(t).frame(maxWidth: .infinity, maxHeight: odRazu ? nil : .infinity)
-                    pas { pasek(t, !odRazu) }.frame(width: poziomo ? 100 : nil, height: poziomo ? nil : 88)
-                    if odRazu { ScrollView { wiecej(t).padding(6) } }
+                    pas { pasek(t, !odRazu) }.frame(width: poziomo ? 92 : nil, height: poziomo ? nil : 88)
+                        .padding(.vertical, poziomo ? 8 : 0).padding(.horizontal, poziomo ? 0 : 8)
+                    if odRazu { ScrollView { panel(t).padding(14) } }
                 }
                 if wiecejOtwarte, !odRazu {
-                    ScrollView { wiecej(t).padding(16) }
+                    ScrollView { panel(t).padding(16) }
                         .frame(width: poziomo ? min(340, g.size.width * 0.46) : nil, height: poziomo ? nil : g.size.height * 0.5)
                         .clipShape(RoundedRectangle(cornerRadius: 22)).szklo(22)
-                        .padding(.trailing, poziomo ? 110 : 0).padding(.bottom, poziomo ? 0 : 98)
+                        .padding(.trailing, poziomo ? 100 : 8).padding(.leading, poziomo ? 0 : 8).padding(.bottom, poziomo ? 8 : 98).padding(.top, poziomo ? 8 : 0)
                 }
             }
         }
-        .padding(8)
+        // Poziomo obraz ma całą wysokość ekranu, a odstęp zostaje tylko od strony wyspy aparatu.
+        .ignoresSafeArea(.container, edges: krawedzie)
         .confirmationDialog(t.tryb == "live" ? "Zakończyć?" : "Odłączyć telefon?", isPresented: $pytajKoniec, titleVisibility: .visible) {
             if t.tryb != "live" {
                 Button("Odłącz mój telefon", role: .destructive) { Task { await m.odlacz(); zamknij() } }
