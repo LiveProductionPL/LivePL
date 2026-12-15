@@ -1201,7 +1201,6 @@ struct NaZywo: View {
             .overlay(alignment: .top) {
                 HStack(spacing: 8) {
                     pigulka(stan.1, stan.0 == Color.white.opacity(0.35) ? nil : stan.0)
-                    WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza)
                     if !live { Spacer(minLength: 0) }
                     if t.fb_stan == "nadaje" {
                         Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.subheadline.weight(.bold)).foregroundStyle(.white)
@@ -1212,9 +1211,10 @@ struct NaZywo: View {
                 }
                 .frame(maxWidth: .infinity, alignment: live && !plansza ? .center : .leading).padding(10)
             }
+            .overlay(alignment: .leading) { WskaznikMikrofonu(m: m, wylaczony: t.wycisz == true || plansza).padding(.leading, 8).offset(y: -22).allowsHitTesting(false) }
             // Ostrzeżenia z boku: środek obrazu (twarz) i belka zostają odsłonięte.
             .overlay(alignment: .topLeading) {
-                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 10).padding(.top, 56) }
+                if !plansza, m.obrocTelefon == nil { WskazowkiObrazu(m: m, cisza: t.wycisz == true, ile: panelWidoczny ? 1 : 2).padding(.leading, 46).padding(.top, 56) }
             }
             // W Live na dole leży belka, więc komunikaty są pośrodku.
             .overlay(alignment: live ? .center : .bottom) {

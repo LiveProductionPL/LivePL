@@ -946,7 +946,7 @@ struct CzatEkipy: View {
     }
 }
 
-/// Poziom mikrofonu na obrazie, widoczny przez cały czas (Karol 15.12). Szary = widzowie teraz mikrofonu nie słyszą.
+/// Poziom mikrofonu pionowo przy krawędzi obrazu, widoczny przez cały czas (Karol 15.12). Szary = widzowie teraz mikrofonu nie słyszą.
 struct WskaznikMikrofonu: View {
     @ObservedObject var m: LiveModel
     let wylaczony: Bool
@@ -955,13 +955,13 @@ struct WskaznikMikrofonu: View {
         TimelineView(.periodic(from: .now, by: 0.12)) { _ in
             let db = m.kamera.aparat.miara.mik ?? -60
             let pali = Int((max(0, min(1, (db + 54) / 54)) * 10).rounded())
-            HStack(spacing: 3) {
-                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.footnote.weight(.bold)).frame(width: 18)
-                ForEach(0..<10, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1.5).fill(i < pali ? barwa(i) : Color.white.opacity(0.22)).frame(width: 5, height: 14)
+            VStack(spacing: 3) {
+                ForEach((0..<10).reversed(), id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5).fill(i < pali ? barwa(i) : Color.white.opacity(0.22)).frame(width: 14, height: 6)
                 }
+                Image(systemName: wylaczony ? "mic.slash.fill" : "mic.fill").font(.caption.weight(.bold)).frame(height: 18)
             }
-            .foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 8).szklo(12)
+            .foregroundStyle(.white).frame(width: 18).padding(.horizontal, 5).padding(.vertical, 7).szklo(10)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(wylaczony ? "Mikrofon, widzowie go teraz nie słyszą" : "Poziom mikrofonu")
