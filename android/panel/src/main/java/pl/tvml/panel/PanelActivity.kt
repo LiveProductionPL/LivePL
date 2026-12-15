@@ -114,7 +114,9 @@ class PanelActivity : FragmentActivity() {
             web.restoreState(savedInstanceState)
             zablokowany = savedInstanceState.getBoolean("zablokowany", true)
         } else {
-            web.loadUrl(START)
+            val zLinku = adresZLinku(intent)
+            if (zLinku != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true }
+            web.loadUrl(zLinku ?: START)
         }
         pokazBlokade(zablokowany)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -196,6 +198,22 @@ class PanelActivity : FragmentActivity() {
         web.evaluateJavascript(js, null)
     }
 
+    private var zLinku_czeka = false
+
+    /** tvmlpanel://live?id=… (kod QR z reżyserki) → panel od razu na transmisji: dołącz jako kamera. */
+    private fun adresZLinku(i: Intent?): String? {
+        val u = i?.data ?: return null
+        if (u.scheme != "tvmlpanel" || u.host != "live") return null
+        val id = u.getQueryParameter("id") ?: return null
+        if (!Regex("^[A-Za-z0-9_-]{1,63}$").matches(id)) return null
+        return START + "?view=studio-rolek&live=" + Uri.encode(id)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        adresZLinku(intent)?.let { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true; pokazStart(); web.loadUrl(it) }
+    }
+
     private fun wrocDoStartu() {
         start.otwarty = null
         pokazStart()
@@ -209,6 +227,8 @@ class PanelActivity : FragmentActivity() {
             runOnUiThread {
                 if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
                 if (s?.token != start.sesja?.token || s?.id != start.sesja?.id) start.otwarty = null
+                // otwarte z kodu QR: zostań na transmisji, także po pierwszym meldunku sesji
+                if (zLinku_czeka && s != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = false }
                 start.sesja = s
                 pokazStart()
             }

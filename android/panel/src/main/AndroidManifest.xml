@@ -32,6 +32,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- kod QR z reżyserki: tvmlpanel://live?id=… otwiera aplikację na transmisji (Na żywo) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tvmlpanel" android:host="live" />
+            </intent-filter>
         </activity>
         <!-- natywne Studio Rolek (Compose), otwierane z panelu -->
         <activity
