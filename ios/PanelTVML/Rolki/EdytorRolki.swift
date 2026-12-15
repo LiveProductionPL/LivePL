@@ -247,6 +247,13 @@ struct EdytorRolki: View {
                         }
                         edytujNapis = true
                     }
+                    Narzedzie("Belka TVML", "rectangle.bottomhalf.inset.filled") {
+                        m.dodajNapis()
+                        if let i = m.zaznaczonyNapis {
+                            m.zmien { $0.napisy[i].styl = "belka_tvml"; $0.napisy[i].anim = "zanik"; $0.napisy[i].poz = "dol"; $0.napisy[i].t = "Imię Nazwisko\nTelewizja TVML · reporter" }
+                        }
+                        edytujNapis = true
+                    }
                     Narzedzie("Szablony", "square.grid.2x2") { m.pauza(); arkusz = .szablony }
                     Narzedzie("Podziel", "scissors") { m.podziel() }
                     if !m.projekt.muzyka.m.isEmpty { Narzedzie("Muzyka", "music.note") { suwak = .muzyka } }
@@ -569,7 +576,7 @@ struct NapisPodglad: View {
     @State private var start: CGPoint?
 
     var body: some View {
-        let belka = n.styl == "belka"
+        let belka = n.styl == "belka" || n.styl == "belka_tvml"
         let z = n.zaczep
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -583,7 +590,7 @@ struct NapisPodglad: View {
                             .padding(-4)
                     }
                 }
-                .frame(maxWidth: ramka.width * (belka ? 0.9 : 0.84))
+                .frame(maxWidth: ramka.width * (n.styl == "belka_tvml" ? 1 : belka ? 0.9 : 0.84))
                 .fixedSize(horizontal: false, vertical: true)
                 .contentShape(Rectangle())
                 .onTapGesture { dotknij() }
@@ -597,8 +604,8 @@ struct NapisPodglad: View {
                     .onEnded { _ in start = nil })
                 // Jak w filmie (ASS \an5 / \an4): środek napisu w punkcie zaczepienia, belka — lewa krawędź.
                 // Napis zawsze w szerokości kadru (0,84 W), więc środek ograniczamy tak, by nie wyjechał za brzeg.
-                .frame(width: belka ? ramka.width * 0.9 : nil, alignment: .leading)
-                .position(x: belka ? z.x * ramka.width + ramka.width * 0.45
+                .frame(width: belka ? ramka.width * (n.styl == "belka_tvml" ? 1 : 0.9) : nil, alignment: .leading)
+                .position(x: belka ? z.x * ramka.width + ramka.width * (n.styl == "belka_tvml" ? 0.5 : 0.45)
                                    : min(max(z.x, 0.42), 0.58) * ramka.width,
                           y: z.y * ramka.height)
         }
@@ -607,7 +614,9 @@ struct NapisPodglad: View {
     }
 
     @ViewBuilder private var tresc: some View {
-        if n.styl == "belka" {
+        if n.styl == "belka_tvml" {
+            BelkaTVML(t: n.t, u: min(ramka.width, ramka.height) / 1080, szerokosc: ramka.width)
+        } else if n.styl == "belka" {
             // Belka: pierwsza linia — kto (pasek w kolorze szablonu), reszta — funkcja.
             let linie = n.t.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
             VStack(alignment: .leading, spacing: 4 * skala) {
@@ -729,7 +738,7 @@ struct EdycjaNapisu: View {
             Form {
                 if let i = m.zaznaczonyNapis {
                     Section("Tekst") {
-                        TextField(m.projekt.napisy[i].styl == "belka" ? "Imię i nazwisko ⏎ funkcja" : "Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
+                        TextField(["belka", "belka_tvml"].contains(m.projekt.napisy[i].styl) ? "Imię i nazwisko ⏎ funkcja" : "Napis", text: $tekst, axis: .vertical).lineLimit(1...4)
                             .onAppear { tekst = m.projekt.napisy[i].t }
                             .onChange(of: tekst) { _, t in
                                 // od razu w podglądzie, także gdy arkusz zamknie się gestem
@@ -977,6 +986,62 @@ struct ArkuszPrzejscia: View {
             }
             .navigationTitle("Przejście").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { zamknij() } } }
+        }
+    }
+}
+
+/// Belka TVML jak w transmisjach i w gotowej rolce (tvml_live_belka_png): czerwony klin z białym logo i białą kreską,
+/// czerwony pas — kto, biały pas — funkcja. Wymiary w px filmu (krótszy bok 1080) × u.
+struct BelkaTVML: View {
+    let t: String
+    let u: CGFloat
+    let szerokosc: CGFloat
+    private let czerwony = Color(red: 0xc2 / 255, green: 0x20 / 255, blue: 0x21 / 255)
+
+    var body: some View {
+        let linie = t.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        let kto = linie.first ?? "", fun = linie.dropFirst().joined(separator: " ")
+        ZStack(alignment: .topLeading) {
+            // Pas 1: kto (od x=150, y=26–126), skos 57 px
+            Text(kto).font(.system(size: 50 * u, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                .padding(.leading, 170 * u).padding(.trailing, 70 * u)
+                .frame(height: 100 * u)
+                .background(Skos(skos: 57 * u).fill(czerwony))
+                .offset(x: 150 * u, y: 26 * u)
+            // Pas 2: funkcja (y=126–214), biały na czerwonym brzegu
+            if !fun.isEmpty {
+                Text(fun).font(.system(size: 42 * u)).foregroundStyle(Color(white: 0.18)).lineLimit(1)
+                    .padding(.leading, 214 * u).padding(.trailing, 81 * u)
+                    .frame(height: 88 * u)
+                    .background(ZStack(alignment: .leading) {
+                        Skos(skos: 50 * u).fill(czerwony)
+                        Skos(skos: 50 * u).fill(Color.white).padding(.trailing, 11 * u)
+                    })
+                    .offset(x: 150 * u, y: 126 * u)
+            }
+            // Klin z logo
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 225 * u, y: 0))
+                p.addLine(to: CGPoint(x: 347 * u, y: 214 * u)); p.addLine(to: CGPoint(x: 0, y: 214 * u)); p.closeSubpath()
+            }.fill(czerwony)
+            Path { p in
+                p.move(to: CGPoint(x: 225 * u, y: 0)); p.addLine(to: CGPoint(x: 236 * u, y: 0))
+                p.addLine(to: CGPoint(x: 358 * u, y: 214 * u)); p.addLine(to: CGPoint(x: 347 * u, y: 214 * u)); p.closeSubpath()
+            }.fill(Color.white)
+            Image("LogoAntenowe").resizable().scaledToFit().frame(width: 228 * u).offset(x: 14 * u, y: 54 * u)
+        }
+        .frame(width: szerokosc, height: 214 * u, alignment: .topLeading)
+        .clipped()
+    }
+}
+
+/// Prostokąt ze skośnym prawym bokiem (góra krótsza o `skos`).
+struct Skos: Shape {
+    let skos: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - skos, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.closeSubpath()
         }
     }
 }

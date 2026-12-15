@@ -59,6 +59,8 @@ struct Napis: Codable, Identifiable, Equatable {
 
     /// Punkt zaczepienia w ułamkach kadru — tak samo jak przy składaniu filmu na serwerze.
     var zaczep: CGPoint {
+        // Belka TVML zawsze od lewej krawędzi kadru (klin z logo), y — środek belki (jak tvml_rolki_belki_tvml).
+        if styl == "belka_tvml" { return CGPoint(x: 0, y: y ?? (poz == "gora" ? 0.14 : poz == "srodek" ? 0.48 : 0.78)) }
         if let x, let y { return CGPoint(x: x, y: y) }
         if styl == "belka" { return CGPoint(x: 0.06, y: poz == "gora" ? 0.14 : poz == "srodek" ? 0.48 : 0.78) }
         return CGPoint(x: 0.5, y: poz == "gora" ? 0.17 : poz == "srodek" ? 0.5 : 0.74)
@@ -242,7 +244,7 @@ enum Slowniki {
     static let filtr = ["brak", "cieply", "zimny", "czb", "kontrast", "kino", "retro", "noc", "jasny", "zywy", "pastel", "zloty", "zimowy", "sepia", "wyblakly", "mroczny", "dramat", "noir", "teal"]
     static let przejscie = ["brak", "przenikanie", "przesun", "wygladz", "zoom", "blysk", "kolo", "piksele", "rozmycie", "ciemnosc",
                             "rozplyw", "zaslona_l", "zaslona_g", "wjazd_p", "wjazd_g", "kolo_zam", "skos", "radar", "sciskanie", "paski", "okno", "drzwi"]
-    static let styl = ["napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro", "belka"]
+    static let styl = ["napis", "tabliczka", "tytul", "neon", "kinowy", "pilne", "cytat", "cien", "kontur", "zolty", "bialy_pasek", "czarny_pasek", "podpis", "wielki", "retro", "belka", "belka_tvml"]
     static let anim = ["zanik", "wjazd", "pop", "odbicie", "maszyna", "slowa", "brak"]
     static let poz = ["gora", "srodek", "dol"]
     static let wyj = ["auto", "zanik", "zmniejsz", "powieksz", "rozmycie", "brak"]
@@ -258,7 +260,7 @@ enum Slowniki {
             "blysk": "Błysk", "kolo": "Koło", "ciemnosc": "Ciemność", "rozplyw": "Rozpływ", "zaslona_l": "Zasłona w lewo",
             "zaslona_g": "Zasłona w górę", "wjazd_p": "Wjazd z prawej", "wjazd_g": "Wjazd z góry", "kolo_zam": "Koło zamykane",
             "sciskanie": "Ściskanie", "bialy_pasek": "Biały pasek", "czarny_pasek": "Czarny pasek", "zolty": "Żółty",
-            "cien": "Cień", "belka": "Belka (kto i funkcja)", "gora": "Góra", "srodek": "Środek", "dol": "Dół", "slowa": "Słowa", "maszyna": "Maszyna do pisania",
+            "cien": "Cień", "belka": "Belka (kto i funkcja)", "belka_tvml": "Belka TVML", "gora": "Góra", "srodek": "Środek", "dol": "Dół", "slowa": "Słowa", "maszyna": "Maszyna do pisania",
         ]
         if let n = znane[s] { return n }
         let t = s.replacingOccurrences(of: "_", with: " ")
