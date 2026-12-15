@@ -611,9 +611,12 @@ struct NaZywo: View {
     @State private var pokazRezyserke = false
     @State private var nbKto = ""
     @State private var nbFunkcja = ""
+    /// Transmisja z kodu QR — dołącz kamerą od razu po otwarciu.
+    let dolaczId: String?
 
-    init(token: String, imie: String, rezyserka: @escaping () -> Void, zamknij: @escaping () -> Void) {
+    init(token: String, imie: String, dolacz: String? = nil, rezyserka: @escaping () -> Void, zamknij: @escaping () -> Void) {
         _m = StateObject(wrappedValue: LiveModel(token: token, imie: imie))
+        dolaczId = dolacz
         self.rezyserka = rezyserka
         self.zamknij = zamknij
     }
@@ -630,7 +633,13 @@ struct NaZywo: View {
             } else { przygotowanie }
         }
         .preferredColorScheme(.dark)
-        .task { m.podglad(); await m.wczytaj() }
+        .task {
+            m.podglad(); await m.wczytaj()
+            if let id = dolaczId, m.t == nil {
+                if let x = m.trwajace.first(where: { $0.id == id }) { await m.dolacz(x) }
+                else { m.blad = "Ta transmisja już się zakończyła albo nie masz do niej dostępu." }
+            }
+        }
         .onDisappear { m.zakonczLokalnie() }
         .alert("Błąd", isPresented: Binding(get: { m.blad != nil }, set: { if !$0 { m.blad = nil } })) {
             Button("OK") { m.blad = nil }

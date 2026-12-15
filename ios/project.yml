@@ -353,6 +353,10 @@ targets:
         NSCameraUsageDescription: "Panel prosi o aparat, gdy robisz zdjęcie albo film do artykułu lub rolki."
         NSMicrophoneUsageDescription: "Panel prosi o mikrofon, gdy nagrywasz film albo lektora."
         NSPhotoLibraryAddUsageDescription: "Panel zapisze w Zdjęciach film albo grafikę, które sam pobierzesz z panelu."
+        # Kod QR z reżyserki (tvmlpanel://live?id=…) otwiera aplikację na ekranie Na żywo
+        CFBundleURLTypes:
+          - CFBundleURLName: pl.tvml.panel.live
+            CFBundleURLSchemes: [tvmlpanel]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.PanelTVML

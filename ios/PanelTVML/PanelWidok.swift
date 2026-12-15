@@ -40,6 +40,10 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var rolka: OtwartaRolka?
     /// Natywny ekran „Na żywo” (Live/NaZywo.swift).
     @Published var naZywo = false
+    /// Transmisja z kodu QR / linku („tvmlpanel://live?id=…” albo https://tvml.pl/app/panel/?…&live=…): dołącz kamerą od razu.
+    @Published var liveDolacz: String?
+    /// Link przyszedł przed zalogowaniem — otworzy się po zalogowaniu.
+    private var czekajacyLive: String?
     /// Natywne Studio (Rolki/StudioStart.swift) — w aplikacji Studio nie otwiera się w panelu www.
     @Published var studio = false
     /// Zalogowana osoba i jej narzędzia (z panelu, most „panelSesja”); nil = ekran logowania panelu.
@@ -175,6 +179,27 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// Otwiera pozycję z „Do zrobienia” tak jak Pulpit (DashboardTodo.go: szkic w edytorze, zakładka Zleceń AI…).
     /// Reżyserka transmisji — panel w przeglądarce (Studio → Na żywo), także z telefonu.
+    /// Kod QR z reżyserki otwiera aplikację (Karol 15.12): od razu ekran Na żywo i dołączenie kamerą.
+    func otworzLink(_ url: URL) {
+        let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let q = c?.queryItems ?? []
+        let id = q.first(where: { $0.name == "live" || $0.name == "id" })?.value ?? ""
+        guard !id.isEmpty, id.count < 64, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return }
+        if sesja == nil { czekajacyLive = id; return }
+        studio = false
+        liveDolacz = id
+        naZywo = true
+    }
+
+    /// Po zalogowaniu: otwórz transmisję z linku, który przyszedł wcześniej.
+    func linkPoZalogowaniu() {
+        guard sesja != nil, let id = czekajacyLive else { return }
+        czekajacyLive = nil
+        studio = false
+        liveDolacz = id
+        naZywo = true
+    }
+
     func otworzRezyserke() {
         naZywo = false
         studio = false
@@ -395,13 +420,16 @@ struct PanelWidok: View {
                 }
             }
         }
+        .onOpenURL { model.otworzLink($0) }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { model.otworzLink(u) } }
+        .onChange(of: model.sesja?.token) { _, _ in model.linkPoZalogowaniu() }
         .fullScreenCover(isPresented: $model.studio) {
             StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
                         rezyserka: { model.otworzRezyserke() }, zamknij: { model.studio = false })
         }
         .fullScreenCover(isPresented: $model.naZywo) {
-            NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "",
-                   rezyserka: { model.otworzRezyserke() }, zamknij: { model.naZywo = false })
+            NaZywo(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", dolacz: model.liveDolacz,
+                   rezyserka: { model.otworzRezyserke() }, zamknij: { model.naZywo = false; model.liveDolacz = nil })
         }
         .fullScreenCover(item: $model.rolka) { r in
             EdytorRolki(id: r.id, token: r.token, odAI: r.ai,
