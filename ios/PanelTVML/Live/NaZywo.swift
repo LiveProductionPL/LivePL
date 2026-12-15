@@ -962,6 +962,7 @@ struct NaZywo: View {
     @ObservedObject private var nagrania = WysylkaNagran.wspolna
     let zamknij: () -> Void
     @State private var pytajKoniec = false
+    @State private var pytajStream = false
     @State private var nowaBelka = false
     @State private var wiecejOtwarte = false
     /// Panel pokazuje ustawienia aparatu zamiast „Więcej”.
@@ -1113,7 +1114,7 @@ struct NaZywo: View {
         }
         .buttonStyle(PrzyciskDuzy(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
         .disabled(m.pracuje)
-        Text("Najpierw zobaczysz swój obraz. Facebooka i inne portale włączasz osobno.")
+        Text("Najpierw zobaczysz swój obraz. „Start” tylko nagrywa, „Stream” od razu nadaje na portale.")
             .font(.footnote).foregroundStyle(.white.opacity(0.7))
     }
 
@@ -1210,7 +1211,7 @@ struct NaZywo: View {
                             .szklo(12)
                             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Kolory.zloty, lineWidth: 2) }
                     }
-                    if live, let b = t.fb_blad, !b.isEmpty { pigulka(b, Kolory.hex(0x8A1715)) }
+                    if live, let b = t.bladNadawania { pigulka(b, Kolory.hex(0x8A1715)) }
                     if !m.apInfo.isEmpty { Label(m.apInfo, systemImage: "camera.aperture").font(.subheadline.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 9).szklo(12) }
                     obrocNapis
                 }
@@ -1254,12 +1255,15 @@ struct NaZywo: View {
                         if start { Circle().fill(Kolory.czerwony).padding(7) } else { RoundedRectangle(cornerRadius: 4).fill(Kolory.czerwony).frame(width: 20, height: 20) }
                     }
                     .frame(width: 48, height: 48)
-                    Text(start ? (m.wyslane == 0 ? "Łączę…" : "Nadawaj") : m.konczePlansza ? "Kończę…" : "Zakończ").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                    Text(start ? (m.wyslane == 0 ? "Łączę…" : "Start") : m.konczePlansza ? "Kończę…" : "Zakończ").font(.footnote.weight(.bold)).foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled((start && (m.pracuje || m.wyslane == 0)) || m.konczePlansza).opacity(start && m.wyslane == 0 ? 0.5 : 1)
-            kafelek("dot.radiowaves.left.and.right", t.leci ? "Nadaje" : "Portale", t.leci ? Kolory.czerwony : Kolory.hex(0x1F62D0)) { liveZakladka = "nadaj"; wiecejOtwarte = true }
+            kafelek("dot.radiowaves.left.and.right", t.leci ? "Nadaje" : t.laczy ? "Łączę…" : "Stream", t.leci ? Kolory.czerwony : Kolory.hex(0x1F62D0)) {
+                if t.leci || t.laczy { pytajStream = true } else { Task { await m.stream(true, plansza: naStart) } }
+            }
+            .disabled(m.pracuje || m.konczePlansza || (start && m.wyslane == 0)).opacity(start && m.wyslane == 0 ? 0.5 : 1)
             kafelek(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true ? "Bez dźwięku" : "Dźwięk", t.wycisz == true ? Kolory.czerwony : nil) {
                 Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) }
             }
@@ -1369,6 +1373,10 @@ struct NaZywo: View {
             }
             Button("Nadawaj dalej", role: .cancel) {}
         } message: { Text(t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na portalach też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
+        .confirmationDialog("Zatrzymać nadawanie na portalach?", isPresented: $pytajStream, titleVisibility: .visible) {
+            Button("Zatrzymaj Stream", role: .destructive) { Task { await m.stream(false) } }
+            Button("Nadawaj dalej", role: .cancel) {}
+        } message: { Text("Program i nagranie trwają dalej.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)

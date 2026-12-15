@@ -1,5 +1,5 @@
 // „Na żywo z telefonu” w pełnej wersji (Karol 15.12: „ma wszystko być”): prawdziwa grafika programu na obrazie, plansze
-// (także na początek i koniec), muzyka w tle, napisy oraz wybór portali. Samo „Nadawaj” nigdy nic nie wysyła na portale.
+// (także na początek i koniec), muzyka w tle, napisy oraz przycisk „Stream” (dokąd nadaje, ustawia się w panelu na komputerze). Samo „Start” nigdy nic nie wysyła na portale.
 import SwiftUI
 import WebKit
 
@@ -8,7 +8,6 @@ struct LivePortal: Decodable, Identifiable, Equatable {
     let nazwa: String
     let st: String
     let blad: String?
-    var wlaczony: Bool { st == "nadaje" || st == "laczy" }
 }
 
 struct LiveMuzyka: Decodable, Equatable {
@@ -26,11 +25,13 @@ struct LivePlanszaWlasna: Identifiable, Equatable {
 }
 
 extension Transmisja {
-    /// Facebook i portale z ustawień panelu jedną listą.
-    func cele(fb polaczony: Bool) -> [LivePortal] {
-        (fb_stan == nil ? [] : [LivePortal(id: "fb", nazwa: "Facebook", st: fb_stan ?? "", blad: (fb_blad ?? "").isEmpty ? (polaczony ? nil : "Strona nie jest połączona z panelem") : fb_blad)]) + (portale ?? [])
-    }
     var leci: Bool { fb_stan == "nadaje" || (portale ?? []).contains { $0.st == "nadaje" } }
+    var laczy: Bool { fb_stan == "laczy" || (portale ?? []).contains { $0.st == "laczy" } }
+    /// Pierwszy kłopot z nadawaniem, z nazwą portalu.
+    var bladNadawania: String? {
+        if let b = fb_blad, !b.isEmpty { return "Facebook: " + b }
+        return (portale ?? []).first { $0.st != "nadaje" && !($0.blad ?? "").isEmpty }.map { $0.nazwa + ": " + ($0.blad ?? "") }
+    }
     /// Plansza na cały ekran: widzowie nie widzą kamery.
     var pelnaPlansza: Bool { ["przerwa", "zachwile", "koniec"].contains(plansza ?? "") || (plansza ?? "").hasPrefix("w:") }
     var jestPlansza: Bool { pelnaPlansza || (plansza ?? "").hasPrefix("k:") }
@@ -40,10 +41,12 @@ extension LiveModel {
     static let koniecSekund = 8
     static let stalePlansze = [("zachwile", "Za chwilę"), ("przerwa", "Zaraz wracamy"), ("koniec", "Do zobaczenia")]
 
-    func portal(_ id: String, _ wlacz: Bool) async {
-        if id == "fb" { await streamFB(wlacz); return }
-        guard let tid = t?.id else { return }
-        do { t = try api.transmisja(try await api.wyslij(["op": "stream_portal", "id": tid, "portal": id, "wlacz": wlacz])) } catch { blad = error.localizedDescription }
+    /// „Stream”: jedno wciśnięcie i nadaje tam, gdzie wybrano w ustawieniach. Przed startem rusza też program.
+    func stream(_ wlacz: Bool, plansza: String = "") async {
+        guard let id = t?.id, !pracuje else { return }
+        pracuje = true; defer { pracuje = false }
+        if wlacz, !plansza.isEmpty, t?.stan == "gotowa" { await steruj(["plansza": plansza]) }
+        do { t = try api.transmisja(try await api.wyslij(["op": "stream", "id": id, "wlacz": wlacz])) } catch { blad = error.localizedDescription }
     }
 
     /// Plansza na początek wchodzi przed startem, więc widz nie zobaczy przygotowań.
@@ -148,12 +151,11 @@ struct PanelLive: View {
     @Environment(\.verticalSizeClass) private var wysokosc
     @State private var dzial = ""
     @State private var pasek = ""
-    @State private var pytaj: LivePortal?
     @State private var glMuz: Double?
     @State private var glMik: Double?
 
     private let zakladki = [("kamera", "Kamera", "camera.aperture"), ("belki", "Belki", "person.text.rectangle"), ("plansze", "Plansze", "rectangle.inset.filled"),
-                            ("muzyka", "Muzyka", "music.note"), ("napisy", "Napisy", "textformat"), ("nadaj", "Portale", "dot.radiowaves.left.and.right")]
+                            ("muzyka", "Muzyka", "music.note"), ("napisy", "Napisy", "textformat")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -183,7 +185,6 @@ struct PanelLive: View {
             case "plansze": plansze
             case "muzyka": muzyka
             case "napisy": napisy
-            case "nadaj": portale
             default: belki
             }
             if t.stan == "gotowa" {
@@ -357,23 +358,5 @@ struct PanelLive: View {
         }
         .buttonStyle(PrzyciskDuzy(tlo: wlasny ? Kolory.czerwony.opacity(0.75) : nil, kolor: .white))
         .disabled(!wlasny && pasek.trimmingCharacters(in: .whitespaces).isEmpty)
-    }
-
-    // MARK: portale
-
-    @ViewBuilder private var portale: some View {
-        ForEach(t.cele(fb: m.fb)) { p in
-            let stan = p.st == "nadaje" ? "Nadaje" : p.st == "laczy" ? "Łączę…" : p.st == "konczy" ? "Kończę…" : (p.blad ?? "").isEmpty ? "Wyłączony" : p.blad ?? ""
-            let nieMoze = !p.wlaczony && (t.stan != "nadaje" || p.st == "konczy" || (p.id == "fb" && !m.fb))
-            wiersz(p.nazwa, stan, p.wlaczony ? "Zatrzymaj" : "Nadawaj tutaj", na: p.wlaczony, wylaczony: nieMoze) { pytaj = p }
-        }
-        opis(t.stan == "nadaje" ? "Zatrzymanie portalu nie przerywa programu ani nagrania." : "Przyciski włączą się po rozpoczęciu. Bez nich program tylko się nagrywa.")
-        opis("Portale dodaje administrator w panelu na komputerze.")
-            .confirmationDialog(pytaj.map { ($0.wlaczony ? "Zatrzymać: " : "Nadawać na: ") + $0.nazwa + "?" } ?? "", isPresented: Binding(get: { pytaj != nil }, set: { if !$0 { pytaj = nil } }), titleVisibility: .visible, presenting: pytaj) { p in
-                Button(p.wlaczony ? "Zatrzymaj" : "Nadawaj", role: p.wlaczony ? .destructive : nil) { Task { await m.portal(p.id, !p.wlaczony) } }
-                Button("Anuluj", role: .cancel) {}
-            } message: { p in
-                Text(p.wlaczony ? "Program u nas trwa dalej." : "Program „\(t.tytul)” od razu zobaczą widzowie.")
-            }
     }
 }
