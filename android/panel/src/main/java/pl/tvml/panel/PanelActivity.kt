@@ -214,6 +214,16 @@ class PanelActivity : FragmentActivity() {
             }
         }
 
+        /** Na żywo w panelu: telefon nadaje albo reżyseruje — ekran nie gaśnie (wywołuje panel-studio-live.js). */
+        @android.webkit.JavascriptInterface
+        fun ekranWlaczony(wl: Boolean) {
+            runOnUiThread {
+                if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
+                if (wl) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun studioRolek(id: String?, token: String?) {
             if (id.isNullOrBlank() || token.isNullOrBlank()) return
