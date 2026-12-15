@@ -52,8 +52,11 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     /// Numer ostatniej wiadomości interkomu.
     let ik_n: Int?
     let logo: Bool?
-    /// Próba: program z grafikami tylko do archiwum, bez Facebooka.
+    /// Program teraz nie idzie na Facebooka (tak zaczyna każda transmisja).
     let proba: Bool?
+    /// Stream FB: "" | laczy | nadaje | konczy | blad. Brak pola = serwer bez przycisku.
+    let fb_stan: String?
+    let fb_blad: String?
     let wycisz: Bool?
     let belki: [LiveBelka]?
     let belka_na: String?
@@ -64,7 +67,7 @@ struct Transmisja: Decodable, Identifiable, Equatable {
     let rezyseria: Bool?
     /// Transmisja idzie przez LiveTVML (na żywo), a nie w kawałkach.
     let ltv: Bool?
-    /// „live” = telefon prosto na Facebooka, „rezyserka” = wiele telefonów i realizator.
+    /// „live” = jeden telefon bez reżyserki, „rezyserka” = wiele telefonów i realizator.
     let tryb: String?
     let widzowie: Int?
     let komentarze: [LiveKomentarz]?
@@ -531,9 +534,6 @@ final class LiveModel: ObservableObject {
     /// Ekran startowy: „live”, „studio” albo „rezyserka”.
     @Published var tryb = "live"
     @Published var logo = true
-    @Published var proba = false
-    /// Serwer umie próby (starszy wysłałby próbę na Facebooka — wtedy przełącznika nie pokazujemy).
-    @Published var probaMozliwa = false
     /// Ten telefon tylko reżyseruje (bez własnej kamery).
     @Published var bezKamery = false
     // tally i interkom (Interkom.swift)
@@ -586,8 +586,6 @@ final class LiveModel: ObservableObject {
         do {
             let l = try await api.lista()
             fb = l.fb
-            probaMozliwa = l.proba
-            if !l.proba { proba = false } else if !l.fb { proba = true }
             trwajace = l.transmisje.filter(\.trwa)
         } catch where BladAPI.przerwane(error) {
         } catch { blad = error.localizedDescription }
@@ -608,12 +606,12 @@ final class LiveModel: ObservableObject {
         pionowo = pion
     }
 
-    /// Przygotuj transmisję i od razu wysyłaj obraz (reżyser widzi kamerę, na Facebooka idzie dopiero po „Rozpocznij”).
+    /// Przygotuj transmisję i od razu wysyłaj obraz (reżyser widzi kamerę, na Facebooka idzie dopiero po „Stream FB”).
     func przygotuj() async {
-        guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł — zobaczą go widzowie na Facebooku."; return }
+        guard !tytul.trimmingCharacters(in: .whitespaces).isEmpty else { blad = "Wpisz tytuł."; return }
         pracuje = true; defer { pracuje = false }
         bezKamery = false
-        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": proba]
+        let body: [String: Any] = ["op": "nowa", "urz": urz, "tryb": "live", "tytul": tytul, "format": pionowo ? "pionowy" : "poziomy", "format_reczny": formatReczny, "logo": logo, "proba": true]
         do {
             let j = try await api.wyslij(body)
             t = try api.transmisja(j)
@@ -622,11 +620,11 @@ final class LiveModel: ObservableObject {
         } catch { blad = error.localizedDescription }
     }
 
-    /// Reżyserka na telefonie, bez strony www: tytuł, cel i format ustawia się już w środku.
+    /// Reżyserka na telefonie, bez strony www: tytuł i format ustawia się już w środku.
     func nowaRezyserka() async {
         pracuje = true; defer { pracuje = false }
         do {
-            let j = try await api.wyslij(["op": "nowa", "urz": urz, "tryb": "rezyserka", "kamera": false, "proba": !fb])
+            let j = try await api.wyslij(["op": "nowa", "urz": urz, "tryb": "rezyserka", "kamera": false, "proba": true])
             t = try api.transmisja(j); kam = ""; bezKamery = true
             sledz()
         } catch { blad = error.localizedDescription }
@@ -789,6 +787,12 @@ final class LiveModel: ObservableObject {
         do { t = try api.transmisja(try await api.wyslij(["op": "start", "id": id])) } catch { blad = error.localizedDescription }
     }
 
+    /// Przycisk „Stream FB”: włącza albo wyłącza wysyłanie trwającego programu na Facebooka.
+    func streamFB(_ wlacz: Bool) async {
+        guard let id = t?.id else { return }
+        do { t = try api.transmisja(try await api.wyslij(["op": "stream_fb", "id": id, "wlacz": wlacz])) } catch { blad = error.localizedDescription }
+    }
+
     func zakoncz() async {
         guard let id = t?.id else { return }
         do { t = try api.transmisja(try await api.wyslij(["op": "koniec", "id": id])) } catch { blad = error.localizedDescription }
@@ -904,9 +908,9 @@ struct NaZywo: View {
             Spacer()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    // Karol 15.12: Live = prosto na Facebooka, Studio = kamera do reżyserki, Reżyserka = realizacja z telefonu.
+                    // Karol 15.12: Live = sam z telefonu, Studio = kamera do reżyserki, Reżyserka = realizacja z telefonu.
                     HStack(spacing: 8) {
-                        trybPrzycisk("live", "dot.radiowaves.left.and.right", "Live", "Prosto na Facebooka")
+                        trybPrzycisk("live", "dot.radiowaves.left.and.right", "Live", "Nadaję sam z telefonu")
                         trybPrzycisk("studio", "video.fill", "Studio", "Nadaję do reżyserki")
                         trybPrzycisk("rezyserka", "slider.horizontal.3", "Reżyserka", "Realizuję z telefonu")
                     }
@@ -957,23 +961,17 @@ struct NaZywo: View {
     }
 
     @ViewBuilder private var liveStart: some View {
-        if !m.fb {
-            Text("Nadawanie na Facebooka jest na razie wyłączone — możesz zrobić próbę.")
-                .font(.footnote).foregroundStyle(Kolory.czerwony)
-        }
-        TextField("Tytuł na Facebooku", text: $m.tytul).textFieldStyle(.roundedBorder)
+        TextField("Tytuł", text: $m.tytul).textFieldStyle(.roundedBorder)
         HStack(spacing: 8) {
             formatPrzycisk("Pionowo 9:16", m.pionowo) { m.zmienFormat(true) }
             formatPrzycisk("Poziomo 16:9", !m.pionowo) { m.zmienFormat(false) }
         }
-        if m.probaMozliwa { Toggle("Próba — bez Facebooka", isOn: $m.proba).font(.subheadline) }
         Button { Task { await m.przygotuj() } } label: {
             HStack { if m.pracuje { ProgressView().tint(Kolory.naZlotym) }; Text("Przygotuj live") }.frame(maxWidth: .infinity)
         }
         .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-        .disabled(m.pracuje || (!m.fb && !m.proba))
-        Text(m.proba ? "Próba: wszystko jak na żywo, ale nic nie idzie na Facebooka."
-                     : "Najpierw sprawdzisz obraz — na Facebooka idzie dopiero po „Rozpocznij transmisję”.")
+        .disabled(m.pracuje)
+        Text("Najpierw sprawdzisz obraz. Na Facebooka idzie dopiero po „Stream FB”.")
             .font(.caption).foregroundStyle(Kolory.tekst2)
     }
 
@@ -1029,10 +1027,10 @@ struct NaZywo: View {
     private func nadawanie(_ t: Transmisja) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(t.stan == "nadaje" ? (t.proba == true ? "● PRÓBA · " : "● NA ŻYWO · ") + czas(t.czas) : (t.stan == "start" ? (t.proba == true ? "Uruchamiam próbę…" : "Łączę z Facebookiem…") : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
+                Text(t.stan == "nadaje" ? (t.proba == true ? "● TRWA · bez Facebooka · " : "● NA ŻYWO · ") + czas(t.czas) : (t.stan == "start" ? "Uruchamiam…" : t.stan == "gotowa" ? "Przygotowana" : "Kończę…"))
                     .font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(t.stan == "nadaje" ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
-                if t.stan == "nadaje" {
+                    .background(t.stan == "nadaje" && t.proba != true ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
+                if t.stan == "nadaje", t.proba != true {
                     Label("\(t.widzowie ?? 0)", systemImage: "eye").font(.caption.weight(.bold))
                         .padding(.horizontal, 10).padding(.vertical, 6).background(Color.black.opacity(0.6), in: Capsule())
                 }
@@ -1088,7 +1086,7 @@ struct NaZywo: View {
                     okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
                     okragly("slider.horizontal.3", false) { pokazRezyserke = true; Task { await m.steruj(["rezyseria": true]) } }
                     if t.stan == "gotowa" {
-                        Button { Task { await m.rozpocznij() } } label: { Text(t.proba == true ? "● Rozpocznij próbę" : "● Rozpocznij transmisję").frame(maxWidth: .infinity) }
+                        Button { Task { await m.rozpocznij() } } label: { Text("● Rozpocznij transmisję").frame(maxWidth: .infinity) }
                             .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
                     } else {
                         Button { pytajKoniec = true } label: { Text("■ Zakończ").frame(maxWidth: .infinity) }
@@ -1096,6 +1094,7 @@ struct NaZywo: View {
                     }
                 }
                 .padding(.horizontal, 12)
+                if t.tryb == "live" { StreamFB(m: m, t: t).padding(.horizontal, 12) }
                 Text(stanLacza(t))
                     .font(.caption2).foregroundStyle(Kolory.tekst2)
             }
@@ -1112,7 +1111,7 @@ struct NaZywo: View {
                 if t.kamery.count > 1 { Button("Tylko odłącz mój telefon") { Task { await m.odlacz(); zamknij() } } }
             }
             Button("Nadawaj dalej", role: .cancel) {}
-        } message: { Text(t.rezyseria == true && t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : "Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
+        } message: { Text(t.rezyseria == true && t.tryb != "live" ? "Transmisję prowadzi reżyserka — Twój telefon się odłączy, a transmisja trwa dalej." : (t.proba == true ? "" : "Transmisja na Facebooku też się zakończy. ") + "Nagranie trafi do archiwum w Studiu.") }
         .alert("Nowa belka", isPresented: $nowaBelka) {
             TextField("Imię i nazwisko", text: $nbKto)
             TextField("Funkcja", text: $nbFunkcja)
@@ -1176,5 +1175,49 @@ struct NaZywo: View {
     private func czas(_ s: Int) -> String {
         let h = s / 3600, mm = (s / 60) % 60, ss = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, mm, ss) : String(format: "%d:%02d", mm, ss)
+    }
+}
+
+/// „Stream FB” (Karol 15.12): jedyna droga na Facebooka. Włącza i wyłącza wysyłanie trwającego programu; program i nagrania lecą dalej.
+struct StreamFB: View {
+    @ObservedObject var m: LiveModel
+    let t: Transmisja
+    @State private var pytaj = false
+    @State private var pracuje = false
+
+    private var stan: String { t.fb_stan ?? "" }
+    private var wlaczony: Bool { stan == "nadaje" || stan == "laczy" }
+    private var napis: String {
+        switch stan {
+        case "nadaje": return "● Na Facebooku — zatrzymaj"
+        case "laczy": return "Łączę z Facebookiem… (anuluj)"
+        case "konczy": return "Kończę Stream FB…"
+        default: return "Stream FB"
+        }
+    }
+
+    var body: some View {
+        if t.stan == "nadaje", t.fb_stan != nil {
+            VStack(spacing: 6) {
+                Button { pytaj = true } label: { Text(napis).frame(maxWidth: .infinity) }
+                    .buttonStyle(Przycisk(tlo: stan == "nadaje" ? Kolory.czerwony : Color(red: 0.09, green: 0.47, blue: 0.95), kolor: .white))
+                    .disabled(pracuje || stan == "konczy" || (!m.fb && !wlaczony))
+                    .opacity(stan == "konczy" || (!m.fb && !wlaczony) ? 0.6 : 1)
+                if let b = t.fb_blad, !b.isEmpty {
+                    Text(b).font(.caption).foregroundStyle(Kolory.czerwony)
+                } else if !m.fb, !wlaczony {
+                    Text("Strona TVML na Facebooku nie jest połączona z panelem.").font(.caption).foregroundStyle(Kolory.tekst2)
+                }
+            }
+            .confirmationDialog(wlaczony ? "Zatrzymać Stream FB?" : "Włączyć Stream FB?", isPresented: $pytaj, titleVisibility: .visible) {
+                let wl = !wlaczony
+                Button(wl ? "Włącz Stream FB" : "Zatrzymaj Stream FB", role: wl ? nil : .destructive) {
+                    Task { pracuje = true; await m.streamFB(wl); pracuje = false }
+                }
+                Button("Anuluj", role: .cancel) {}
+            } message: {
+                Text(wlaczony ? "Transmisja na Facebooku się zakończy, a program u nas trwa dalej." : "Program „\(t.tytul)” od razu zobaczą widzowie na Facebooku TVML.")
+            }
+        }
     }
 }

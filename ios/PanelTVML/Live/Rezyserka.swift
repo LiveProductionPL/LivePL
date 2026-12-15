@@ -68,7 +68,7 @@ struct Rezyserka: View {
                     if t.ltv == true { await podglady.ogladaj(api: m.api, id: t.id) } else { await odswiezajKlatki(t.id) }
                 }
                 .confirmationDialog("Zakończyć?", isPresented: $pytajKoniec, titleVisibility: .visible) {
-                    Button(t.proba == true ? "Zakończ próbę" : "Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
+                    Button("Zakończ transmisję", role: .destructive) { Task { await m.zakoncz(); zamknij() } }
                     Button("Reżyseruj dalej", role: .cancel) {}
                 } message: { Text(t.proba == true ? "Nagranie trafi do archiwum w Studiu." : "Transmisja na Facebooku się zakończy. Nagranie trafi do archiwum w Studiu.") }
                 .alert("Nowa belka", isPresented: $nowaBelka) {
@@ -89,18 +89,14 @@ struct Rezyserka: View {
         .onAppear { napis = m.t?.napis ?? ""; tytul = m.t?.tytul ?? "" }
     }
 
-    // MARK: przed startem — tytuł, cel i format (Karol 15.12: ustawiane w reżyserce, nie na ekranie startowym)
+    // MARK: przed startem — tytuł i format (Karol 15.12: ustawiane w reżyserce, nie na ekranie startowym)
 
     private func przedStartem(_ t: Transmisja) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Przed startem").font(.headline)
             HStack {
-                TextField("Tytuł na Facebooku", text: $tytul).textFieldStyle(.roundedBorder)
+                TextField("Tytuł", text: $tytul).textFieldStyle(.roundedBorder)
                 Button("Zapisz") { Task { await m.steruj(["tytul": tytul]) } }.buttonStyle(.bordered).disabled(tytul.isEmpty || tytul == t.tytul)
-            }
-            HStack(spacing: 8) {
-                wybor("Facebook TVML", t.proba != true) { await m.steruj(["cel": "fb"]) }
-                wybor("Próba", t.proba == true) { await m.steruj(["cel": "proba"]) }
             }
             HStack(spacing: 8) {
                 wybor("Poziomo 16:9", t.format != "pionowy") { await m.steruj(["format": "poziomy"]) }
@@ -126,12 +122,12 @@ struct Rezyserka: View {
                     Image(uiImage: o).resizable().scaledToFit()
                 } else {
                     Text(t.stan == "gotowa" ? "Program pojawi się po rozpoczęciu. Wybierz kamerę na wizję poniżej."
-                         : t.stan == "start" ? (t.proba == true ? "Uruchamiam próbę…" : "Łączę z Facebookiem…") : "Kończę…")
+                         : t.stan == "start" ? "Uruchamiam…" : "Kończę…")
                         .font(.footnote).foregroundStyle(Kolory.tekst2).multilineTextAlignment(.center).padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack(spacing: 6) {
-                    Text(t.stan == "nadaje" ? (t.proba == true ? "● PRÓBA · " : "● PROGRAM · ") + czas(t.czas) : (t.stan == "gotowa" ? "Przygotowana" : "…"))
+                    Text(t.stan == "nadaje" ? (t.proba == true ? "● PROGRAM · bez Facebooka · " : "● NA ŻYWO · ") + czas(t.czas) : (t.stan == "gotowa" ? "Przygotowana" : "…"))
                         .font(.caption.weight(.heavy)).padding(.horizontal, 8).padding(.vertical, 4)
                         .background(t.stan == "nadaje" ? Kolory.czerwony : Color.black.opacity(0.6), in: Capsule())
                     if t.stan == "nadaje", t.proba != true {
@@ -247,7 +243,7 @@ struct Rezyserka: View {
             Toggle("Wycisz dźwięk", isOn: Binding(get: { t.wycisz ?? false }, set: { v in Task { await m.steruj(["wycisz": v]) } }))
             if t.stan == "gotowa" {
                 Button { Task { if !tytul.isEmpty, tytul != t.tytul { await m.steruj(["tytul": tytul]) }; await m.rozpocznij() } } label: {
-                    Text(t.proba == true ? "● Rozpocznij próbę" : "● Rozpocznij transmisję").frame(maxWidth: .infinity)
+                    Text("● Rozpocznij transmisję").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white))
                 .disabled(m.pracuje || !t.kamery.contains(where: \.zywa))
@@ -255,6 +251,7 @@ struct Rezyserka: View {
                     Text("Rozpoczniesz, gdy co najmniej jedna kamera wyśle obraz.").font(.caption).foregroundStyle(Kolory.tekst2)
                 }
             } else if t.stan != "konczy" {
+                StreamFB(m: m, t: t)
                 Button { pytajKoniec = true } label: { Text("■ Zakończ").frame(maxWidth: .infinity) }
                     .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white))
             }
