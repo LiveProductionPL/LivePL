@@ -41,6 +41,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -73,6 +74,9 @@ class PanelActivity : FragmentActivity() {
     private var zablokowany = true
     private var pytamy = false
     private var wTleOd = 0L
+    // Telefon nadaje na żywo: cisza, pełny ekran i pytanie przed wyjściem (Karol 15.12)
+    private var naZywo = false
+    private val cisza by lazy { Cisza(applicationContext) }
     private var plikiZwrot: ValueCallback<Array<Uri>>? = null
     private var czekajacaZgoda: PermissionRequest? = null
 
@@ -109,6 +113,7 @@ class PanelActivity : FragmentActivity() {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
+        cisza.oddaj() // po nagłym zamknięciu w trakcie nadawania
         zbudujWidok()
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState)
@@ -121,6 +126,11 @@ class PanelActivity : FragmentActivity() {
         pokazBlokade(zablokowany)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // okno „Na pewno wyjść?” pokazuje panel-studio-teren.js; „true” znaczy, że strona zajęła się przyciskiem
+                web.evaluateJavascript("!!(window.PanelStudioLive&&PanelStudioLive.trWstecz&&PanelStudioLive.trWstecz())") { zajete -> if (zajete != "true") cofnij() }
+            }
+
+            private fun cofnij() {
                 if (start.sesja != null && start.otwarty != null) wrocDoStartu()
                 else if (web.canGoBack()) web.goBack() else {
                     isEnabled = false
@@ -184,7 +194,7 @@ class PanelActivity : FragmentActivity() {
             korzen.addView(w, i + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             pasekPanelu = p; powloka = w
         }
-        val zPaskiem = zalogowany && start.otwarty != null
+        val zPaskiem = zalogowany && start.otwarty != null && !naZywo
         powloka?.visibility = if (naStarcie && bladSieci.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         pasekPanelu?.visibility = if (zPaskiem) View.VISIBLE else View.GONE
         val lp = odswiez.layoutParams as FrameLayout.LayoutParams
@@ -212,6 +222,19 @@ class PanelActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         adresZLinku(intent)?.let { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true; pokazStart(); web.loadUrl(it) }
+    }
+
+    private fun ustawNaZywo(wl: Boolean) {
+        if (wl == naZywo) return
+        naZywo = wl
+        if (wl) cisza.wlacz() else cisza.oddaj()
+        // pociągnięcie w dół przeładowałoby stronę w środku transmisji
+        odswiez.isEnabled = !wl
+        WindowInsetsControllerCompat(window, korzen).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (wl) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+        }
+        pokazStart()
     }
 
     private fun wrocDoStartu() {
@@ -244,6 +267,40 @@ class PanelActivity : FragmentActivity() {
             }
         }
 
+        /** Telefon zaczął albo skończył nadawać (panel-studio-teren.js). */
+        @android.webkit.JavascriptInterface
+        fun naZywo(wl: Boolean) {
+            runOnUiThread {
+                if (wl && android.net.Uri.parse(web.url ?: "").host?.let { it == "tvml.pl" || it.endsWith(".tvml.pl") } != true) return@runOnUiThread
+                ustawNaZywo(wl)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun ciszaStan(): String = if (cisza.zgoda) "jest" else "brak"
+
+        @android.webkit.JavascriptInterface
+        fun ciszaZgoda() {
+            runOnUiThread {
+                if (android.net.Uri.parse(web.url ?: "").host?.let { it == "tvml.pl" || it.endsWith(".tvml.pl") } != true) return@runOnUiThread
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this@PanelActivity, "Ten telefon nie ma takiego ustawienia. Włącz „Nie przeszkadzać” ręcznie.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        /** Bateria w procentach i ładowanie; nic nie wychodzi poza telefon. */
+        @android.webkit.JavascriptInterface
+        fun telefon(): String {
+            val b = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val poziom = b?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val skala = b?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val laduje = (b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            return "{\"bat\":${if (poziom < 0 || skala <= 0) -1 else poziom * 100 / skala},\"laduje\":$laduje}"
+        }
+
         @android.webkit.JavascriptInterface
         fun studioRolek(id: String?, token: String?) {
             if (id.isNullOrBlank() || token.isNullOrBlank()) return
@@ -258,6 +315,7 @@ class PanelActivity : FragmentActivity() {
     }
 
     private fun sprawdzAktualizacje() {
+        if (naZywo) return // aktualizacja nie może przerwać transmisji
         aktualizacje.appUpdateInfo.addOnSuccessListener { info ->
             val dostepna = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                 info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
@@ -278,6 +336,7 @@ class PanelActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (naZywo) cisza.oddaj()
         web.destroy()
         super.onDestroy()
     }
@@ -500,6 +559,9 @@ class PanelActivity : FragmentActivity() {
             }
             return false
         }
+
+        // przeładowana strona już nie nadaje
+        override fun onPageStarted(view: WebView, url: String?, ikona: android.graphics.Bitmap?) = ustawNaZywo(false)
 
         override fun onPageFinished(view: WebView, url: String?) {
             odswiez.isRefreshing = false
