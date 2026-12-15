@@ -1,5 +1,5 @@
 """Wizytówka aplikacji w Google Play: nazwa, opisy, ikona i grafika z folderu sklep/<aplikacja>.
-Nie wysyła wersji, nie zmienia testerów ani ścieżek i nie zgłasza niczego do sprawdzenia przez Google."""
+Nie wysyła wersji, nie zmienia testerów ani ścieżek. Google po zapisie samo sprawdza zmienioną wizytówkę (zgoda Karola 15.12)."""
 import json, os, sys
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
@@ -20,7 +20,7 @@ for j in sorted({jezyk, "pl-PL"}):
         e.images().upload(packageName=pakiet, editId=nr, language=j, imageType=typ, media_body=f"{folder}/{plik}", media_mime_type="image/png").execute()
     print("Zapisana wizytówka:", j)
 try:
-    e.commit(packageName=pakiet, editId=nr, changesNotSentForReview=True).execute()
+    e.commit(packageName=pakiet, editId=nr).execute()
 except HttpError as b:
     sys.exit("Google Play odrzucił zapis: " + str(b))
 print("Gotowe.")
