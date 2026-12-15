@@ -152,6 +152,11 @@ print(k[-1][2] if k else "")
     echo "zrzut 58: brak symulatora iPhone'a Pro Max"
   fi
   zrzut 59-tvml-tydzien-film light -ekran tydzien -start-przewin tydzien -tydzien-film YES -tvml-jezyk pl
+  # TVML 2.11 (Karol 15.12: informacja, że program jest na żywo): czerwony pasek na górze Startu z /api/v1/live;
+  # przykładowa transmisja (-transmisja-test YES), bo dopóki Facebook jest wyłączony w panelu, serwer odpowiada null
+  zrzut 60-tvml-transmisja light -transmisja-test YES -tvml-jezyk pl
+  zrzut 61-tvml-transmisja-noc dark -transmisja-test YES -tvml-jezyk en
+  zrzut 62-tvml-transmisja-uk light -transmisja-test YES -tvml-jezyk uk
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

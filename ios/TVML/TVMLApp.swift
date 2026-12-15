@@ -225,6 +225,15 @@ struct Glowny: View {
             Powiadomienia.shared.adresDoOtwarcia = nil
             m.otworzAdresPoStarcie(u)
         }
+        // TVML 2.11: transmisja na żywo (Transmisja.swift) — od razu po starcie i po każdym powrocie na wierzch,
+        // potem co 60 s; zejście z wierzchu przerywa sprawdzanie
+        .task(id: faza == .active) {
+            guard faza == .active else { return }
+            while !Task.isCancelled {
+                await m.sprawdzTransmisje()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .onChange(of: faza) { _, nowa in
             guard nowa == .active else { return }
             // TVML 2.8: widżet dodany albo usunięty, gdy aplikacja była w tle
@@ -239,7 +248,13 @@ struct Glowny: View {
             guard motywTestowy == nil, m.podgladDnia == nil else { return }
             ustawIkone(nowy.ikona)
         }
-        .onChange(of: wyborJezyka) { _, _ in Task { await m.zmienJezyk() } }
+        .onChange(of: wyborJezyka) { _, _ in
+            Task {
+                await m.zmienJezyk()
+                // tytuł transmisji w nowym języku od razu, nie po minucie
+                await m.sprawdzTransmisje()
+            }
+        }
     }
 
     private func ikona(_ z: ZakladkaApp) -> Image {

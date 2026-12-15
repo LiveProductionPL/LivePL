@@ -672,6 +672,8 @@ final class Magazyn: ObservableObject {
     /// Etykieta paska pod banerem (config.ticker.label) i czy to transmisja (config.ticker.live).
     @Published var etykietaPaska = "NAJNOWSZE"
     @Published var pasekNaZywo = false
+    /// TVML 2.11: trwająca transmisja (/api/v1/live, Transmisja.swift); nil = brak paska na Starcie
+    @Published var transmisja: Transmisja?
     /// Podstrony z prawdziwą treścią (bez pustych i „Wkrótce.”); nil = jeszcze nie sprawdzone.
     @Published var stronyGotowe: Set<String>?
     /// Czy w „Więcej” pokazać ogłoszenia i fotorelacje (tylko gdy coś w nich jest).

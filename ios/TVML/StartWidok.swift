@@ -94,6 +94,8 @@ struct StartWidok: View {
             }
             .padding(margines)
         }
+        // TVML 2.11: czerwony pasek „NA ŻYWO” przypięty na górze Startu, gdy trwa transmisja (Transmisja.swift)
+        .safeAreaInset(edge: .top, spacing: 0) { PasekTransmisji() }
         // zrzut CI: -start-przewin tydzien przewija Start do pierwszego bloku tego typu (blok w jego prawdziwym miejscu)
         .task(id: m.bloki.map(\.typ)) {
             guard let typ = UserDefaults.standard.string(forKey: "start-przewin"),
