@@ -301,6 +301,15 @@ struct EdytorRolki: View {
                     Narzedzie("Nagraj głos", "mic.fill", kolor: .orange) { m.pauza(); lektor = true }
                     Narzedzie("Dźwięk z pliku", "waveform.badge.plus") { m.pauza(); plikDzwieku = true }
                     if !m.projekt.klipy.isEmpty { Narzedzie("Głośność klipów", "speaker.wave.2.circle") { suwak = .glosWszystkie } }
+                    if !m.projekt.klipy.isEmpty || !m.projekt.dzwieki.isEmpty {
+                        Narzedzie("Oczyść dźwięk", "sparkles", kolor: .cyan) {
+                            m.zmien { p in
+                                for j in p.klipy.indices { p.klipy[j].czysc = "ai" }
+                                for j in p.dzwieki.indices where p.dzwieki[j].typ == "lektor" { p.dzwieki[j].czysc = "ai" }
+                            }
+                            m.pokaz("Głos we wszystkich klipach i lektorze będzie oczyszczony w gotowym filmie.")
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 6)
@@ -1110,23 +1119,71 @@ struct ArkuszFiltra: View {
     }
 }
 
-/// Nagrywanie lektora: podgląd gra bez dźwięku (żeby nie wszedł w mikrofon), głos trafia na oś od miejsca głowicy.
+/// Nagrywarka lektora na AVAudioEngine z przetwarzaniem głosu iPhone'a (wyciszanie otoczenia i echa, jak „Izolacja głosu”):
+/// głos jest czysty już w pliku. Mikser zamienia wejście na mono 48 kHz (mikrofon z przetwarzaniem bywa wielokanałowy).
+final class Nagrywarka: @unchecked Sendable {
+    private let silnik = AVAudioEngine()
+    private let mikser = AVAudioMixerNode()
+    private var plik: AVAudioFile?
+    private let zamek = NSLock()
+    private var ramki: AVAudioFramePosition = 0
+    private var _poziom: Float = 0
+    let url: URL
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+
+    init(url: URL) { self.url = url }
+
+    var sekundy: Double { zamek.lock(); defer { zamek.unlock() }; return Double(ramki) / 48000 }
+    var poziom: Float { zamek.lock(); defer { zamek.unlock() }; return _poziom }
+
+    func start(czysty: Bool) throws {
+        let we = silnik.inputNode
+        if czysty {
+            try we.setVoiceProcessingEnabled(true)
+            we.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        }
+        plik = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                                                           AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128000],
+                               commonFormat: .pcmFormatFloat32, interleaved: false)
+        silnik.attach(mikser)
+        silnik.connect(we, to: mikser, format: we.outputFormat(forBus: 0))
+        silnik.connect(mikser, to: silnik.mainMixerNode, format: format)
+        mikser.outputVolume = 0   // bez odsłuchu w głośniku (nie wraca do mikrofonu)
+        mikser.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buf, _ in
+            guard let self else { return }
+            try? self.plik?.write(from: buf)
+            var szczyt: Float = 0
+            if let d = buf.floatChannelData?[0] { for k in 0..<Int(buf.frameLength) { szczyt = max(szczyt, abs(d[k])) } }
+            self.zamek.lock(); self.ramki += AVAudioFramePosition(buf.frameLength); self._poziom = szczyt; self.zamek.unlock()
+        }
+        silnik.prepare()
+        try silnik.start()
+    }
+
+    func stop() {
+        mikser.removeTap(onBus: 0)
+        silnik.stop()
+        plik = nil   // zamyka plik
+    }
+}
+
+/// Nagrywanie lektora: podgląd gra bez dźwięku, głos trafia na oś od miejsca głowicy. „Czysty głos” = przetwarzanie iPhone'a + czyszczenie na serwerze.
 struct NagrywanieLektora: View {
     @ObservedObject var m: EdytorModel
     @Environment(\.dismiss) private var zamknij
-    @State private var rejestrator: AVAudioRecorder?
+    @State private var nagrywarka: Nagrywarka?
     @State private var start: Double = 0
     @State private var czasNagr: Double = 0
     @State private var poziom: CGFloat = 0
-    @State private var czysc = "ai"
+    @State private var czysty = true
     @State private var blad: String?
     private let zegar = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        let nagrywa = rejestrator != nil
+        let nagrywa = nagrywarka != nil
         VStack(spacing: 16) {
             HStack {
-                Button("Anuluj") { anuluj() }.disabled(nagrywa)
+                Button("Anuluj") { zamknij() }.disabled(nagrywa)
                 Spacer()
                 Text("Nagraj głos").font(.headline)
                 Spacer()
@@ -1137,13 +1194,13 @@ struct NagrywanieLektora: View {
             Text(String(format: "%.1f s", czasNagr)).font(.system(size: 40, weight: .bold).monospacedDigit())
             GeometryReader { g in
                 Capsule().fill(.white.opacity(0.12))
-                    .overlay(alignment: .leading) { Capsule().fill(poziom > 0.85 ? .red : .green).frame(width: g.size.width * poziom) }
+                    .overlay(alignment: .leading) { Capsule().fill(poziom > 0.9 ? .red : .green).frame(width: g.size.width * poziom) }
             }
             .frame(height: 8)
-            Picker("Poprawa", selection: $czysc) {
-                Text("Mowa AI").tag("ai"); Text("Wiatr").tag("wiatr"); Text("Szum").tag("szum"); Text("Bez").tag("brak")
+            Toggle(isOn: $czysty) {
+                Label("Czysty głos — bez wiatru i szumów", systemImage: "sparkles")
             }
-            .pickerStyle(.segmented)
+            .disabled(nagrywa)
             Button { nagrywa ? zakoncz() : Task { await zacznij() } } label: {
                 ZStack {
                     Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
@@ -1156,51 +1213,47 @@ struct NagrywanieLektora: View {
         }
         .padding(20)
         .onReceive(zegar) { _ in
-            guard let r = rejestrator else { return }
-            czasNagr = r.currentTime
-            r.updateMeters()
-            poziom = CGFloat(max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 50)))
+            guard let n = nagrywarka else { return }
+            czasNagr = n.sekundy
+            poziom = CGFloat(min(1, sqrt(n.poziom)))
         }
-        .onDisappear { if rejestrator != nil { zakoncz() } }
+        .onDisappear { if nagrywarka != nil { zakoncz() } }
     }
 
     private func zacznij() async {
         guard await AVAudioApplication.requestRecordPermission() else {
             blad = "Brak zgody na mikrofon — włącz ją w Ustawieniach → Panel TVML."; return
         }
-        let s = AVAudioSession.sharedInstance()
         do {
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.playAndRecord, mode: czysty ? .voiceChat : .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
             try s.setActive(true)
         } catch { blad = "Mikrofon jest zajęty."; return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lektor-\(UUID().uuidString).m4a")
-        let ust: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
-                                  AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue, AVEncoderBitRateKey: 128000]
-        guard let r = try? AVAudioRecorder(url: url, settings: ust) else { blad = "Nie udało się włączyć nagrywania."; return }
-        r.isMeteringEnabled = true
+        let n = Nagrywarka(url: FileManager.default.temporaryDirectory.appendingPathComponent("lektor-\(UUID().uuidString).m4a"))
         start = m.czas
         m.gracz.isMuted = true
-        guard r.record() else { blad = "Nie udało się włączyć nagrywania."; m.gracz.isMuted = false; return }
-        rejestrator = r
+        do { try n.start(czysty: czysty) } catch {
+            // bez przetwarzania głosu (np. starszy telefon) — zwykłe nagranie, czyści serwer
+            do { try n.start(czysty: false) } catch { blad = "Nie udało się włączyć nagrywania."; m.gracz.isMuted = false; return }
+        }
+        nagrywarka = n
         if !m.gra { m.graj() }
     }
 
     private func zakoncz() {
-        guard let r = rejestrator else { return }
-        let dl = r.currentTime
-        r.stop()
-        rejestrator = nil
+        guard let n = nagrywarka else { return }
+        n.stop()
+        let dl = n.sekundy
+        nagrywarka = nil
         m.pauza()
         m.gracz.isMuted = false
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         if dl > 0.3 {
-            let url = r.url, t = start, c = czysc
+            let url = n.url, t = start, c = czysty ? "ai" : "brak"
             Task { await m.dodajDzwiek(plik: url, at: t, typ: "lektor", nazwa: "Lektor", czysc: c, dlugosc: dl) }
         }
         zamknij()
     }
-
-    private func anuluj() { zamknij() }
 }
 
 /// Kadr klipu: wypełnij (z powiększeniem i przesunięciem) albo dopasuj (cały obraz na rozmytym tle). Podgląd zmienia się na żywo.
