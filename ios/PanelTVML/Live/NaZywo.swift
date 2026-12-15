@@ -912,7 +912,7 @@ struct NaZywo: View {
                     HStack(spacing: 8) {
                         trybPrzycisk("live", "dot.radiowaves.left.and.right", "Live", "Nadaję sam z telefonu")
                         trybPrzycisk("studio", "video.fill", "Studio", "Nadaję do reżyserki")
-                        trybPrzycisk("rezyserka", "slider.horizontal.3", "Reżyserka", "Realizuję z telefonu")
+                        trybPrzycisk("rezyserka", "rectangle.split.2x2", "Reżyserka", "Dla reżysera transmisji")
                     }
                     switch m.tryb {
                     case "studio": studioStart
@@ -1084,7 +1084,7 @@ struct NaZywo: View {
                 HStack(spacing: 8) {
                     okragly(t.wycisz == true ? "mic.slash.fill" : "mic.fill", t.wycisz == true) { Task { await m.steruj(["wycisz": !(t.wycisz ?? false)]) } }
                     okragly("pause.rectangle", t.plansza == "przerwa") { Task { await m.steruj(["plansza": t.plansza == "przerwa" ? NSNull() as Any : "przerwa" as Any]) } }
-                    okragly("slider.horizontal.3", false) { pokazRezyserke = true; Task { await m.steruj(["rezyseria": true]) } }
+                    okragly("rectangle.split.2x2", false) { pokazRezyserke = true; Task { await m.steruj(["rezyseria": true]) } }
                     if t.stan == "gotowa" {
                         Button { Task { await m.rozpocznij() } } label: { Text("● Rozpocznij transmisję").frame(maxWidth: .infinity) }
                             .buttonStyle(Przycisk(tlo: Kolory.czerwony, kolor: .white)).disabled(m.pracuje || m.wyslane == 0)
