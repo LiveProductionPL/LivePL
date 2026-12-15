@@ -593,9 +593,9 @@ final class LiveModel: ObservableObject {
     private func dodaj(_ ini: Bool, _ dane: Data, _ dl: Double) {
         if ini { doWyslania.removeAll(where: { $0.0 }); doWyslania.insert((true, dane, 0), at: 0) }
         else { doWyslania.append((false, dane, dl)) }
-        // Gdy łącze nie nadąża, starsze kawałki odpadają — obraz ma być na żywo, nie z opóźnieniem.
+        // Płynność ważniejsza niż opóźnienie (Karol 15.12): kawałki odpadają dopiero przy ~1 min zaległości.
         let kaw = doWyslania.filter { !$0.0 }.count
-        if kaw > 5, let i = doWyslania.firstIndex(where: { !$0.0 }) { doWyslania.remove(at: i) }
+        if kaw > 30, let i = doWyslania.firstIndex(where: { !$0.0 }) { doWyslania.remove(at: i) }
         kolejka = doWyslania.count
         Task { await wysylaj() }
     }
