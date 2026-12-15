@@ -723,10 +723,12 @@ struct NapisPodglad: View {
         let z = n.zaczep
         ZStack(alignment: .topLeading) {
             Color.clear
+            let we = wejscie, wy = wyjscie
             tresc
-                .scaleEffect(wyjscie.skala)
-                .blur(radius: wyjscie.rozmycie)
-                .opacity(wyjscie.krycie)
+                .scaleEffect(x: we.sx * wy.skala, y: we.sy * wy.skala)
+                .blur(radius: wy.rozmycie)
+                .opacity(we.krycie * wy.krycie)
+                .offset(x: (we.dx + wy.dx) * ramka.width, y: we.dy * ramka.height)
                 .overlay {
                     if zaznaczony {
                         RoundedRectangle(cornerRadius: 8).stroke(Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
@@ -777,7 +779,7 @@ struct NapisPodglad: View {
                 }
             }
         } else {
-            Text(tekstStylu)
+            Text(maszyna(tekstStylu))
                 .font(.system(size: rozmiarStylu * skala * n.rozmiar, weight: wagaStylu))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color(hex: n.kolor) ?? .white)
@@ -820,17 +822,56 @@ struct NapisPodglad: View {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 ? Color(red: 0.07, green: 0.07, blue: 0.07) : .white
     }
 
-    /// Wyjście w ostatnich 0,32 s — tak jak w gotowym filmie.
-    private var wyjscie: (krycie: Double, skala: Double, rozmycie: Double) {
+    private var jestBelka: Bool { n.styl == "belka" || n.styl == "belka_tvml" }
+
+    /// Wejście — te same czasy co w gotowym filmie (backend/lib/rolki_render.php): przesunięcia w ułamkach kadru.
+    private var wejscie: (krycie: Double, sx: Double, sy: Double, dx: Double, dy: Double) {
+        let t = czas - n.od
+        let wyjsc = { (x: Double) in 1 - pow(1 - max(0, min(1, x)), 3) }      // ease-out
+        if n.anim == "brak" || t >= 0.6 || t < 0 { return (1, 1, 1, 0, 0) }
+        if jestBelka {
+            // Belka wjeżdża z lewej (TVML — cały pas zza krawędzi), „Pojawienie” = sam zanik.
+            if n.anim == "zanik" { return (min(1, t / 0.3), 1, 1, 0, 0) }
+            let q = wyjsc(t / (n.styl == "belka_tvml" ? 0.4 : 0.32))
+            return (min(1, t / 0.16), 1, 1, -(1 - q) * (n.styl == "belka_tvml" ? 1 : 0.4), 0)
+        }
+        switch n.anim {
+        case "zanik": return (min(1, t / 0.26), 1, 1, 0, 0)
+        case "wjazd": return (min(1, t / 0.2), 1, 1, 0, 0.06 * (1 - wyjsc(t / 0.34)))
+        case "pop":
+            let sk = t < 0.2 ? 0.4 + 0.72 * (t / 0.2) : 1.12 - 0.12 * min(1, (t - 0.2) / 0.12)
+            return (1, sk, sk, 0, 0)
+        case "odbicie":
+            if t < 0.26 { return (min(1, t / 0.12), 1, 1, 0, -0.08 * (1 - wyjsc(t / 0.26))) }
+            if t < 0.34 { let q = (t - 0.26) / 0.08; return (1, 1 + 0.08 * q, 1 - 0.08 * q, 0, 0) }
+            let q = min(1, (t - 0.34) / 0.1); return (1, 1.08 - 0.08 * q, 0.92 + 0.08 * q, 0, 0)
+        default: return (1, 1, 1, 0, 0)
+        }
+    }
+
+    /// „Maszyna do pisania”: litery pojawiają się po kolei (krok jak na serwerze).
+    private func maszyna(_ t: String) -> String {
+        guard n.anim == "maszyna" else { return t }
+        let znaki = Array(t), D = max(0.1, n.koniec - n.od)
+        let krok = max(0.018, min(0.07, floor(D * 1000 * 0.55 / Double(max(1, znaki.count))) / 1000))
+        let ile = Int(max(0, czas - n.od) / krok) + 1
+        return ile >= znaki.count ? t : String(znaki.prefix(ile))
+    }
+
+    /// Wyjście w ostatnich 0,32 s — tak jak w gotowym filmie. Belka przy „Zmniejszeniu”/„Powiększeniu” odjeżdża w lewo.
+    private var wyjscie: (krycie: Double, skala: Double, rozmycie: Double, dx: Double) {
         let zost = n.koniec - czas
-        if n.wyj == "brak" || (n.wyj == "auto" && n.anim == "brak") { return (1, 1, 0) }
+        if n.wyj == "brak" || (n.wyj == "auto" && n.anim == "brak") { return (1, 1, 0, 0) }
         let q = max(0, min(1, zost / (n.wyj == "auto" ? 0.18 : 0.32)))
-        if q >= 1 { return (1, 1, 0) }
+        if q >= 1 { return (1, 1, 0, 0) }
+        if jestBelka && (n.wyj == "zmniejsz" || n.wyj == "powieksz") {
+            return (min(1, q * 3), 1, 0, -(1 - q) * (1 - q) * (n.styl == "belka_tvml" ? 1 : 0.4))
+        }
         switch n.wyj {
-        case "zmniejsz": return (q, 0.3 + 0.7 * q, 0)
-        case "powieksz": return (q, 1.5 - 0.5 * q, 0)
-        case "rozmycie": return (q, 1, (1 - q) * 14 * skala * 3)
-        default: return (q, 1, 0)
+        case "zmniejsz": return (q, 0.3 + 0.7 * q, 0, 0)
+        case "powieksz": return (q, 1.5 - 0.5 * q, 0, 0)
+        case "rozmycie": return (q, 1, (1 - q) * 14 * skala * 3, 0)
+        default: return (q, 1, 0, 0)
         }
     }
     private var tlo: Color {
