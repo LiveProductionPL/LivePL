@@ -517,10 +517,17 @@ final class LiveModel: ObservableObject {
     @Published var tytul = ""
     @Published var kto = ""
     @Published var funkcja = ""
-    @Published var pionowo = UIScreen.main.bounds.height > UIScreen.main.bounds.width
-    /// Format sam idzie za tym, jak trzymany jest telefon; wybór ręczny wyłącza to do zamknięcia ekranu.
+    /// Domyślnie poziomo (Karol 15.12); pion tylko z wyboru. Telefon trzymany inaczej = napis „Obróć telefon”.
+    @Published var pionowo = false
     private var formatReczny = false
-    private var trzymanyPionowo: Bool?
+    @Published var trzymanyPionowo: Bool?
+
+    /// Co napisać, gdy telefon jest trzymany inaczej niż format transmisji (nil = trzymany dobrze).
+    var obrocTelefon: String? {
+        guard let p = trzymanyPionowo else { return nil }
+        let cel = t.map { $0.format == "pionowy" } ?? pionowo
+        return p == cel ? nil : (cel ? "Obróć telefon pionowo" : "Obróć telefon poziomo")
+    }
     /// Ekran startowy: „live”, „studio” albo „rezyserka”.
     @Published var tryb = "live"
     @Published var logo = true
@@ -567,9 +574,7 @@ final class LiveModel: ObservableObject {
         }
         kamera.obrot = { [weak self] pion in
             Task { @MainActor in
-                guard let self else { return }
-                self.trzymanyPionowo = pion
-                if self.t == nil, !self.formatReczny { self.pionowo = pion }
+                self?.trzymanyPionowo = pion
             }
         }
         kamera.klatka = { [weak self] d in
@@ -714,7 +719,7 @@ final class LiveModel: ObservableObject {
     func odswiez() async {
         guard let id = t?.id else { return }
         var pyt: [String: Any] = ["op": "stan", "id": id, "rezyseria": kam.isEmpty]
-        // Przed startem serwer ustawia format (pion / poziom) według telefonów.
+        // Reżyserka widzi, jak trzymany jest telefon („Obróć telefon”); format transmisji się od tego nie zmienia.
         if !kam.isEmpty { pyt["kam"] = kam; if let p = trzymanyPionowo { pyt["pion"] = p } }
         if let j = try? await api.wyslij(pyt), let n = try? api.transmisja(j) {
             t = n
@@ -895,6 +900,7 @@ struct NaZywo: View {
                 Color.clear.frame(width: 40, height: 40)
             }
             .padding(.horizontal, 16)
+            if m.tryb == "live" { obrocNapis.padding(.top, 8) }
             Spacer()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1010,6 +1016,16 @@ struct NaZywo: View {
 
     // MARK: nadawanie (Figma 7:48)
 
+    @ViewBuilder private var obrocNapis: some View {
+        if let o = m.obrocTelefon {
+            Label(o, systemImage: "rotate.right.fill")
+                .font(.title3.weight(.heavy)).foregroundStyle(.black)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(Color.orange, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 12)
+        }
+    }
+
     private func nadawanie(_ t: Transmisja) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
@@ -1028,6 +1044,7 @@ struct NaZywo: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                 .background(tally(t).0, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 12)
+            obrocNapis
             if let r = t.rezyser {
                 Text("Reżyseruje: \(r)").font(.caption).padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Color.black.opacity(0.6), in: Capsule())
