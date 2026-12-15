@@ -779,7 +779,7 @@ struct NapisPodglad: View {
                 }
             }
         } else {
-            Text(maszyna(tekstStylu))
+            Text(maszyna(dwieLinie(tekstStylu)))
                 .font(.system(size: rozmiarStylu * skala * n.rozmiar, weight: wagaStylu))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color(hex: n.kolor) ?? .white)
@@ -847,6 +847,20 @@ struct NapisPodglad: View {
             let q = min(1, (t - 0.34) / 0.1); return (1, 1.08 - 0.08 * q, 0.92 + 0.08 * q, 0, 0)
         default: return (1, 1, 1, 0, 0)
         }
+    }
+
+    /// Dłuższy napis → dwie równe linie przy spacji najbliżej środka (jak tvml_rolki_dwie_linie na serwerze).
+    private func dwieLinie(_ t: String) -> String {
+        guard !t.contains("\n"), skala > 0, ramka.width > 0 else { return t }
+        let W = Double(ramka.width / skala), H = Double(ramka.height / skala)
+        let z = Array(t), f = ["tytul", "pilne", "wielki"].contains(n.styl) ? 0.62 : 0.55
+        let szer = Double(z.count) * Double(rozmiarStylu / 0.8) * min(W, H) / 1080 * f * max(0.3, Double(n.rozmiar))
+        if szer <= W * 0.8 { return t }
+        let pol = Double(z.count) / 2
+        var naj = -1
+        for (i, c) in z.enumerated() where c == " " { if naj < 0 || abs(Double(i) - pol) < abs(Double(naj) - pol) { naj = i } }
+        if naj <= 0 { return t }
+        return String(z[..<naj]) + "\n" + String(z[(naj + 1)...])
     }
 
     /// „Maszyna do pisania”: litery pojawiają się po kolei (krok jak na serwerze).
