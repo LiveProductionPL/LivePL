@@ -6,6 +6,8 @@
 // Serwer (backend/lib/live.php + live_worker.php) skleja obraz z belkami TVML i wysyła na Facebooka w 1080p.
 // Nic nie zostaje na telefonie — kawałki są tylko w pamięci do chwili wysłania.
 import AVFoundation
+import CoreImage
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -110,6 +112,22 @@ final class LiveAPI {
         return ((j["fb"] as? Bool) ?? false, (j["proba"] as? Bool) ?? false, t)
     }
 
+    /// Szybki podgląd dla reżyserki: mały JPEG z kamery (op klatka) co ~0,5 s.
+    func klatka(id: String, kam: String, dane: Data) async {
+        var r = zadanie()
+        r.timeoutInterval = 4
+        let granica = "tvml-" + UUID().uuidString
+        r.setValue("multipart/form-data; boundary=\(granica)", forHTTPHeaderField: "Content-Type")
+        var b = Data()
+        for (n, v) in [("op", "klatka"), ("id", id), ("kam", kam)] {
+            b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!)
+        }
+        b.append("--\(granica)\r\nContent-Disposition: form-data; name=\"plik\"; filename=\"p.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
+        b.append(dane)
+        b.append("\r\n--\(granica)--\r\n".data(using: .utf8)!)
+        _ = try? await URLSession.shared.upload(for: r, from: b)
+    }
+
     /// Wysyłka segmentu (op init / kawalek) jako multipart — pole „plik”, jak z panelu.
     func plik(op: String, id: String, kam: String, nr: Int, dl: Double, dane: Data) async throws -> [String: Any] {
         var r = zadanie()
@@ -143,6 +161,13 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var poprzedniKoniec: CMTime = .invalid
     private var pauza = false
     private var przod = false
+    /// Obraz zawsze prosto, jak w aparacie (Karol 15.12: „telefony mamy w pionie, a reżyserka pokazuje w poziomie”).
+    private var koordynator: AVCaptureDevice.RotationCoordinator?
+    private var kat: CGFloat = -1
+    private var ostKlatka: Double = 0
+    private let ciKontekst = CIContext()
+    /// Mały JPEG do szybkiego podglądu w reżyserce (co ~0,5 s).
+    var klatka: ((Data) -> Void)?
     // interkom: osobny plik m4a z mikrofonu; w tym czasie na antenę idzie cisza
     private var ikW: AVAssetWriter?
     private var ikWe: AVAssetWriterInput?
@@ -175,15 +200,16 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         kam.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
         kam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
         kam.unlockForConfiguration()
+        koordynator = AVCaptureDevice.RotationCoordinator(device: kam, previewLayer: nil)
+        kat = -1
         wideoWy.alwaysDiscardsLateVideoFrames = true
         wideoWy.setSampleBufferDelegate(self, queue: kolejka)
         audioWy.setSampleBufferDelegate(self, queue: kolejka)
         if sesja.canAddOutput(wideoWy) { sesja.addOutput(wideoWy) }
         if sesja.canAddOutput(audioWy) { sesja.addOutput(audioWy) }
         if let c = wideoWy.connection(with: .video) {
-            // Poziomo: telefon obrócony (przyciskiem głośności do góry) — obraz 1920×1080; pionowo: 1080×1920.
-            let kat: CGFloat = pionowo ? 90 : 0
-            if c.isVideoRotationAngleSupported(kat) { c.videoRotationAngle = kat }
+            // Obrót ustawia captureOutput wg poziomu (RotationCoordinator) — trzymany pionowo telefon daje pionowy obraz,
+            // a serwer wpasowuje go w kadr transmisji (czarne pasy), zamiast kłaść bokiem.
             if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .standard }
         }
         sesja.commitConfiguration()
@@ -202,13 +228,19 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
     }
 
-    private func nowyPisarz(start: CMTime) {
+    /// Zamyka bieżący zapis (np. po obrocie telefonu) — następna klatka zaczyna nowy z nowym segmentem inicjującym.
+    private func zamknijPisarza() {
+        guard let w = pisarz else { return }
+        pisarz = nil; wideoWe = nil; audioWe = nil
+        if w.status == .writing { w.finishWriting {} }
+    }
+
+    private func nowyPisarz(start: CMTime, w: Int, h: Int) {
         let p = AVAssetWriter(contentType: UTType(AVFileType.mp4.rawValue)!)
         p.outputFileTypeProfile = .mpeg4AppleHLS
         p.preferredOutputSegmentInterval = CMTime(seconds: 2, preferredTimescale: 1)
         p.initialSegmentStartTime = start
         p.delegate = self
-        let w = pionowo ? 1080 : 1920, h = pionowo ? 1920 : 1080
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
             AVVideoCompressionPropertiesKey: [
@@ -238,7 +270,24 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
         guard nagrywa, !pauza else { return }
         if output === wideoWy {
-            if pisarz == nil { nowyPisarz(start: czas) }
+            // Obrót wg poziomu: po zmianie kończymy zapis, żeby nowy segment miał właściwe wymiary.
+            if let k = koordynator {
+                let nowy = k.videoRotationAngleForHorizonLevelCapture
+                if nowy != kat, let c = wideoWy.connection(with: .video), c.isVideoRotationAngleSupported(nowy) {
+                    c.videoRotationAngle = nowy; kat = nowy
+                    zamknijPisarza()
+                    return
+                }
+            }
+            guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
+            if czas.seconds - ostKlatka >= 0.5, let kl = klatka {
+                ostKlatka = czas.seconds
+                let ci = CIImage(cvPixelBuffer: pb)
+                let sk = 360 / max(1, ci.extent.width)
+                if let d = ciKontekst.jpegRepresentation(of: ci.transformed(by: CGAffineTransform(scaleX: sk, y: sk)), colorSpace: CGColorSpaceCreateDeviceRGB(),
+                                                         options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.6]) { kl(d) }
+            }
+            if pisarz == nil { nowyPisarz(start: czas, w: CVPixelBufferGetWidth(pb), h: CVPixelBufferGetHeight(pb)) }
             if let v = wideoWe, v.isReadyForMoreMediaData { v.append(sb) }
         } else if let a = audioWe, pisarz != nil, a.isReadyForMoreMediaData {
             // Reporter mówi do studia: na antenę cisza (te same próbki, wyzerowane).
@@ -296,6 +345,8 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = false }
             }
             self.sesja.commitConfiguration()
+            self.koordynator = AVCaptureDevice.RotationCoordinator(device: nowa, previewLayer: nil)
+            self.kat = -1
             self.przod = p
         }
     }
@@ -341,6 +392,25 @@ struct PodgladKamery: UIViewRepresentable {
     final class Widok: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var warstwa: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        var koordynator: AVCaptureDevice.RotationCoordinator?
+        var obserwacja: NSKeyValueObservation?
+        var urzadzenie: AVCaptureDevice?
+
+        /// Podgląd zawsze prosto (jak w aparacie), także po zmianie obiektywu.
+        func ustawObrot() {
+            let kam = warstwa.session?.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first { $0.hasMediaType(.video) }
+            guard let kam, kam != urzadzenie else { return }
+            urzadzenie = kam
+            let k = AVCaptureDevice.RotationCoordinator(device: kam, previewLayer: warstwa)
+            koordynator = k
+            let ustaw = { [weak self] in
+                guard let c = self?.warstwa.connection else { return }
+                let a = k.videoRotationAngleForHorizonLevelPreview
+                if c.isVideoRotationAngleSupported(a) { c.videoRotationAngle = a }
+            }
+            ustaw()
+            obserwacja = k.observe(\.videoRotationAngleForHorizonLevelPreview) { _, _ in DispatchQueue.main.async { ustaw() } }
+        }
     }
 
     func makeUIView(context: Context) -> Widok {
@@ -352,11 +422,7 @@ struct PodgladKamery: UIViewRepresentable {
     }
 
     func updateUIView(_ v: Widok, context: Context) {
-        // Interfejs aplikacji jest pionowy; przy nadawaniu poziomym obraz w podglądzie leży bokiem, jak trzymany telefon.
-        if let c = v.warstwa.connection {
-            let kat: CGFloat = pionowo ? 90 : 0
-            if c.isVideoRotationAngleSupported(kat) { c.videoRotationAngle = kat }
-        }
+        DispatchQueue.main.async { v.ustawObrot() }
     }
 }
 
@@ -418,6 +484,9 @@ final class LiveModel: ObservableObject {
         funkcja = "Telewizja TVML · reporter"
         kamera.segment = { [weak self] ini, dane, dl in
             Task { @MainActor in self?.dodaj(ini, dane, dl) }
+        }
+        kamera.klatka = { [weak self] d in
+            Task { @MainActor in self?.wyslijKlatke(d) }
         }
     }
 
@@ -587,6 +656,14 @@ final class LiveModel: ObservableObject {
         t = nil
     }
 
+    private var klatkaLeci = false
+    /// Szybki podgląd w reżyserce — najwyżej jedna klatka w drodze (wolne łącze: starsze odpadają).
+    func wyslijKlatke(_ d: Data) {
+        guard !klatkaLeci, !wstrzymana, let id = t?.id, !kam.isEmpty, t?.trwa == true else { return }
+        klatkaLeci = true
+        Task { await api.klatka(id: id, kam: kam, dane: d); klatkaLeci = false }
+    }
+
     func ustawPauze(_ p: Bool) {
         if p != wstrzymana { wstrzymana = p }
         kamera.ustawPauze(p)
@@ -662,7 +739,7 @@ struct NaZywo: View {
             .padding(.horizontal, 16)
             Spacer()
             if !m.pionowo {
-                Label("Nadając, trzymaj telefon poziomo", systemImage: "rotate.right")
+                Label("Najlepiej trzymaj telefon poziomo — pionowo obraz będzie z pasami po bokach", systemImage: "rotate.right")
                     .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
                     .background(.ultraThinMaterial, in: Capsule())
             }
