@@ -7,7 +7,7 @@ name: LivePL Android
 
 on:
   push:
-    branches: [android]
+    branches: [android, android-panel-tvml]
     paths:
       - "android/**"
       - "programy.json"
@@ -339,4 +339,4 @@ jobs:
           packageName: pl.tvml.panel
           releaseFiles: wydanie/Panel-TVML-${{ github.run_number }}.aab
           track: internal
-          status: draft
+          status: completed
