@@ -369,15 +369,7 @@ private fun EkranDzialu(stan: StartStan, s: Sesja, d: Dzial, wstecz: (() -> Unit
                                 }
                                 if (wyr.l > 0) Licznik(wyr.l)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Przycisk("Otwórz Studio", Kolory.zloty, Kolory.naZlotym, Modifier.weight(1f)) { stan.otworz(wyr.v, "Studio") }
-                                Box(Modifier.weight(1f).height(36.dp).clip(CircleShape).background(Kolory.karta2), contentAlignment = Alignment.Center) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(8.dp).background(Kolory.czerwony, CircleShape))
-                                        Text("  Na żywo — wkrótce", color = Kolory.tekst2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
-                                }
-                            }
+                            Przycisk("Otwórz Studio", Kolory.zloty, Kolory.naZlotym, Modifier.fillMaxWidth()) { stan.otworz(wyr.v, "Studio") }
                         }
                     }
                 } else {
