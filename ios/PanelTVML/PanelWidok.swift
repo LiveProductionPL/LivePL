@@ -48,6 +48,9 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var studio = false
     /// Natywna lista artykułów; po powrocie z edytora panelu otwiera się z powrotem w tym samym miejscu.
     @Published var artykuly = false
+    /// Natywne Komentarze, Kontakt, Wydarzenia, Ogłoszenia (Sprawy/EkranSpraw.swift).
+    @Published var sprawy: DzialSpraw?
+    var sprawaNaPoczatek: String?
     let artykulyModel = ArtykulyModel()
     private var wrocDoArtykulow = false
 
@@ -123,7 +126,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             ostatniaSesja = t
             let s = try? JSONDecoder().decode(Sesja.self, from: Data(t.utf8))
             sesja = (s?.token.isEmpty ?? true) ? nil : s
-            if sesja == nil { otwarty = nil; artykuly = false; wrocDoArtykulow = false }
+            if sesja == nil { otwarty = nil; artykuly = false; wrocDoArtykulow = false; sprawy = nil }
             return
         }
         if message.name == "studioRolek", let d = message.body as? [String: Any], (d["studio"] as? Bool) == true {
@@ -180,6 +183,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         if v == "studio-rolek" { studio = true; return }
         if v == "articles" { artykuly = true; return }
+        if let d = DzialSpraw(rawValue: v) { sprawaNaPoczatek = nil; sprawy = d; return }
         otworzWWW(v, tytul: tytul)
     }
 
@@ -215,6 +219,11 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func otworzGo(_ go: [String: Any], tytul: String) {
         if (go["view"] as? String) == "studio-rolek" { studio = true; return }
+        if let d = DzialSpraw(rawValue: go["view"] as? String ?? "") {
+            sprawaNaPoczatek = go["event"].map { Sprawa.t($0) }
+            sprawy = d
+            return
+        }
         guard let d = try? JSONSerialization.data(withJSONObject: go), let j = String(data: d, encoding: .utf8) else { return }
         otwarty = tytul
         webView.evaluateJavaScript("""
@@ -431,6 +440,9 @@ struct PanelWidok: View {
         }
         .fullScreenCover(isPresented: $model.artykuly) {
             if let s = model.sesja { EkranArtykulow(m: model.artykulyModel, sesja: s).environmentObject(model) }
+        }
+        .fullScreenCover(item: $model.sprawy) { d in
+            if let s = model.sesja { EkranSpraw(d, s, otworz: model.sprawaNaPoczatek).environmentObject(model) }
         }
         .fullScreenCover(isPresented: $model.studio) {
             StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", zamknij: { model.studio = false })
