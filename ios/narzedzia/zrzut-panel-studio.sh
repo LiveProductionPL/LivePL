@@ -11,3 +11,8 @@ xcrun simctl install "$UDID" "$1"
 SIMCTL_CHILD_PANEL_PODGLAD=1 xcrun simctl launch "$UDID" "$ID"
 sleep 25
 xcrun simctl io "$UDID" screenshot "$2/panel-studio.png"
+# Artykuły (natywna lista) z przykładowymi danymi
+xcrun simctl terminate "$UDID" "$ID" || true
+SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=artykuly xcrun simctl launch "$UDID" "$ID"
+sleep 12
+xcrun simctl io "$UDID" screenshot "$2/panel-artykuly.png"

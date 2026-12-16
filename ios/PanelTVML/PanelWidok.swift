@@ -46,6 +46,16 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var czekajacyLive: String?
     /// Natywne Studio (Rolki/StudioStart.swift) — w aplikacji Studio nie otwiera się w panelu www.
     @Published var studio = false
+    /// Natywna lista artykułów; po powrocie z edytora panelu otwiera się z powrotem w tym samym miejscu.
+    @Published var artykuly = false
+    let artykulyModel = ArtykulyModel()
+    private var wrocDoArtykulow = false
+
+    func zArtykulow(_ co: () -> Void) {
+        artykuly = false
+        wrocDoArtykulow = true
+        co()
+    }
     /// Zalogowana osoba i jej narzędzia (z panelu, most „panelSesja”); nil = ekran logowania panelu.
     @Published var sesja: Sesja?
     /// Tytuł narzędzia otwartego z natywnego startu (panel na wierzchu z paskiem „‹ Panel”); nil = natywny start.
@@ -88,7 +98,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView.isInspectable = true
         #endif
         #if DEBUG
-        if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; return }
+        if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; artykuly = PrzykladDoZrzutow.artykuly; return }
         #endif
         webView.load(URLRequest(url: Panel.start))
     }
@@ -113,7 +123,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             ostatniaSesja = t
             let s = try? JSONDecoder().decode(Sesja.self, from: Data(t.utf8))
             sesja = (s?.token.isEmpty ?? true) ? nil : s
-            if sesja == nil { otwarty = nil }
+            if sesja == nil { otwarty = nil; artykuly = false; wrocDoArtykulow = false }
             return
         }
         if message.name == "studioRolek", let d = message.body as? [String: Any], (d["studio"] as? Bool) == true {
@@ -169,6 +179,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func otworz(_ widok: String, tytul: String) {
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         if v == "studio-rolek" { studio = true; return }
+        if v == "articles" { artykuly = true; return }
         otworzWWW(v, tytul: tytul)
     }
 
@@ -214,6 +225,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func wrocDoStartu() {
         otwarty = nil
+        if wrocDoArtykulow { wrocDoArtykulow = false; artykuly = true }
         webView.evaluateJavaScript("window.TVML_REZYSERKA = false; document.activeElement && document.activeElement.blur && document.activeElement.blur()")
     }
 
@@ -416,6 +428,9 @@ struct PanelWidok: View {
         .onChange(of: model.sesja?.token) { _, t in
             model.linkPoZalogowaniu()
             WysylkaNagran.wspolna.token = t ?? ""   // niewysłane nagrania z Na żywo ruszają po zalogowaniu
+        }
+        .fullScreenCover(isPresented: $model.artykuly) {
+            if let s = model.sesja { EkranArtykulow(m: model.artykulyModel, sesja: s).environmentObject(model) }
         }
         .fullScreenCover(isPresented: $model.studio) {
             StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", zamknij: { model.studio = false })
