@@ -277,7 +277,8 @@ class MainActivity : ComponentActivity() {
                         // te same zdjęcia, które pokaże artykuł (bloki z API albo obrazy z contentHtml)
                         val bloki = a.bloki.takeIf { it.isNotEmpty() && m.funkcjaJawna(Funkcje.BLOKI_TRESCI) }
                         val zdjecia = ZdjeciePelne.artykulu(a, bloki, if (bloki == null) a.tresc?.let { Html.bloki(it) } else null)
-                        if (zdjecia.isNotEmpty()) m.przeglad = Przeglad(zdjecia, if (zdjecia.size > 1) 1 else 0)
+                        // drugie zdjęcie po id: artykuł poda potem pełną listę, a przeglądarka zostanie na nim
+                        if (zdjecia.isNotEmpty()) m.przeglad = Przeglad(zdjecia[if (zdjecia.size > 1) 1 else 0].id, zdjecia, a.id)
                     }
                 }
                 // TVML 2.10 (jak -ekran tydzien na iPhonie): „Tydzień w regionie” z prawdziwymi odcinkami na górze Startu

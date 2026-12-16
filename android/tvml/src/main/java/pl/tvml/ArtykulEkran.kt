@@ -118,9 +118,11 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
     val idGlownego = ZdjeciePelne.idGlownego(a)
     val zdjecia = remember(a, blokiTresci, bloki) { ZdjeciePelne.artykulu(a, blokiTresci, bloki) }
     val otworzZdjecie: (String) -> Unit = { id ->
-        val i = zdjecia.indexOfFirst { it.id == id }
-        if (i >= 0) m.przeglad = Przeglad(zdjecia, i)
+        if (zdjecia.any { it.id == id }) m.przeglad = Przeglad(id, zdjecia, a.id)
     }
+    // lista zmienia się, gdy dojdzie pełna treść albo tłumaczenie: otwarta przeglądarka tego artykułu dostaje nową
+    // i zostaje na oglądanym zdjęciu (PrzegladZdjecWidok)
+    LaunchedEffect(zdjecia) { m.przeglad?.takeIf { it.artykul == a.id }?.zdjecia = zdjecia }
 
     Column(Modifier.fillMaxSize().background(b.karta)) {
         // pasek artykułu z postępem czytania

@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,8 +112,15 @@ data class ZdjeciePelne(val id: String, val adres: String?, val podpis: String, 
     }
 }
 
-/** Otwarta przeglądarka: wszystkie zdjęcia artykułu, [start] to stuknięte. */
-class Przeglad(val zdjecia: List<ZdjeciePelne>, val start: Int)
+/**
+ * Otwarta przeglądarka: [wybrane] to id stukniętego zdjęcia, [artykul] artykuł, z którego są zdjęcia.
+ * Listę [zdjecia] artykuł podmienia, gdy się zmieni (doszła pełna treść albo tłumaczenie). Przeglądarka zostaje wtedy
+ * na oglądanym zdjęciu, a jeśli jeszcze żadnego nie pokazała (pusta lista), staje na stukniętym, nie na pierwszym
+ * (jak iOS 2.12: raz otworzyło się „1 / 7” zamiast „3 / 7”).
+ */
+class Przeglad(val wybrane: String, zdjecia: List<ZdjeciePelne>, val artykul: Int? = null) {
+    var zdjecia by mutableStateOf(zdjecia)
+}
 
 /** Co robi stuknięcie w zdjęcie: artykuł otwiera przeglądarkę na zdjęciu o tym id; poza artykułem null (zdjęcie bez akcji). */
 val LocalOtworzZdjecie = staticCompositionLocalOf<((String) -> Unit)?> { null }
@@ -147,13 +155,21 @@ private fun napisZdjecie() = NapisyPogody.t("app.photo.photo", "Zdjęcie", "Phot
 @Composable
 fun PrzegladZdjecWidok(p: Przeglad, zamknij: () -> Unit) {
     val zdjecia = p.zdjecia
+    // lista jeszcze nie doszła: czarne tło, kółko i X; strony powstaną dopiero z listą, więc od razu na stukniętym
     if (zdjecia.isEmpty()) {
-        LaunchedEffect(Unit) { zamknij() }
+        CzekanieNaZdjecia(zamknij)
         return
     }
     val ruch = Dostepnosc.ruch
     val zakres = rememberCoroutineScope()
-    val strony = rememberPagerState(initialPage = p.start.coerceIn(0, zdjecia.lastIndex)) { zdjecia.size }
+    val strony = rememberPagerState(initialPage = zdjecia.indexOfFirst { it.id == p.wybrane }.coerceAtLeast(0)) { p.zdjecia.size }
+    // id oglądanego zdjęcia: przy nowej liście przeglądarka zostaje na nim (a zanim cokolwiek pokazała, na stukniętym)
+    var ogladane by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(zdjecia) {
+        val i = zdjecia.indexOfFirst { it.id == (ogladane ?: p.wybrane) }
+        if (i >= 0 && i != strony.currentPage) strony.scrollToPage(i)
+        snapshotFlow { strony.settledPage }.collect { s -> zdjecia.getOrNull(s)?.let { ogladane = it.id } }
+    }
     var paski by remember { mutableStateOf(true) }
     var powiekszone by remember { mutableStateOf(false) }
     val pionowo = remember { mutableFloatStateOf(0f) }
@@ -246,6 +262,19 @@ fun PrzegladZdjecWidok(p: Przeglad, zamknij: () -> Unit) {
 }
 
 /** Okrągły przycisk 44 dp na ciemnym tle (X i strzałki); nieaktywny przygaszony do 35%. */
+/** Przeglądarka bez zdjęć (lista jeszcze nie doszła): czarne tło, kółko ładowania i X; Wstecz też zamyka. */
+@Composable
+private fun CzekanieNaZdjecia(zamknij: () -> Unit) {
+    BackHandler(onBack = zamknij)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        CircularProgressIndicator(Modifier.size(36.dp).align(Alignment.Center), color = Color.White.copy(alpha = 0.85f))
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Spacer(Modifier.weight(1f))
+            PrzyciskPrzegladu(Ikony.zamknij, tl("app.close", "Zamknij"), akcja = zamknij)
+        }
+    }
+}
+
 @Composable
 private fun PrzyciskPrzegladu(ikona: ImageVector, opis: String, aktywny: Boolean = true, akcja: () -> Unit) {
     Box(
