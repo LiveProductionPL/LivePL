@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.TextUnit
 /*
  * TVML 2.12: każdy napis aplikacji idzie przez te dwie funkcje (pliki nie importują androidx.compose.material3.Text),
  * żeby „Pogrubiony tekst” z Więcej → Wygląd i dostępność działał w całej aplikacji na każdym Androidzie: zwykły tekst
- * o stopień grubszy, nagłówki Open Sans o 150 (najwyżej 800), jak .czcionka(…) i .czcionkaNaglowka(…) na iPhonie.
+ * o stopień grubszy (jak legibilityWeight na iPhonie: zwykły → półgruby), nagłówki Open Sans o 150 (najwyżej 800).
+ * Gdy Android sam pogrubia („Pogrubiony tekst” w ustawieniach telefonu), aplikacja nie pogrubia drugi raz.
  * Rozmiar tekstu idzie przez gęstość (GestoscTekstu w Dostepnosc.kt), więc tu go nie ma. Bez pogrubienia nic się nie zmienia.
  */
 
@@ -83,7 +84,7 @@ fun Text(
     minLines: Int = 1,
     style: TextStyle = LocalTextStyle.current,
 ) {
-    val pogrubienie = Dostepnosc.pogrubienie
+    val pogrubienie = Dostepnosc.pogrubienieWlasne
     val tekst = remember(text, pogrubienie) { if (pogrubienie) Dostepnosc.grubszeFragmenty(text) else text }
     androidx.compose.material3.Text(
         text = tekst,

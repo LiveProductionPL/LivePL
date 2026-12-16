@@ -106,6 +106,13 @@ object Dostepnosc {
     /** „Kontrast kolorów” średni albo wysoki w ustawieniach Androida 14 i nowszego. */
     var kontrastSystemu by mutableStateOf(false)
         private set
+    /**
+     * „Pogrubiony tekst” w ustawieniach Androida 12+ (Configuration.fontWeightAdjustment): Compose sam dodaje wtedy
+     * grubość każdemu napisowi, więc aplikacja nie pogrubia drugi raz (poprawka iOS 16.12: zwykły tekst robił się
+     * czarny jak nagłówek).
+     */
+    var pogrubienieSystemu by mutableStateOf(false)
+        private set
 
     val wysokiKontrast: Boolean get() = kontrast || kontrastSystemu
     /** Linki w tekście podkreślone (WCAG 1.4.1), zawsze przy wysokim kontraście. */
@@ -139,7 +146,11 @@ object Dostepnosc {
     /** Kontrast z ustawień telefonu; przy starcie i po każdym powrocie do aplikacji. */
     fun sprawdzSystem(k: Context) {
         kontrastSystemu = if (Build.VERSION.SDK_INT >= 34) kontrastTelefonu(k) >= 0.5f else false
+        pogrubienieSystemu = if (Build.VERSION.SDK_INT >= 31) pogrubienieTelefonu(k) > 0 else false
     }
+
+    @RequiresApi(31)
+    private fun pogrubienieTelefonu(k: Context): Int = k.resources.configuration.fontWeightAdjustment
 
     /** -1…1: 0 zwykły, 0,5 średni, 1 wysoki (Ustawienia → Ułatwienia dostępu → Kontrast kolorów). */
     @RequiresApi(34)
@@ -201,9 +212,15 @@ object Dostepnosc {
         }
     }
 
-    /** Grubość dla Text (Tekst.kt): bez zmian, póki pogrubienie jest wyłączone. */
+    /**
+     * Pogrubienie robione przez aplikację: włączone w aplikacji, a Android sam nie pogrubia (przy „Pogrubionym tekście”
+     * w ustawieniach telefonu robi to Compose dla wszystkich napisów, także nagłówków).
+     */
+    val pogrubienieWlasne: Boolean get() = pogrubienie && !pogrubienieSystemu
+
+    /** Grubość dla Text (Tekst.kt): bez zmian, póki aplikacja sama nie pogrubia. */
     fun waga(w: FontWeight?, rodzina: FontFamily?, zeStylu: FontWeight?, rodzinaStylu: FontFamily?): FontWeight? {
-        if (!pogrubienie) return w
+        if (!pogrubienieWlasne) return w
         return grubsza(w ?: zeStylu ?: FontWeight.Normal, (rodzina ?: rodzinaStylu) == KrojNaglowkow)
     }
 
@@ -275,6 +292,17 @@ val LocalGestoscTekstu = staticCompositionLocalOf<Density?> { null }
 fun ZTekstemAplikacji(tresc: @Composable () -> Unit) {
     val g = LocalGestoscTekstu.current
     if (g == null) tresc() else CompositionLocalProvider(LocalDensity provides g, content = tresc)
+}
+
+/**
+ * Napisy, które rosną najwyżej do [maks] (pasek zakładek i nagłówek z paskiem NAJNOWSZE), jak pasek kart na iPhonie:
+ * przy 195% i 235% „Pogoda” i „Więcej” nie mieściły się w zakładkach. Treść ekranów rośnie dalej do 235%.
+ */
+@Composable
+fun ZTekstemNajwyzej(maks: Float, tresc: @Composable () -> Unit) {
+    val g = LocalDensity.current
+    if (g.fontScale <= maks) tresc()
+    else CompositionLocalProvider(LocalDensity provides GestoscTekstu(g.density, maks), content = tresc)
 }
 
 // ---------- ekran „Rozmiar tekstu i czytelność” ----------
@@ -427,7 +455,10 @@ fun SuwakRozmiaru() {
                     },
                     valueRange = 0f..(Dostepnosc.procenty.size - 1).toFloat(),
                     steps = Dostepnosc.procenty.size - 2,
-                    colors = SliderDefaults.colors(thumbColor = b.zloty, activeTrackColor = b.zloty, inactiveTrackColor = b.ramka),
+                    colors = SliderDefaults.colors(
+                        thumbColor = b.zloty, activeTrackColor = b.zloty, inactiveTrackColor = b.ramka,
+                        activeTickColor = b.karta, inactiveTickColor = b.karta,
+                    ),
                 )
                 Text("A", Modifier.clearAndSetSemantics { }, color = b.slaby, fontSize = duza, fontWeight = FontWeight.SemiBold)
             }
@@ -513,7 +544,7 @@ private fun Segmenty(opcje: List<Pair<String, String>>, wybrana: String, wybierz
             ) {
                 Text(
                     nazwa, color = if (tak) m.motyw.napisNaAkcencie.w(ciemny) else b.tekst,
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -533,7 +564,7 @@ private fun WierszPrzelacznika(tytul: String, opis: String?, wlaczony: Boolean, 
     ) {
         if (ikona != null) Icon(ikona, null, tint = b.zloty, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(tytul, color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(tytul, color = b.tekst, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
             if (opis != null) Text(opis, color = b.slaby, fontSize = 13.sp, lineHeight = 17.sp)
         }
         Spacer(Modifier.size(2.dp))

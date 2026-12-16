@@ -63,7 +63,8 @@ fun Glowny(m: Magazyn) {
     // przy otwartym filmie albo przeglądarce zdjęć reszta aplikacji jest pod spodem: czytnik ekranu jej nie czyta
     val zaslonieta = m.film != null || m.przeglad != null
     Column(Modifier.fillMaxSize().background(b.tlo).then(if (zaslonieta) Modifier.clearAndSetSemantics { } else Modifier)) {
-        Baner(m)
+        // TVML 2.12: nagłówek i pasek NAJNOWSZE rosną najwyżej do 130% (Dostepnosc.kt), jak pasek zakładek niżej
+        ZTekstemNajwyzej(1.3f) { Baner(m) }
         // TVML 2.11: „NA ŻYWO” z tytułem i „Oglądaj”, gdy trwa program (tylko na samym Starcie, nie w otwartym artykule)
         val naStarcie = sciezka.isEmpty() && (m.zakladki.firstOrNull { it.id == m.zakladka } ?: m.zakladki.firstOrNull())?.cel == ZakladkaApp.Cel.Start
         if (naStarcie) PasekProgramuNaZywo(m)
@@ -77,7 +78,8 @@ fun Glowny(m: Magazyn) {
                 if (gora == null) TrescZakladki(m, z) else EkranZakladki(m, gora)
             }
         }
-        NavigationBar(containerColor = b.karta, tonalElevation = 0.dp) {
+        // napisy zakładek najwyżej 130%, jak pasek kart na iPhonie: przy 195% „Pogoda” i „Więcej” się nie mieściły
+        ZTekstemNajwyzej(1.3f) { NavigationBar(containerColor = b.karta, tonalElevation = 0.dp) {
             m.zakladki.forEach { z ->
                 val wybrana = z.id == m.zakladka
                 NavigationBarItem(
@@ -98,7 +100,7 @@ fun Glowny(m: Magazyn) {
                     ),
                 )
             }
-        }
+        } }
     }
 
     if (m.arkuszPogody) Arkusz(tl("app.weather", "Pogoda"), { m.arkuszPogody = false }, przewijany = false) { Box(Modifier.fillMaxHeight(0.92f)) { PogodaEkran(m) } }

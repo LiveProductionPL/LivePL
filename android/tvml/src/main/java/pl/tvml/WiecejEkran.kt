@@ -244,8 +244,8 @@ private fun Wiersz(nazwa: String, wartosc: String, pierwszy: Boolean = false, ik
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (ikona != null) Icon(ikona, null, tint = b.zloty, modifier = Modifier.padding(end = 12.dp).size(22.dp))
-        Text(nazwa, Modifier.weight(1f), color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        if (wartosc.isNotEmpty()) Text(wartosc, Modifier.padding(start = 8.dp), color = b.slaby, fontSize = 13.sp)
+        Text(nazwa, Modifier.weight(1f), color = b.tekst, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+        if (wartosc.isNotEmpty()) Text(wartosc, Modifier.padding(start = 8.dp), color = b.slaby, fontSize = 13.sp, lineHeight = 17.sp)
         Icon(Ikony.dalej, null, tint = b.slaby, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
@@ -267,8 +267,8 @@ private fun Wybor(opcje: List<Pair<String, String>>, wybrana: String, wybierz: (
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    nazwa, color = if (tak) m.motyw.napisNaAkcencie.w(ciemny) else b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
+                    nazwa, color = if (tak) m.motyw.napisNaAkcencie.w(ciemny) else b.tekst, fontSize = 13.sp, lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
             }
         }

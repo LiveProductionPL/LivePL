@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.CompositionLocalProvider
@@ -172,11 +173,13 @@ fun ArtykulEkran(m: Magazyn, poczatkowy: Artykul) {
             Text(pl(a.tytul), color = b.tekst, fontSize = (wielkosc + 10).sp, lineHeight = (wielkosc + 14).sp, fontWeight = FontWeight.Black, fontFamily = KrojNaglowkow)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(Barwy.granat), contentAlignment = Alignment.Center) {
-                    Text(inicjaly(a.autor), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    // inicjały w stałym kółku 36 dp: stała wielkość, niezależnie od rozmiaru tekstu (przy 195% wychodziły poza kółko)
+                    val inicjalySp = with(LocalDensity.current) { 13.dp.toSp() }
+                    Text(inicjaly(a.autor), Modifier.clearAndSetSemantics { }, color = Color.White, fontSize = inicjalySp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(a.autor.ifEmpty { tl("app.newsroom", "Redakcja TVML") }, color = b.tekst, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(opisDaty(a, pelny), color = b.slaby, fontSize = 12.sp)
+                Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(a.autor.ifEmpty { tl("app.newsroom", "Redakcja TVML") }, color = b.tekst, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(opisDaty(a, pelny), color = b.slaby, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
             // przetłumaczony artykuł: oryginał po polsku na życzenie (zwykły odnośnik, bez notki o tłumaczeniu)

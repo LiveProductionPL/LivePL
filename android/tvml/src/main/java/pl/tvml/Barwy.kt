@@ -29,7 +29,8 @@ data class Barwy(
         val zloto = kolor(0xe29818)
         val dzien = Barwy(kolor(0xeef1f6), kolor(0xffffff), kolor(0x0b1830), kolor(0x4f5a6e), kolor(0xdde3ed), kolor(0x0a3a8c))
         val noc = Barwy(kolor(0x0b1220), kolor(0x131c2e), kolor(0xe8ecf4), kolor(0xa8b3c8), kolor(0x22304a), kolor(0xf0b03a))
-        val kontrastDzien = Barwy(kolor(0xffffff), kolor(0xffffff), kolor(0x000000), kolor(0x2b3444), kolor(0x5f6a7d), kolor(0x00267a), kolor(0x8f5a00))
+        // tło szarsze niż karty (#e4e8ef), żeby białe karty były odcięte od tła (poprawka iOS 16.12 po zrzutach)
+        val kontrastDzien = Barwy(kolor(0xe4e8ef), kolor(0xffffff), kolor(0x000000), kolor(0x2b3444), kolor(0x5f6a7d), kolor(0x00267a), kolor(0x8f5a00))
         val kontrastNoc = Barwy(kolor(0x000000), kolor(0x0b1220), kolor(0xffffff), kolor(0xd6dce8), kolor(0x8a97ad), kolor(0xffc94d), kolor(0xf2b13a))
 
         fun dla(ciemny: Boolean, kontrast: Boolean): Barwy = when {
