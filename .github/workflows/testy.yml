@@ -1,0 +1,59 @@
+# Testy dostępu dla AI, bez budowania instalatora (testy tylko tutaj, nie na komputerze Karola).
+# „most”: prawdziwy most MCP (src/ai-most.js) i src/dostep-ai.js z udawanymi kartami, na Windows i Ubuntu; kilka sekund.
+# „livepl”: cały LivePL (Electron) na Windows i strona, która zajmuje procesor (jak zawieszona Konsola Google Play
+# 16.12.2026); sprawdza limit czasu, list_tabs bez kolejki i to, że inne karty dalej działają.
+name: LivePL testy (dostęp dla AI)
+
+on:
+  push:
+    paths:
+      - 'src/dostep-ai.js'
+      - 'src/ai-most.js'
+      - 'src/ai-narzedzia.js'
+      - 'narzedzia/test-dostep-ai*.mjs'
+      - '.github/workflows/testy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  most:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Limity czasu, kolejka i list_tabs
+        run: node narzedzia/test-dostep-ai.mjs
+
+  livepl:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Zależności
+        run: npm ci --no-audit --no-fund
+      - name: Zawieszona strona w prawdziwym LivePL
+        run: node narzedzia/test-dostep-ai-electron.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: livepl-test-ai
+          path: wydanie/test-ai
+          retention-days: 14
+          if-no-files-found: ignore

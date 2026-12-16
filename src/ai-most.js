@@ -14,6 +14,8 @@ const os = require('os');
 const { NARZEDZIA, INSTRUKCJE } = require('./ai-narzedzia');
 
 const WERSJE = ['2025-06-18', '2025-03-26', '2024-11-05'];
+// LivePL sam kończy każde polecenie po LIMITY.narzedzie (80 s, dostep-ai.js) i podaje powód;
+// ten limit to zapas na wypadek, gdyby LivePL nie odpowiadał wcale. Zostawić dłuższy niż tamten.
 const CZAS_NA_NARZEDZIE = 90 * 1000;
 
 // ten sam folder co app.getPath('userData') w LivePL (Electron, nazwa programu „LivePL”)

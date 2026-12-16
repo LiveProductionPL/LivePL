@@ -26,6 +26,15 @@ const POZIOMY = { wylaczony: 0, czytanie: 1, pelny: 2 };
 const LAMPKA_MS = 4000;
 const MAKS_ZNAKOW = 20000;
 
+// Limity czasu (ms). Strona, która nie odpowiada (np. w schowanym albo zasłoniętym oknie), nie może
+// zatrzymać kolejki poleceń AI: po limicie polecenie kończy się błędem, a następne idą dalej.
+// narzedzie: całe polecenie; most (ai-most.js, CZAS_NA_NARZEDZIE) czeka 90 s, więc LivePL odpowiada wcześniej.
+// strona: kod w stronie (executeJavaScriptInIsolatedWorld) i wpisywanie tekstu; zrzut: capturePage.
+// Zwykłe polecenie mieści się w limitach stron i zrzutu z zapasem (najdłuższe, type, to ok. 50 s).
+const LIMITY = { narzedzie: 80 * 1000, strona: 20 * 1000, zrzut: 15 * 1000 };
+// polecenia, które nie dotykają stron, odpowiadają od razu, także gdy inne czeka na stronę
+const BEZ_KOLEJKI = new Set(['list_tabs']);
+
 let L = null; // funkcje LivePL z main.js
 let serwer = null;
 let token = null;
@@ -36,8 +45,19 @@ let kartaAkcji = null;
 let klient = '';
 let gaszenie = null;
 let ostatniKomunikat = 0;
+const wToku = new Set(); // polecenia, które teraz trwają: { narzedzie, kartaId, od }
+const czekaNaStrone = new WeakMap(); // webContents → ile wywołań w stronie przekroczyło limit i dalej czeka
 
 const spij = (ms) => new Promise(r => setTimeout(r, ms));
+
+// obietnica z limitem czasu: po limicie odrzucona błędem z bladPoLimicie(), sama obietnica może trwać dalej
+function zLimitem(obietnica, ms, bladPoLimicie) {
+  let czas;
+  const limit = new Promise((_, nie) => { czas = setTimeout(() => nie(bladPoLimicie()), ms); });
+  return Promise.race([obietnica, limit]).finally(() => clearTimeout(czas));
+}
+
+const sekundy = (ms) => Math.round(ms / 1000) + ' s';
 
 // ---------------------------------------------------------------- włączanie i wyłączanie
 
@@ -140,11 +160,16 @@ function polaczono(s) {
         continue;
       }
       if (!token) { s.destroy(); return; }
-      // jedno narzędzie naraz: kolejne czeka, aż poprzednie skończy
-      kolejka = kolejka
-        .then(() => wykonaj(String(m.narzedzie || ''), m.argumenty && typeof m.argumenty === 'object' ? m.argumenty : {}))
+      const nazwa = String(m.narzedzie || '');
+      const argumenty = m.argumenty && typeof m.argumenty === 'object' ? m.argumenty : {};
+      const zadanie = () => wykonajZLimitem(nazwa, argumenty)
         .catch(e => wynikBlad(String((e && e.message) || e)))
-        .then(w => { if (!s.destroyed) s.write(JSON.stringify({ id: m.id, wynik: w }) + '\n'); });
+        .then(w => { if (!s.destroyed) s.write(JSON.stringify({ id: m.id, wynik: w }) + '\n'); })
+        .catch(e => console.error('Dostęp dla AI:', (e && e.message) || e));
+      // jedno narzędzie naraz: kolejne czeka, aż poprzednie skończy (najdłużej LIMITY.narzedzie);
+      // list_tabs nie dotyka stron, więc odpowiada od razu, nawet gdy inne polecenie czeka na stronę
+      if (BEZ_KOLEJKI.has(nazwa)) zadanie();
+      else kolejka = kolejka.then(zadanie);
     }
   });
 }
@@ -252,11 +277,23 @@ function adresZ(t) {
   return u.href;
 }
 
+// czeka na wczytanie strony najdłużej ms (sprawdza tylko stan karty, strona nie musi odpowiadać)
 async function poczekaj(k, ms = 10000) {
   const start = Date.now();
   await spij(350);
   while (!k.wc.isDestroyed() && k.wc.isLoading() && Date.now() - start < ms) await spij(150);
   await spij(150);
+}
+
+function bladStrony(k, ms) {
+  return new Error(`The page in tab ${k.id} did not respond within ${sekundy(ms)}, so LivePL stopped waiting. ` +
+    'The LivePL window may be hidden or covered by another window, or the page is busy. ' +
+    'Ask the user to bring LivePL to the front, or use another tab, then try again.');
+}
+
+// polecenie po limicie: nie klikamy ani nie piszemy, gdy AI dostało już błąd
+function dalej(przebieg) {
+  if (przebieg && przebieg.koniec) throw new Error('Stopped: the time limit for this command has passed.');
 }
 
 function gdzieJestes(k) {
@@ -504,11 +541,34 @@ function stronaPrzewin(o) {
   return { y: Math.round(kontener.scrollTop), max: Math.max(0, kontener.scrollHeight - kontener.clientHeight) };
 }
 
+// Kod w stronie najdłużej LIMITY.strona. Po limicie wywołanie w stronie dalej czeka (nie da się go przerwać);
+// dopóki czeka, następne do tej samej karty od razu kończą się błędem, zamiast dokładać kolejne oczekujące.
 async function wStronie(k, funkcja, argumenty = {}) {
+  const wc = k.wc;
+  // k.zawieszona: Chromium sam zgłosił, że strona nie odpowiada (zdarzenie 'unresponsive' w main.js)
+  if (czekaNaStrone.get(wc) || k.zawieszona) {
+    throw new Error(`The page in tab ${k.id} is still not responding to an earlier request. ` +
+      'The LivePL window may be hidden or covered, or the page is busy. Ask the user to bring LivePL to the front, or use another tab.');
+  }
   const kod = `(${podstawa.toString()})();\n(${funkcja.toString()})(${JSON.stringify(argumenty)});`;
+  let wywolanie;
   try {
-    return await k.wc.executeJavaScriptInIsolatedWorld(SWIAT, [{ code: kod }], false);
+    wywolanie = Promise.resolve(wc.executeJavaScriptInIsolatedWorld(SWIAT, [{ code: kod }], false));
   } catch (e) {
+    throw new Error('Could not read this page: ' + ((e && e.message) || e));
+  }
+  const ms = LIMITY.strona;
+  try {
+    return await zLimitem(wywolanie, ms, () => {
+      czekaNaStrone.set(wc, (czekaNaStrone.get(wc) || 0) + 1);
+      const zdejmij = () => { const n = (czekaNaStrone.get(wc) || 1) - 1; if (n > 0) czekaNaStrone.set(wc, n); else czekaNaStrone.delete(wc); };
+      wywolanie.then(zdejmij, zdejmij);
+      const blad = bladStrony(k, ms);
+      blad.poLimicie = true;
+      return blad;
+    });
+  } catch (e) {
+    if (e && e.poLimicie) throw e;
     throw new Error('Could not read this page: ' + ((e && e.message) || e));
   }
 }
@@ -572,12 +632,19 @@ const WYKONAWCY = {
     if (!dodatkowe.length) linie.push('- (none)');
     for (const k of dodatkowe) {
       if (czyZablokowany(adresKarty(k), k)) { linie.push(`- ${k.id}: BLOCKED for AI`); continue; }
-      linie.push(`- ${k.id}${k.id === aktywna ? ' (active)' : ''}: "${k.nowa ? 'New tab' : k.tytul}" — ${k.nowa ? '' : adresKarty(k)}${k.odAI ? ' (opened by AI)' : ''}`);
+      linie.push(`- ${k.id}${k.id === aktywna ? ' (active)' : ''}: "${k.nowa ? 'New tab' : k.tytul}" — ${k.nowa ? '' : adresKarty(k)}${k.odAI ? ' (opened by AI)' : ''}` +
+        (k.zawieszona || czekaNaStrone.get(k.wc) ? ' (page not responding)' : ''));
     }
     const ukryte = L.wszystkieProgramy().filter(p => p.ukryty && p.dlaAI !== false);
     if (ukryte.length) linie.push('', 'More LivePL programs (open with open_tab): ' + ukryte.map(p => `${p.nazwa} ${p.adres}`).join(', '));
     const blok = zablokowane();
     if (blok.length) linie.push('', 'Blocked for AI: ' + blok.map(b => `${b.nazwa} (${b.origin})`).join(', ') + '.');
+    // list_tabs nie czeka w kolejce: mówi, na co LivePL jeszcze czeka
+    const trwa = [...wToku].filter(p => p.narzedzie !== 'list_tabs');
+    if (trwa.length) {
+      linie.push('', 'Still working on: ' + trwa.map(p => `${p.narzedzie}${p.kartaId ? ` (tab ${p.kartaId})` : ''}, ${sekundy(Date.now() - p.od)}`).join('; ') +
+        `. Other commands wait for it; LivePL gives up after ${sekundy(LIMITY.narzedzie)}.`);
+    }
     return tekst(linie.join('\n'));
   },
 
@@ -610,7 +677,11 @@ const WYKONAWCY = {
     if (L.aktywnaId() !== k.id) throw new Error(`Tab ${k.id} is not visible. Call switch_tab first.`);
     if (!oknoWidoczne()) throw new Error('The LivePL window is minimized or hidden. Ask the user to open it.');
     zglos(k, 'robi zrzut ekranu');
-    let obraz = await k.wc.capturePage();
+    // capturePage potrafi nie wrócić wcale, gdy okno jest zasłonięte albo strona się nie rysuje
+    const ms = LIMITY.zrzut;
+    let obraz = await zLimitem(Promise.resolve(k.wc.capturePage()), ms, () => new Error(
+      `The screenshot did not arrive within ${sekundy(ms)}. The LivePL window may be covered by another window, or the page is not drawing. ` +
+      'Ask the user to bring LivePL to the front, or use get_page_text or read_page instead.'));
     if (obraz.isEmpty()) throw new Error('The screenshot is empty (the page is not drawn yet). Try again in a moment.');
     const b = k.widok.getBounds();
     if (obraz.getSize().width !== b.width) obraz = obraz.resize({ width: b.width, height: b.height, quality: 'good' });
@@ -642,8 +713,10 @@ const WYKONAWCY = {
     const ms = Math.min(Math.max(Number(a.seconds) || 2, 0.2), 10) * 1000;
     const start = Date.now();
     await spij(Math.min(ms, 500));
-    while (k.wc.isLoading() && Date.now() - start < ms) await spij(150);
+    while (!k.wc.isDestroyed() && k.wc.isLoading() && Date.now() - start < ms) await spij(150);
+    if (k.wc.isDestroyed()) throw new Error(`Tab ${k.id} was closed.`);
     if (Date.now() - start < ms && !k.wc.isLoading()) await spij(Math.max(0, Math.min(ms - (Date.now() - start), 300)));
+    if (k.wc.isDestroyed()) throw new Error(`Tab ${k.id} was closed.`);
     return tekst(`${gdzieJestes(k)}${k.wc.isLoading() ? ' (still loading)' : ''}`);
   },
 
@@ -686,12 +759,13 @@ const WYKONAWCY = {
     return tekst(`Closed tab ${k.id}.`);
   },
 
-  async click(a) {
+  async click(a, przebieg) {
     const k = bezOstrzezeniaCertyfikatu(karta(a.tab_id));
     let x, y, opis;
     if (a.ref) {
       const p = await wStronie(k, stronaPunkt, { ref: String(a.ref) });
       if (p.blad) throw nieaktualny(a.ref);
+      dalej(przebieg);
       pokaz(k);
       await spij(60);
       const z = k.wc.getZoomFactor();
@@ -703,12 +777,13 @@ const WYKONAWCY = {
       throw new Error('Give ref (from read_page/find) or x and y (from screenshot).');
     }
     zglos(k, 'klika ' + (a.ref ? opis.replace(/^\[ref_\d+\]\s*/, '').slice(0, 50) : 'w punkt'));
+    dalej(przebieg);
     await kliknijW(k, x, y, !!a.double);
     await poczekaj(k, 8000);
     return tekst(`Clicked ${opis}.\n${gdzieJestes(k)}`);
   },
 
-  async type(a) {
+  async type(a, przebieg) {
     const k = bezOstrzezeniaCertyfikatu(karta(a.tab_id));
     const t = String(a.text == null ? '' : a.text);
     if (t.length > 20000) throw new Error('Text is too long (max 20000 characters).');
@@ -717,16 +792,21 @@ const WYKONAWCY = {
     if (f.blad === 'nieaktualny') throw nieaktualny(a.ref);
     if (f.blad === 'brak-pola') throw new Error('No text field is focused. Pass ref of the field (read_page or find).');
     if (f.blad === 'nie-pole') throw new Error(`${f.opis} is not a text field.`);
+    dalej(przebieg);
     pokaz(k);
     zglos(k, 'wpisuje tekst');
     k.wc.focus();
     if (a.clear && !t) klawisz(k, 'Delete');
-    if (t) await k.wc.insertText(t);
-    if (a.submit) { await spij(80); klawisz(k, 'Enter'); await poczekaj(k, 8000); }
+    if (t) {
+      // insertText czeka na stronę: zawieszona strona nie może zatrzymać kolejki
+      const ms = LIMITY.strona;
+      await zLimitem(Promise.resolve(k.wc.insertText(t)), ms, () => bladStrony(k, ms));
+    }
+    if (a.submit) { await spij(80); dalej(przebieg); klawisz(k, 'Enter'); await poczekaj(k, 8000); }
     return tekst(`Typed ${t.length} characters into ${f.opis}${a.submit ? ' and pressed Enter' : ''}.\n${gdzieJestes(k)}`);
   },
 
-  async press_key(a) {
+  async press_key(a, przebieg) {
     const k = bezOstrzezeniaCertyfikatu(karta(a.tab_id));
     const mod = Array.isArray(a.modifiers) ? a.modifiers : [];
     if (/^f12$/i.test(String(a.key || ''))) throw new Error('F12 (developer tools) is not available to AI.');
@@ -734,6 +814,7 @@ const WYKONAWCY = {
     if (!/^(tab|escape|esc)$/i.test(String(a.key || '')) && await wStronie(k, stronaCzyHaslo)) {
       throw new Error('A password field is focused. LivePL does not let AI type or paste into password fields; ask the user.');
     }
+    dalej(przebieg);
     pokaz(k);
     k.wc.focus();
     const kod = klawisz(k, a.key, mod);
@@ -757,7 +838,7 @@ const WYKONAWCY = {
   }
 };
 
-async function wykonaj(nazwa, a) {
+async function wykonaj(nazwa, a, przebieg) {
   const n = NARZEDZIA.find(x => x.name === nazwa);
   if (!n || !WYKONAWCY[nazwa]) return wynikBlad(`Unknown tool: ${nazwa}`);
   const p = poziom();
@@ -765,7 +846,19 @@ async function wykonaj(nazwa, a) {
   if (POZIOMY[n.poziom] > p) {
     return wynikBlad('LivePL lets the AI only read pages (setting "Tylko czytanie"). Ask the user to allow actions: LivePL menu ⋮ → Ustawienia → Dostęp dla AI.');
   }
-  return WYKONAWCY[nazwa](a);
+  return WYKONAWCY[nazwa](a, przebieg);
+}
+
+// całe polecenie najdłużej LIMITY.narzedzie: potem AI dostaje czytelny błąd, a kolejka idzie dalej;
+// to, co jeszcze trwa, nie kliknie ani nie wpisze niczego (przebieg.koniec, funkcja dalej)
+function wykonajZLimitem(nazwa, a) {
+  const przebieg = { narzedzie: nazwa, kartaId: a.tab_id ? String(a.tab_id).slice(0, 40) : null, od: Date.now(), koniec: false };
+  wToku.add(przebieg);
+  const ms = LIMITY.narzedzie;
+  return zLimitem(Promise.resolve().then(() => wykonaj(nazwa, a, przebieg)), ms, () => new Error(
+    `LivePL stopped "${nazwa}" after ${sekundy(ms)}: the page did not finish in time. ` +
+    'The LivePL window may be hidden or covered, or the page is busy. Call list_tabs, or ask the user to bring LivePL to the front.'))
+    .finally(() => { przebieg.koniec = true; wToku.delete(przebieg); });
 }
 
 // ---------------------------------------------------------------- podłączanie aplikacji AI
@@ -858,5 +951,6 @@ function danePanelu() {
 
 module.exports = {
   uruchom, ustawPoziom, stan, danePanelu,
-  podlaczClaudeDesktop, polecenieClaudeCode, tekstKonfiguracji
+  podlaczClaudeDesktop, polecenieClaudeCode, tekstKonfiguracji,
+  LIMITY // test (narzedzia/test-dostep-ai.mjs) skraca limity
 };
