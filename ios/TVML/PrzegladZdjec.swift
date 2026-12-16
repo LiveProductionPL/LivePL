@@ -75,6 +75,13 @@ struct OtworzZdjecie {
 
 struct WybraneZdjecie: Identifiable { let id: String }
 
+/// Zrzut ekranu „zdjecia”: lista i stuknięte zdjęcie razem, żeby okno nie dostało listy sprzed chwili.
+struct PrzegladDoZrzutu: Identifiable {
+    let id = UUID()
+    let zdjecia: [ZdjeciePelne]
+    let start: String
+}
+
 private struct KluczOtworzZdjecie: EnvironmentKey { static let defaultValue: OtworzZdjecie? = nil }
 
 extension EnvironmentValues {
@@ -113,12 +120,22 @@ struct PrzegladZdjec: View {
     @Environment(\.dismiss) private var zamknij
     @Environment(\.bezAnimacji) private var bezAnimacji
     let zdjecia: [ZdjeciePelne]
+    /// stuknięte zdjęcie: przeglądarka zaczyna od niego, także gdy lista zdjęć dojdzie chwilę później
+    let start: String
     @State private var biezace: Int
     @State private var paski = true
 
     init(zdjecia: [ZdjeciePelne], start: String) {
         self.zdjecia = zdjecia
+        self.start = start
         _biezace = State(initialValue: zdjecia.firstIndex { $0.id == start } ?? 0)
+    }
+
+    /// Lista zdjęć się zmieniła (np. treść artykułu doczytała się przy otwartej przeglądarce):
+    /// zostaje oglądane zdjęcie, a gdy jeszcze żadnego nie było, to stuknięte.
+    private func zachowajZdjecie(_ stare: [String], _ nowe: [String]) {
+        let ogladane = stare.indices.contains(biezace) ? stare[biezace] : start
+        biezace = nowe.firstIndex(of: ogladane) ?? nowe.firstIndex(of: start) ?? 0
     }
 
     private var aktualne: ZdjeciePelne? { zdjecia.indices.contains(biezace) ? zdjecia[biezace] : nil }
@@ -147,6 +164,7 @@ struct PrzegladZdjec: View {
         .statusBarHidden(true)
         .environment(\.colorScheme, .dark)
         .accessibilityAction(.escape) { zamknij() }
+        .onChange(of: zdjecia.map(\.id)) { stare, nowe in zachowajZdjecie(stare, nowe) }
     }
 
     private func przelaczPaski() {

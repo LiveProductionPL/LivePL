@@ -397,6 +397,7 @@ struct PanelTekstu: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .contentMargins(.top, 8, for: .scrollContent)
             .background(Barwy.tlo)
             .navigationTitle(Napisy.t("app.textSize", "Rozmiar tekstu"))
             .navigationBarTitleDisplayMode(.inline)

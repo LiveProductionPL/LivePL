@@ -39,8 +39,7 @@ struct Glowny: View {
     /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
     @State private var blokiZrzutu: [BlokTresci]?
     /// zrzut -ekran zdjecia: przeglądarka zdjęć najnowszego artykułu z galerią, na trzecim zdjęciu
-    @State private var zdjeciaZrzutu: [ZdjeciePelne] = []
-    @State private var przegladZrzutu: WybraneZdjecie?
+    @State private var przegladZrzutu: PrzegladDoZrzutu?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
@@ -83,8 +82,8 @@ struct Glowny: View {
         .overlay { if galeriaWidzetow { GaleriaWidzetow() } }
         .sheet(isPresented: $instrukcjaWidzetu) { JakDodacWidzet() }
         .background {
-            Color.clear.fullScreenCover(item: $przegladZrzutu) { w in
-                PrzegladZdjec(zdjecia: zdjeciaZrzutu, start: w.id).environmentObject(m)
+            Color.clear.fullScreenCover(item: $przegladZrzutu) { p in
+                PrzegladZdjec(zdjecia: p.zdjecia, start: p.start).environmentObject(m)
             }
         }
         .overlay {
@@ -136,8 +135,7 @@ struct Glowny: View {
                     guard let a = await m.artykul(kandydat.id) else { continue }
                     let lista = a.zdjeciaPrzegladarki(tresc: a, bloki: true)
                     if lista.count > 2 {
-                        zdjeciaZrzutu = lista
-                        przegladZrzutu = WybraneZdjecie(id: lista[2].id)
+                        przegladZrzutu = PrzegladDoZrzutu(zdjecia: lista, start: lista[2].id)
                         break
                     }
                 }
