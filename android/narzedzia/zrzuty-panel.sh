@@ -24,7 +24,7 @@ adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActiv
 sleep 12
 adb exec-out screencap -p > "$WYJSCIE/panel-artykuly.png" && echo "zrzut: panel-artykuly"
 # Okienko „Jest nowa wersja” i „Zgłoś problem”
-for EKRAN in wersja zglos; do
+for EKRAN in wersja zglos wiadomosci rozmowa; do
   adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran $EKRAN
   sleep 8
   adb exec-out screencap -p > "$WYJSCIE/panel-$EKRAN.png" && echo "zrzut: panel-$EKRAN"

@@ -1,3 +1,3 @@
-Gdy wyjdzie poprawka, aplikacja sama o tym powie i ją zainstaluje.
-Coś nie działa? Stuknij dymek u góry i napisz jedno zdanie. Zrzut ekranu dodamy sami.
-Artykuły napiszesz i poprawisz bez otwierania przeglądarki.
+Nowe: Wiadomości. Napisz do kogoś z redakcji, do wszystkich albo do Łukasza.
+Telefon da znać, gdy ktoś do Ciebie napisze. O czym ma powiadamiać, ustawisz dzwonkiem w Wiadomościach.
+Powiadomienia nie zasłaniają ekranu, gdy nadajesz na żywo.

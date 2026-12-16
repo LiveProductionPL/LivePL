@@ -79,6 +79,9 @@ class PanelActivity : FragmentActivity() {
     // Telefon nadaje na żywo: cisza, pełny ekran i pytanie przed wyjściem (Karol 15.12)
     private var naZywo = false
     private val cisza by lazy { Cisza(applicationContext) }
+    // Wybrane powiadomienie (widok, rozmowa) czeka na zalogowanie, odblokowanie i koniec nadawania
+    private var zPowiadomienia: Pair<String, Int?>? = null
+    private val zgodaPowiadomien = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Powiadomienia.ustaw(this, start.sesja) }
     private var plikiZwrot: ValueCallback<Array<Uri>>? = null
     private var czekajacaZgoda: PermissionRequest? = null
 
@@ -124,7 +127,9 @@ class PanelActivity : FragmentActivity() {
             val zLinku = adresZLinku(intent)
             if (zLinku != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true }
             web.loadUrl(zLinku ?: START)
+            czytajPowiadomienie(intent)
         }
+        Powiadomienia.odswiez = { start.sesja?.let { s -> lifecycleScope.launch { start.wiadomosci.odswiez(s) } } }
         pokazBlokade(zablokowany)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -229,14 +234,38 @@ class PanelActivity : FragmentActivity() {
         return START + "?view=studio-rolek&live=" + Uri.encode(id)
     }
 
+    private fun czytajPowiadomienie(i: Intent?) {
+        val widok = i?.getStringExtra("widok") ?: return
+        if (widok != "wiadomosci" && widok != "uwagi") return
+        zPowiadomienia = widok to i.getStringExtra("rozmowa")?.toIntOrNull()
+        otworzZPowiadomienia()
+    }
+
+    private fun otworzZPowiadomienia() {
+        val (widok, rozmowa) = zPowiadomienia ?: return
+        if (start.sesja == null || zablokowany || naZywo) return
+        zPowiadomienia = null
+        if (widok == "uwagi") return start.otworz("uwagi", "Uwagi dla redakcji")
+        if (start.pokazWiadomosci(rozmowa)) wrocDoStartu()
+        else if (!start.aplikacja.wolno("wiadomosci")) start.otworz("wiadomosci", "Wiadomości")
+    }
+
+    /** Android 13+: pytanie o zgodę raz, po zalogowaniu i odblokowaniu, nigdy w trakcie nadawania. */
+    private fun zapytajOPowiadomienia() {
+        if (start.sesja == null || zablokowany || naZywo || android.os.Build.VERSION.SDK_INT < 33) return
+        if (Powiadomienia.trzebaZapytac(this)) zgodaPowiadomien.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        czytajPowiadomienie(intent)
         adresZLinku(intent)?.let { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true; pokazStart(); web.loadUrl(it) }
     }
 
     private fun ustawNaZywo(wl: Boolean) {
         if (wl == naZywo) return
         naZywo = wl
+        Powiadomienia.naZywo = wl
         zaslonOkienka()
         if (wl) cisza.wlacz() else cisza.oddaj()
         // pociągnięcie w dół przeładowałoby stronę w środku transmisji
@@ -246,6 +275,7 @@ class PanelActivity : FragmentActivity() {
             if (wl) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
         }
         pokazStart()
+        if (!wl) otworzZPowiadomienia()
     }
 
     private fun wrocDoStartu() {
@@ -260,11 +290,17 @@ class PanelActivity : FragmentActivity() {
             val s = pl.tvml.panel.start.Sesja.z(json ?: "")
             runOnUiThread {
                 if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
-                if (s?.token != start.sesja?.token || s?.id != start.sesja?.id) { start.otwarty = null; start.zamknijNatywne(); start.artykulyStan = pl.tvml.panel.start.ArtykulyStan() }
+                val inna = s?.token != start.sesja?.token || s?.id != start.sesja?.id
+                if (inna) { start.otwarty = null; start.wiadomosci.wyczysc(); start.zamknijNatywne(); start.artykulyStan = pl.tvml.panel.start.ArtykulyStan() }
                 // otwarte z kodu QR: zostań na transmisji, także po pierwszym meldunku sesji
                 if (zLinku_czeka && s != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = false }
                 start.sesja = s
                 pokazStart()
+                if (inna) {
+                    Powiadomienia.ustaw(this@PanelActivity, s)
+                    zapytajOPowiadomienia()
+                }
+                otworzZPowiadomienia()
             }
         }
 
@@ -378,12 +414,21 @@ class PanelActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         sprawdzAktualizacje()
+        start.widoczny = true
+        start.sesja?.let { Powiadomienia.ustaw(this, it) } // zgoda mogła się zmienić w ustawieniach
         // samo okno odcisku palca też wstrzymuje aktywność; po „Anuluj” nie pytamy w kółko, jest przycisk „Odblokuj”
         if (zablokowany && !pytamy && komunikatBlokady.text.isNullOrEmpty()) odblokuj()
     }
 
+    override fun onPause() {
+        super.onPause()
+        start.widoczny = false
+    }
+
     override fun onDestroy() {
         if (naZywo) cisza.oddaj()
+        Powiadomienia.naZywo = false
+        Powiadomienia.odswiez = null
         web.destroy()
         super.onDestroy()
     }
@@ -403,6 +448,8 @@ class PanelActivity : FragmentActivity() {
             // telefon bez żadnej blokady ekranu: nie ma czym sprawdzić, więc wpuszczamy (jak na iPhonie)
             zablokowany = false
             pokazBlokade(false)
+            otworzZPowiadomienia()
+            zapytajOPowiadomienia()
             return
         }
         pytamy = true
@@ -411,6 +458,8 @@ class PanelActivity : FragmentActivity() {
                 pytamy = false
                 zablokowany = false
                 pokazBlokade(false)
+                otworzZPowiadomienia()
+                zapytajOPowiadomienia()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {

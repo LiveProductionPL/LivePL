@@ -80,9 +80,29 @@ class StartStan(private val kontekst: Context) {
     /** Natywne Komentarze, Kontakt, Wydarzenia, Ogłoszenia (Sprawy.kt); null = zamknięte. */
     internal var sprawy by mutableStateOf<SprawyStan?>(null)
 
+    internal val wiadomosci = WiadomosciStan()
+    /** Natywne Wiadomości (Wiadomosci.kt). */
+    internal var wiadomosciOtwarte by mutableStateOf(false)
+    /** Aplikacja jest na ekranie (ustawia PanelActivity). */
+    var widoczny by mutableStateOf(true)
+    /** Natywny ekran naprawdę widać: nie w tle, nie pod blokadą i nie pod narzędziem panelu. */
+    val czynne get() = widoczny && otwarty == null && !aplikacja.zaslon
+
+    /** Wiadomości, z powiadomienia od razu rozmowa; false = wyłączone w panelu albo edytor pyta o niezapisane zmiany. */
+    fun pokazWiadomosci(z: Int? = null): Boolean {
+        if (!aplikacja.wolno("wiadomosci") || !zostawEdytor()) return false
+        artykuly = false; sprawy = null
+        wiadomosci.zamknij()
+        wiadomosci.otwarta = z
+        wiadomosciOtwarte = true
+        return true
+    }
+
     /** Otwiera dział natywnie; false = nie ma go jeszcze natywnie i otwiera się w panelu. */
     fun otworzNatywnie(v: String, pozycja: String? = null): Boolean {
         if (!aplikacja.wolno(v)) return false
+        if (v == "wiadomosci") { pokazWiadomosci(); return true }
+        wiadomosciOtwarte = false
         if (v == "articles") { sprawy = null; artykuly = true; return true }
         if (v == "editor") { edytuj(pozycja?.toIntOrNull() ?: 0); return true }
         val d = DzialSpraw.z(v) ?: return false
@@ -90,7 +110,7 @@ class StartStan(private val kontekst: Context) {
         sprawy = SprawyStan(d, pozycja)
         return true
     }
-    fun zamknijNatywne() { artykuly = false; sprawy = null; edytor = null }
+    fun zamknijNatywne() { artykuly = false; sprawy = null; edytor = null; wiadomosciOtwarte = false; wiadomosci.zamknij() }
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
     /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */

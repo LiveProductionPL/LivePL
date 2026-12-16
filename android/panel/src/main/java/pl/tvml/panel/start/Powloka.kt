@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import kotlin.math.roundToInt
@@ -67,10 +68,15 @@ fun Powloka(stan: StartStan) {
 
     LaunchedEffect(s.id) { stan.wczytajSkroty() }
     LaunchedEffect(s.token) { stan.odswiez(wymus = true) }
-    BackHandler(enabled = stan.edytor != null || stan.artykuly || stan.sprawy != null || dzial != null || edycja || karta != Karta.START) {
+    val czynne = stan.czynne
+    LaunchedEffect(s.token, czynne) {
+        // licznik przy ikonie; otwarte Wiadomości odświeżają się same
+        while (czynne && s.widok("wiadomosci") != null) { if (!stan.wiadomosciOtwarte) stan.wiadomosci.odswiez(s); delay(60_000) }
+    }
+    BackHandler(enabled = stan.edytor != null || stan.artykuly || stan.sprawy != null || stan.wiadomosciOtwarte || dzial != null || edycja || karta != Karta.START) {
         when {
             stan.edytor != null -> stan.zostawEdytor()
-            stan.artykuly || stan.sprawy != null -> stan.zamknijNatywne()
+            stan.artykuly || stan.sprawy != null || stan.wiadomosciOtwarte -> stan.zamknijNatywne()
             edycja -> edycja = false
             dzial != null -> dzial = null
             else -> karta = Karta.START
@@ -85,6 +91,7 @@ fun Powloka(stan: StartStan) {
             val sprawy = stan.sprawy
             val edytor = stan.edytor
             if (edytor != null) EkranEdytora(stan, edytor, s)
+            else if (stan.wiadomosciOtwarte) EkranWiadomosci(stan, s) { stan.zamknijNatywne() }
             else if (sprawy != null) EkranSpraw(sprawy, s) { stan.sprawy = null }
             else if (stan.artykuly) EkranArtykulow(stan, s) { stan.artykuly = false } else when (karta) {
                 Karta.START -> {
@@ -100,7 +107,7 @@ fun Powloka(stan: StartStan) {
             }
         }
         // W edytorze miejsce na dole zajmuje pasek pisania.
-        if (stan.edytor == null) PasekKart(karta, stan.todoRazem, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
+        if (stan.edytor == null && !(stan.wiadomosciOtwarte && stan.wiadomosci.otwarta != null)) PasekKart(karta, stan.todoRazem, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
             if (!stan.zostawEdytor()) return@PasekKart
             if (it == karta && it == Karta.START) dzial = null
             karta = it
@@ -220,6 +227,15 @@ private fun EkranStart(stan: StartStan, s: Sesja, otworzDzial: (String) -> Unit,
                 Text("Panel", color = Kolory.tekst, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
             IkonaZglos { stan.zglosProblem() }
+            if (s.widok("wiadomosci") != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { stan.otworz("wiadomosci", "Wiadomości") },
+                contentAlignment = Alignment.Center) {
+                val n = stan.wiadomosci.nowe
+                Icon(Katalog.wektor("chat"), if (n > 0) "Wiadomości, nowe: $n" else "Wiadomości", tint = Kolory.zloty, modifier = Modifier.size(24.dp))
+                if (n > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
+                    .background(Kolory.czerwony, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    Text(if (n > 99) "99+" else "$n", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Box(Modifier.size(40.dp).clip(CircleShape).background(Kolory.karta2).clickable(onClick = odswiez), contentAlignment = Alignment.Center) {
                 Text(s.inicjaly, color = Kolory.zloty, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
