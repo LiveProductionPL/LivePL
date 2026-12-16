@@ -1,3 +1,2 @@
-Nowe: Wiadomości. Napisz do kogoś z redakcji, do wszystkich albo do Łukasza.
-Telefon da znać, gdy ktoś do Ciebie napisze. O czym ma powiadamiać, ustawisz dzwonkiem w Wiadomościach.
-Powiadomienia nie zasłaniają ekranu, gdy nadajesz na żywo.
+Nowe: lektor z kodu QR. W Montażu na komputerze kliknij „Nagraj telefonem”, zeskanuj kod i mów.
+Tekst nie jest potrzebny: możesz nagrać głos własnymi słowami, a on sam trafi do montażu.

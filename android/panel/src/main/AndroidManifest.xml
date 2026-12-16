@@ -43,6 +43,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tvmlpanel" android:host="live" />
             </intent-filter>
+            <!-- kod QR z Montażu: tvmlpanel://lektor?mat=… otwiera nagranie lektora do tego materiału -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tvmlpanel" android:host="lektor" />
+            </intent-filter>
         </activity>
         <service
             android:name=".UslugaPowiadomien"

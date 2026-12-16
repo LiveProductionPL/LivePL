@@ -125,7 +125,7 @@ class PanelActivity : FragmentActivity() {
             zablokowany = savedInstanceState.getBoolean("zablokowany", true)
         } else {
             val zLinku = adresZLinku(intent)
-            if (zLinku != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true }
+            if (zLinku != null) { start.otwarty = tytulZLinku(zLinku); zLinku_czeka = true }
             web.loadUrl(zLinku ?: START)
             czytajPowiadomienie(intent)
         }
@@ -225,10 +225,19 @@ class PanelActivity : FragmentActivity() {
 
     private var zLinku_czeka = false
 
+    private fun tytulZLinku(adres: String) = if (adres.contains("lektor")) "Lektor" else "Studio — Na żywo"
+
     /** tvmlpanel://live?id=… (kod QR z reżyserki) → panel od razu na transmisji: dołącz jako kamera. */
     private fun adresZLinku(i: Intent?): String? {
         val u = i?.data ?: return null
-        if (u.scheme != "tvmlpanel" || u.host != "live") return null
+        if (u.scheme != "tvmlpanel") return null
+        if (u.host == "lektor") { // kod QR z Montażu: nagranie lektora
+            val mat = u.getQueryParameter("mat") ?: return null
+            if (!Regex("^p[0-9a-f]{12}$").matches(mat)) return null
+            val t = u.getQueryParameter("t")?.toDoubleOrNull()?.takeIf { it in 0.0..86400.0 } ?: 0.0
+            return START + "?view=studio-rolek&lektor=" + mat + "&t=" + t
+        }
+        if (u.host != "live") return null
         val id = u.getQueryParameter("id") ?: return null
         if (!Regex("^[A-Za-z0-9_-]{1,63}$").matches(id)) return null
         return START + "?view=studio-rolek&live=" + Uri.encode(id)
@@ -258,8 +267,9 @@ class PanelActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         czytajPowiadomienie(intent)
-        adresZLinku(intent)?.let { start.otwarty = "Studio — Na żywo"; zLinku_czeka = true; pokazStart(); web.loadUrl(it) }
+        adresZLinku(intent)?.takeIf { !naZywo }?.let { start.otwarty = tytulZLinku(it); zLinku_czeka = true; pokazStart(); web.loadUrl(it) }
     }
 
     private fun ustawNaZywo(wl: Boolean) {
@@ -293,7 +303,7 @@ class PanelActivity : FragmentActivity() {
                 val inna = s?.token != start.sesja?.token || s?.id != start.sesja?.id
                 if (inna) { start.otwarty = null; start.wiadomosci.wyczysc(); start.zamknijNatywne(); start.artykulyStan = pl.tvml.panel.start.ArtykulyStan() }
                 // otwarte z kodu QR: zostań na transmisji, także po pierwszym meldunku sesji
-                if (zLinku_czeka && s != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = false }
+                if (zLinku_czeka && s != null) { start.otwarty = tytulZLinku(intent?.dataString.orEmpty()); zLinku_czeka = false }
                 start.sesja = s
                 pokazStart()
                 if (inna) {

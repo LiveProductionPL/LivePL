@@ -46,7 +46,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = numerBudowy
-        versionName = "1.3"
+        versionName = "1.5"
         firebase.forEach { (nazwa, wartosc) -> resValue("string", nazwa, wartosc) }
         buildConfigField("boolean", "PUSH", firebase.isNotEmpty().toString())
     }
