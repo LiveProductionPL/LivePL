@@ -165,7 +165,7 @@ internal val LokalneZglos = staticCompositionLocalOf<(() -> Unit)?> { null }
 @Composable
 internal fun IkonaZglos(zglos: () -> Unit) {
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = zglos), contentAlignment = Alignment.Center) {
-        Icon(Katalog.wektor("msg"), "Zgłoś problem", tint = Kolory.zloty, modifier = Modifier.size(22.dp))
+        Icon(Katalog.wektor("zglos"), "Zgłoś problem", tint = Kolory.zloty, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -204,7 +204,7 @@ private fun OknoZgloszenia(a: StanAplikacji, s: Sesja) {
             return@Okno
         }
         Text("Zgłoś problem", color = Kolory.tekst, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth()) { PoleTekstu("Co nie działa? Wystarczy jedno zdanie.", a.tekst, { a.tekst = it.take(1000) }) }
+        Box(Modifier.fillMaxWidth()) { PoleTekstu("Co nie działa? Wystarczy jedno zdanie.", a.tekst, { a.tekst = it.take(1000) }, tlo = Kolory.karta2) }
         if (a.blad.isNotEmpty()) Text(a.blad, color = Kolory.czerwony, fontSize = 15.sp, modifier = Modifier.fillMaxWidth())
         a.obraz?.let { o ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

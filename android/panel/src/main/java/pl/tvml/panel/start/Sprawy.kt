@@ -129,14 +129,14 @@ internal fun PasekBledu(tekst: String, ponow: () -> Unit) {
 
 @Composable
 internal fun PoleTekstu(nazwa: String, wartosc: String, zmien: (String) -> Unit, jedna: Boolean = false, podpis: Boolean = true,
-                        klawiatura: KeyboardType = KeyboardType.Text) {
+                        klawiatura: KeyboardType = KeyboardType.Text, tlo: Color = Kolory.karta) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (podpis) Text(nazwa, color = Kolory.tekst2, fontSize = 12.sp)
         BasicTextField(wartosc, zmien, Modifier.fillMaxWidth(), singleLine = jedna, minLines = if (jedna) 1 else 3,
             textStyle = TextStyle(color = Kolory.tekst, fontSize = 16.sp), cursorBrush = SolidColor(Kolory.zloty),
             keyboardOptions = KeyboardOptions(keyboardType = klawiatura),
             decorationBox = { pole ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(Kolory.karta).padding(12.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(tlo).padding(12.dp)) {
                     if (!podpis && wartosc.isEmpty()) Text(nazwa, color = Kolory.tekst2, fontSize = 16.sp)
                     pole()
                 }
