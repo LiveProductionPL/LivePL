@@ -19,4 +19,8 @@ read -r SZER WYS < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr
 adb shell input tap $((SZER / 2)) $((WYS - 190))
 sleep 12
 adb exec-out screencap -p > "$WYJSCIE/panel-studio.png" && echo "zrzut: panel-studio"
+# Artykuły (natywna lista) z przykładowymi danymi
+adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran artykuly
+sleep 12
+adb exec-out screencap -p > "$WYJSCIE/panel-artykuly.png" && echo "zrzut: panel-artykuly"
 adb logcat -d | grep -E "AndroidRuntime|pl.tvml.panel" | tail -40 > "$WYJSCIE/panel-tvml-logcat.txt" || true

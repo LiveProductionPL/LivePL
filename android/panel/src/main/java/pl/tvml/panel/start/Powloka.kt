@@ -66,8 +66,9 @@ fun Powloka(stan: StartStan) {
 
     LaunchedEffect(s.id) { stan.wczytajSkroty() }
     LaunchedEffect(s.token) { stan.odswiez(wymus = true) }
-    BackHandler(enabled = dzial != null || edycja || karta != Karta.START) {
+    BackHandler(enabled = stan.artykuly || dzial != null || edycja || karta != Karta.START) {
         when {
+            stan.artykuly -> stan.artykuly = false
             edycja -> edycja = false
             dzial != null -> dzial = null
             else -> karta = Karta.START
@@ -76,7 +77,7 @@ fun Powloka(stan: StartStan) {
 
     Column(Modifier.fillMaxSize().background(Kolory.tlo)) {
         Box(Modifier.weight(1f)) {
-            when (karta) {
+            if (stan.artykuly) EkranArtykulow(stan, s) { stan.artykuly = false } else when (karta) {
                 Karta.START -> {
                     val d = dzial?.let { Katalog.dzial(it) }
                     if (d != null) EkranDzialu(stan, s, d, wstecz = { dzial = null })
@@ -93,6 +94,7 @@ fun Powloka(stan: StartStan) {
             if (it == karta && it == Karta.START) dzial = null
             karta = it
             edycja = false
+            stan.artykuly = false
         }
     }
 }
@@ -171,7 +173,7 @@ private fun Przycisk(tekst: String, tlo: Color, kolor: Color, modifier: Modifier
 }
 
 @Composable
-private fun DuzyTytul(tytul: String, wstecz: (() -> Unit)?) {
+internal fun DuzyTytul(tytul: String, wstecz: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (wstecz != null) {
             Row(Modifier.padding(top = 8.dp).clickable(onClick = wstecz), verticalAlignment = Alignment.CenterVertically) {
@@ -183,7 +185,7 @@ private fun DuzyTytul(tytul: String, wstecz: (() -> Unit)?) {
     }
 }
 
-private fun norm(s: String) = Normalizer.normalize(s.lowercase().replace("ł", "l"), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").trim()
+internal fun norm(s: String) = Normalizer.normalize(s.lowercase().replace("ł", "l"), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").trim()
 
 private fun stopnie(t: Double): String {
     val r = t.roundToInt()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Tylko wersja debug: powłoka panelu z przykładową sesją i rolkami, bez logowania (zrzuty-panel.sh). */
 class PodgladActivity : ComponentActivity() {
@@ -16,7 +17,9 @@ class PodgladActivity : ComponentActivity() {
         podgladRolek = JSONArray("""[
             {"id":"p1","tytul":"Jarmark na Rynku","stan":"gotowa","zmieniono":"2","dlugosc":42,"format":"9x16","plakat":"https://tvml.pl/assets/img/logo-dzien.png"},
             {"id":"p2","tytul":"Skrót meczu Unii Leszno","stan":"robocza","zmieniono":"1","dlugosc":190,"format":"16x9","plakat":""}]""")
+        podgladArtykulow = JSONObject("""{"posts":[{"id":1,"title":"Jarmark na Rynku w Lesznie potrwa do niedzieli","status":"publish","categories":["Leszno"],"author":"Redakcja","date":"2026-12-16 09:30:00","views":1240,"link":"https://tvml.pl/","featured_image":"https://tvml.pl/assets/img/logo-dzien.png"},{"id":2,"title":"Skrót meczu Unii Leszno","status":"draft","categories":["Sport"],"author":"Redakcja","date":"2026-12-15 18:05:00","views":0,"link":"","featured_image":""},{"id":3,"title":"Nowy rozkład jazdy autobusów od stycznia. Sprawdzamy, co się zmieni dla pasażerów","status":"pending","categories":["Region"],"author":"Redakcja","date":"2026-12-15 12:00:00","views":0,"link":"","featured_image":""}]}""")
         val stan = StartStan(this).apply {
+            artykuly = intent.getStringExtra("ekran") == "artykuly"
             sesja = Sesja("podglad", "Redakcja TVML", "0", listOf(
                 WidokPanelu("editor", "redakcja", "Edytor", 0), WidokPanelu("studio-rolek", "wideo", "Studio", 0),
                 WidokPanelu("tydzien", "wideo", "Tydzień w regionie", 0), WidokPanelu("karuzela", "wideo", "Dziś w Lesznie", 0)))

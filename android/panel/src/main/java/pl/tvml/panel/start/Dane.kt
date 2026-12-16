@@ -50,6 +50,9 @@ data class Pogoda(val temp: Double, val opis: String, val ikona: String, val max
 class StartStan(private val kontekst: Context) {
     var sesja by mutableStateOf<Sesja?>(null)
     var otwarty by mutableStateOf<String?>(null)
+    /** Natywna lista artykułów zamiast zakładki panelu; zostaje otwarta pod edytorem. */
+    var artykuly by mutableStateOf(false)
+    internal var artykulyStan = ArtykulyStan()
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
     /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */
