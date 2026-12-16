@@ -32,6 +32,22 @@
   }
 }
 
+/* menu otwarte w oknie incognito: te same śliwkowe kolory co to okno */
+html.incognito {
+  --tlo: #26222c;
+  --ramka: #3a3542;
+  --tekst: #ece9f1;
+  --slaby: #a39cae;
+  --bardzo-slaby: #6f6879;
+  --hover: rgba(255, 255, 255, 0.06);
+  --kreska: rgba(255, 255, 255, 0.08);
+  --czerwony: #c42b23;
+  --czerwony-tekst: #e3463a;
+  --pasek-postepu: #3dbfe0;
+  --ssl-ok: #45c486;
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
 
 html, body {

@@ -37,6 +37,9 @@ window.IKONY = {
   dzwonek: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10.2 20.3a2 2 0 0 0 3.6 0"/>',
   szukaj: '<circle cx="10.8" cy="10.8" r="6"/><path d="m15.3 15.3 4.4 4.4"/>',
   drukuj: '<path d="M7 9V4.5h10V9"/><rect x="4" y="9" width="16" height="7.5" rx="1.8"/><path d="M7 14h10v5.5H7z"/>',
+  // nowe okno i okno incognito (kapelusz i okulary), projekt w Figmie 16.12
+  okno: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.2h17"/>',
+  incognito: '<path d="M3.5 11.5h17"/><path d="M6.6 11.5 8.2 6.3c.2-.6.8-.9 1.4-.7l2.4.8 2.4-.8c.6-.2 1.2.1 1.4.7l1.6 5.2"/><circle cx="8.2" cy="16.3" r="2.7"/><circle cx="15.8" cy="16.3" r="2.7"/><path d="M10.9 16.1c.7-.5 1.5-.5 2.2 0"/>',
   zewnetrzna: '<path d="M14 4.5h5.5V10"/><path d="M19.5 4.5 11 13"/><path d="M17.5 13.5v4.2c0 1-.8 1.8-1.8 1.8H6.3c-1 0-1.8-.8-1.8-1.8V8.3c0-1 .8-1.8 1.8-1.8h4.2"/>',
   kopiuj: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.3c0-1-.8-1.8-1.8-1.8H6.3c-1 0-1.8.8-1.8 1.8v7.4c0 1 .8 1.8 1.8 1.8h2.2"/>',
   folder: '<path d="M3.5 7.5c0-1.1.9-2 2-2h4l2 2.2h7c1.1 0 2 .9 2 2v7.8c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z"/>',

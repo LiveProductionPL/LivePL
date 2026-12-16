@@ -5,6 +5,14 @@
 
 const $ = (s) => document.querySelector(s);
 const parametry = new URLSearchParams(location.search);
+
+// okno incognito: tylko opis (bez programów z paska i bez dodawania stron), wpisywanie w polu adresu u góry
+const INCOGNITO = parametry.get('incognito') === '1';
+if (INCOGNITO) {
+  document.documentElement.classList.add('incognito');
+  for (const el of document.querySelectorAll('main > *')) el.hidden = el.id !== 'incognito';
+  $('#incognito-ik').innerHTML = ikona('incognito');
+}
 let dane = { naPasku: [], wiecej: [] };
 // macOS: skróty z ⌘ (LivePL na Macu przyjmuje Ctrl i ⌘)
 if (/Mac/.test(navigator.platform)) for (const k of document.querySelectorAll('kbd')) if (k.textContent === 'Ctrl') k.textContent = '⌘';
@@ -38,7 +46,7 @@ $('#szukaj').addEventListener('submit', (e) => {
   const url = naAdres($('#szukaj-pole').value);
   if (url) location.href = url;
 });
-setTimeout(() => $('#szukaj-pole').focus(), 50);
+if (!INCOGNITO) setTimeout(() => $('#szukaj-pole').focus(), 50);
 
 // ---------------------------------------------------------------- kafle
 
@@ -131,7 +139,7 @@ rysuj();
 // ---------------------------------------------------------------- dodaj stronę na pasek
 
 const api = window.liveplNowa;
-if (api && typeof api.dodaj === 'function') {
+if (api && typeof api.dodaj === 'function' && !INCOGNITO) {
   $('#sekcja-dodaj').hidden = false;
   const wynik = $('#dodaj-wynik');
   $('#dodaj-forma').addEventListener('submit', async (e) => {
