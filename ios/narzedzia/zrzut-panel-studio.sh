@@ -1,5 +1,5 @@
 #!/bin/bash
-# Jeden zrzut ekranu „Wideo i social” Panelu TVML (Debug, przykładowe dane z Podglad.swift), bez zrzutów innych aplikacji.
+# Jeden zrzut ekranu „Wideo i social” Panelu TVML (Debug, przykładowe dane z PrzykladDoZrzutow.swift), bez zrzutów innych aplikacji.
 #   ios/narzedzia/zrzut-panel-studio.sh <PanelTVML.app> <folder na zrzuty>
 set -euo pipefail
 ID="com.LiveProduction.PanelTVML"

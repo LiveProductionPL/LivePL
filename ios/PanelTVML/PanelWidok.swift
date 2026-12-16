@@ -88,7 +88,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView.isInspectable = true
         #endif
         #if DEBUG
-        if Podglad.wlaczony { sesja = Podglad.sesja; return }
+        if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; return }
         #endif
         webView.load(URLRequest(url: Panel.start))
     }

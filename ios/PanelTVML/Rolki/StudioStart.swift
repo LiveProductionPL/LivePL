@@ -41,7 +41,7 @@ struct RolkaSkrot: Decodable, Identifiable, Equatable {
 extension RolkiAPI {
     func lista() async throws -> [RolkaSkrot] {
         #if DEBUG
-        if Podglad.wlaczony { return Podglad.rolki }
+        if PrzykladDoZrzutow.wlaczony { return PrzykladDoZrzutow.rolki }
         #endif
         let j = try await wyslij(["op": "list"])
         return try JSONDecoder().decode([RolkaSkrot].self, from: JSONSerialization.data(withJSONObject: j["rolki"] ?? []))

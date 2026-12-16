@@ -2,7 +2,7 @@
 #if DEBUG
 import Foundation
 
-enum Podglad {
+enum PrzykladDoZrzutow {
     static let wlaczony = ProcessInfo.processInfo.environment["PANEL_PODGLAD"] == "1"
     static let sesja = try? JSONDecoder().decode(Sesja.self, from: Data(#"{"token":"podglad","imie":"Redakcja TVML","id":"0","widoki":[{"v":"editor","g":"redakcja","n":"Edytor","l":0},{"v":"studio-rolek","g":"wideo","n":"Studio","l":0},{"v":"tydzien","g":"wideo","n":"Tydzień w regionie","l":0},{"v":"karuzela","g":"wideo","n":"Dziś w Lesznie","l":0}]}"#.utf8))
     static let rolki = [

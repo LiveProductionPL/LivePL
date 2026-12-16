@@ -35,7 +35,7 @@ struct Powloka: View {
         .onAppear {
             dane.ustawSesje(sesja)
             #if DEBUG
-            if Podglad.wlaczony { karta = .studio }
+            if PrzykladDoZrzutow.wlaczony { karta = .studio }
             #endif
         }
         .onChange(of: sesja.id) { _, _ in dane.ustawSesje(sesja) }
