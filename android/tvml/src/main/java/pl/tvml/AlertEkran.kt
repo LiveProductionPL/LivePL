@@ -52,7 +52,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -492,14 +491,15 @@ fun AlertEkran(m: Magazyn) {
     if (pytanie) {
         AlertDialog(
             onDismissRequest = { pytanie = false },
-            title = { Text(tl("app.alertDiscardTitle", "Odrzucić zgłoszenie?")) },
+            // okno ma gęstość telefonu: napisy w rozmiarze tekstu z aplikacji (Dostepnosc.kt)
+            title = { ZTekstemAplikacji { Text(tl("app.alertDiscardTitle", "Odrzucić zgłoszenie?")) } },
             confirmButton = {
                 TextButton(onClick = { pytanie = false; zamknijOkno() }) {
-                    Text(tl("app.alertDiscard", "Odrzuć"), color = czerwony, fontWeight = FontWeight.SemiBold)
+                    ZTekstemAplikacji { Text(tl("app.alertDiscard", "Odrzuć"), color = czerwony, fontWeight = FontWeight.SemiBold) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pytanie = false }) { Text(tl("app.alertKeepWriting", "Pisz dalej"), color = b.link) }
+                TextButton(onClick = { pytanie = false }) { ZTekstemAplikacji { Text(tl("app.alertKeepWriting", "Pisz dalej"), color = b.link) } }
             },
             containerColor = b.karta,
             titleContentColor = b.tekst,

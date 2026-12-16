@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -170,7 +169,8 @@ fun BlokStrony(m: Magazyn, blok: BlokStartu, web: BlokStartu.Web) {
     var gotowa by remember(adres) { mutableStateOf(false) }
     if (blad) return
     val wysokosc = (if (web.auto) m.wysokosciStron[adres] else null) ?: web.wysokosc
-    val powiekszenie = (LocalDensity.current.fontScale * 100 * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]).roundToInt()
+    // rozmiar tekstu aplikacji albo telefonu (gęstość z Dostepnosc.kt)
+    val powiekszenie = (LocalDensity.current.fontScale * 100).roundToInt()
     val aktualnyKontekst by rememberUpdatedState(kontekst)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!blok.ukryjTytul && blok.tytul.isNotEmpty()) Naglowek(blok.tytul)

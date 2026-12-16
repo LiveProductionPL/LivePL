@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,8 +90,8 @@ fun PodstronaEkran(m: Magazyn, slug: String) {
                 Naglowek(t.tytul.ifEmpty { wpis?.tytul.orEmpty() }, wielkosc = 26)
                 t.aktualizacja?.let { Text(tl("app.updated", "Aktualizacja") + ": " + Daty.krotka(it), color = b.slaby, fontSize = 12.sp) }
                 Spacer(Modifier.height(12.dp))
-                // wielkość tekstu jak w stronie z API: 16 px razy rozmiar tekstu w aplikacji (sp rośnie z czcionką telefonu)
-                SelectionContainer { BlokiTresciWidok(t.bloki, 16f * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]) }
+                // wielkość tekstu jak w stronie z API: 16 px; rośnie z rozmiarem tekstu aplikacji albo telefonu (Dostepnosc.kt)
+                SelectionContainer { BlokiTresciWidok(t.bloki, 16f) }
             }
             adresApp != null -> HtmlWidok(zMotywem(adresApp, ciemny), null, obsluz, { bezAdresuApp = true }, Modifier.fillMaxWidth().weight(1f))
             !pobrana -> Postep()
@@ -130,12 +129,14 @@ private fun obsluzLink(m: Magazyn, kontekst: Context, slug: String, u: Uri) {
  */
 @Composable
 fun HtmlWidok(adres: String?, html: String?, link: (Uri) -> Unit, blad: () -> Unit, modifier: Modifier) {
-    val m = LocalMagazyn.current
     val b = LocalBarwy.current
-    val powiekszenie = (LocalDensity.current.fontScale * 100 * listOf(0.9f, 1f, 1.15f)[m.rozmiar.coerceIn(0, 2)]).roundToInt()
+    // rozmiar tekstu aplikacji albo telefonu (gęstość z Dostepnosc.kt)
+    val powiekszenie = (LocalDensity.current.fontScale * 100).roundToInt()
     val aktualnyLink by rememberUpdatedState(link)
     val aktualnyBlad by rememberUpdatedState(blad)
-    val strona = remember(html, b) { html?.let { stronaHtml(it, b) } }
+    // TVML 2.12: podkreślone linki i większe odstępy z Wygląd i dostępność
+    val dodatki = Dostepnosc.css()
+    val strona = remember(html, b, dodatki) { html?.let { stronaHtml(it, b, dodatki) } }
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
@@ -186,7 +187,7 @@ private fun hex(c: Color): String = String.format(Locale.ROOT, "#%06x", c.toArgb
 private val filmWTresci = Regex("""<figure[^>]*data-youtube="([A-Za-z0-9_-]{6,})"[^>]*>.*?</figure>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
 /** Strona z treścią z panelu: kolory z motywu aplikacji (nie z HTML), obrazy w szerokości ekranu, tabele przewijane w poziomie. */
-private fun stronaHtml(tresc: String, b: Barwy): String {
+private fun stronaHtml(tresc: String, b: Barwy, dodatki: String): String {
     // film z panelu (figure data-youtube) bez JavaScriptu: miniatura z linkiem do YouTube
     val html = filmWTresci.replace(tresc) { w ->
         val id = w.groupValues[1]
@@ -207,7 +208,7 @@ td, th { border: 1px solid ${hex(b.ramka)}; padding: 6px 8px; text-align: left; 
 blockquote { margin: 1em 0; padding-left: 12px; border-left: 3px solid ${hex(b.ramka)}; color: ${hex(b.slaby)}; }
 hr { border: 0; border-top: 1px solid ${hex(b.ramka)}; margin: 1.2em 0; }
 ul, ol { padding-left: 1.3em; }
-</style></head><body>$html</body></html>"""
+$dodatki</style></head><body>$html</body></html>"""
 }
 
 /** Linki tvml.pl w treści podstron, także w postaci z panelu (strona.html?slug=…, artykul.html?id=…, index.html). */

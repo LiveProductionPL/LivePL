@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,7 +102,9 @@ fun KartaNowosci(m: Magazyn) {
         zakres.launch { stan.hide() }.invokeOnCompletion { m.pokazNowosci = false }
     }
     ModalBottomSheet(onDismissRequest = { m.pokazNowosci = false }, sheetState = stan, containerColor = b.karta, contentColor = b.tekst) {
-        Column(
+        // arkusz to osobne okno z gęstością telefonu: tekst w rozmiarze z aplikacji (Dostepnosc.kt)
+        val kolumna = this
+        ZTekstemAplikacji { with(kolumna) { Column(
             Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -131,7 +132,7 @@ fun KartaNowosci(m: Magazyn) {
                     Text(tl("app.done", "Gotowe"), color = m.motyw.napisNaAkcencie.w(ciemny), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
-        }
+        } } }
     }
 }
 

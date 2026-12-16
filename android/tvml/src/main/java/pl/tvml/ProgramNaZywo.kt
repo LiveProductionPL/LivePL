@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +108,7 @@ fun PasekProgramuNaZywo(m: Magazyn) {
     val mowiony = tn("app.liveStream.spoken", "Na żywo", "Live", "Наживо")
     val opis = if (p.tytul.isEmpty()) "$mowiony. $ogladaj" else "$mowiony: ${p.tytul}. $ogladaj"
     // kropka pulsuje (przezroczystość 1 → 0,35 w 1 s i z powrotem w 1 s), a stoi przy wyłączonych animacjach w telefonie
-    val bezRuchu = !ValueAnimator.areAnimatorsEnabled()
+    val bezRuchu = !Dostepnosc.ruch
     val puls by rememberInfiniteTransition(label = "naZywo").animateFloat(
         initialValue = 1f,
         targetValue = 0.35f,

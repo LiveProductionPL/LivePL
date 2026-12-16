@@ -3,6 +3,8 @@ package pl.tvml
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -76,10 +77,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Czas animacji w sekundach (do scen rysowanych na płótnie), ok. 30 klatek na sekundę. */
+/**
+ * Czas animacji w sekundach (do scen rysowanych na płótnie), ok. 30 klatek na sekundę. Przy „Bez animacji” w aplikacji
+ * albo „Usuń animacje” w telefonie stoi (płatki śniegu, iskry i sceny zatrzymują się, Dostepnosc.kt).
+ */
 @Composable
-fun czasAnimacji(): State<Double> = produceState(System.nanoTime() / 1e9) {
-    while (true) {
+fun czasAnimacji(): State<Double> = produceState(System.nanoTime() / 1e9, Dostepnosc.ruch) {
+    while (Dostepnosc.ruch) {
         androidx.compose.runtime.withFrameNanos { }
         value = System.nanoTime() / 1e9
         delay(33)
@@ -294,13 +298,19 @@ fun NaZywo(m: Magazyn) {
  * w nierównych odstępach, a każde odświeżenie danych (nowe obiekty tych samych artykułów, np. najpierw z pamięci
  * telefonu, a sekundę później z serwera) zaczynało pasek od początku. Teraz położenie rośnie w każdej klatce ekranu
  * o czas od poprzedniej klatki i nie zależy od listy: te same tytuły jadą dalej bez przerwy.
+ *
+ * TVML 2.12: przy „Bez animacji” (Więcej → Wygląd i dostępność) albo „Usuń animacje” w telefonie pasek stoi, a dalsze
+ * wiadomości przesuwa się palcem (WCAG 2.2.2), jak na iPhonie.
  */
 @Composable
 private fun PrzewijaneWiadomosci(lista: List<Artykul>, modifier: Modifier) {
     val gestosc = LocalDensity.current
     var szerokoscPola by remember { mutableIntStateOf(0) }
     var szerokoscTekstu by remember { mutableIntStateOf(0) }
-    val przewijaj = szerokoscPola in 1 until szerokoscTekstu
+    val ruch = Dostepnosc.ruch
+    val zaDlugi = szerokoscPola in 1 until szerokoscTekstu
+    val przewijaj = ruch && zaDlugi
+    val palcem = rememberScrollState()
     val odstep = 60.dp
     val odstepPx = with(gestosc) { odstep.roundToPx() }
     val predkosc = with(gestosc) { 40.dp.toPx() }
@@ -321,7 +331,10 @@ private fun PrzewijaneWiadomosci(lista: List<Artykul>, modifier: Modifier) {
             }
         }
     }
-    Box(modifier.clipToBounds().onSizeChanged { szerokoscPola = it.width }, contentAlignment = Alignment.CenterStart) {
+    Box(
+        modifier.clipToBounds().onSizeChanged { szerokoscPola = it.width }.horizontalScroll(palcem, enabled = !ruch && zaDlugi),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Row(
             Modifier.fillMaxHeight().wrapContentWidth(Alignment.Start, unbounded = true).offset {
                 // czytane przy rozmieszczaniu, więc ruch nie przebudowuje paska co klatkę
@@ -429,7 +442,7 @@ private fun AndrzejkiLogo(modifier: Modifier) {
     val obraz = remember(gestosc) {
         runCatching { svgZCieniem(ANDRZEJKI_SVG, gestosc, 100f, 72f, dx = 0f, dy = 2f, odchylenie = 2f, cien = android.graphics.Color.argb(153, 7, 4, 15)) }.getOrNull()
     }
-    val ruch = android.animation.ValueAnimator.areAnimatorsEnabled()
+    val ruch = Dostepnosc.ruch
     val czas = if (ruch) czasAnimacji().value else 0.0
     val start = remember { System.nanoTime() / 1e9 }
     Canvas(modifier.size(86.dp, 40.dp)) {

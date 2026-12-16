@@ -14,6 +14,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.lifecycleScope
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -69,6 +71,8 @@ class MainActivity : ComponentActivity() {
                 .crossfade(true)
                 .build()
         }
+        // TVML 2.12: Wygląd i dostępność (rozmiar tekstu, kontrast, pogrubienie…), przed pierwszym ekranem
+        Dostepnosc.przygotuj(this)
         m = Magazyn(this, lifecycleScope)
         argumenty(intent, start = true)
 
@@ -78,11 +82,13 @@ class MainActivity : ComponentActivity() {
                 "noc" -> true
                 else -> isSystemInDarkTheme()
             }
-            LaunchedEffect(ciemny) {
+            // przeglądarka zdjęć (TVML 2.12) ma czarne tło, więc jasne ikony paska nawigacji także w dzień
+            val ciemnyPasek = ciemny || m.przeglad != null
+            LaunchedEffect(ciemnyPasek) {
                 // baner jest zawsze ciemny, więc jasne ikony paska stanu; pasek nawigacji jak tło zakładek
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                    navigationBarStyle = if (ciemny) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                    navigationBarStyle = if (ciemnyPasek) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
                 )
             }
             LaunchedEffect(m.konfiguracjaPush) { if (m.konfiguracjaPush > 0) powiadomienia() }
@@ -96,9 +102,18 @@ class MainActivity : ComponentActivity() {
                     if (!java.time.ZonedDateTime.now(Daty.strefa).isBefore(nast)) m.odswiez(wymus = true)
                 }
             }
-            val barwy = if (ciemny) Barwy.noc else Barwy.dzien
+            // TVML 2.12: wysoki kontrast z Więcej → Wygląd i dostępność albo z ustawień Androida 14
+            val barwy = Barwy.dla(ciemny, Dostepnosc.wysokiKontrast)
+            // rozmiar tekstu z aplikacji (95–235%) przez gęstość: działa w całej aplikacji, także w WebView (textZoom);
+            // „jak w telefonie” = gęstość telefonu bez zmian
+            val gestoscTelefonu = LocalDensity.current
+            val skala = Dostepnosc.skala
+            val gestosc = remember(gestoscTelefonu, skala) { skala?.let { GestoscTekstu(gestoscTelefonu.density, it) } }
             MaterialTheme(colorScheme = if (ciemny) darkColorScheme(surface = barwy.karta, background = barwy.tlo) else lightColorScheme(surface = barwy.karta, background = barwy.tlo)) {
-                CompositionLocalProvider(LocalBarwy provides barwy, LocalCiemny provides ciemny, LocalMagazyn provides m) {
+                CompositionLocalProvider(
+                    LocalBarwy provides barwy, LocalCiemny provides ciemny, LocalMagazyn provides m,
+                    LocalDensity provides (gestosc ?: gestoscTelefonu), LocalGestoscTekstu provides gestosc,
+                ) {
                     // zmiana języka buduje ekrany od nowa (bez restartu aplikacji), więc listy i strony pobierają się w nowym języku
                     // TVML 2.8: zrzut --es ekran widzety (wszystkie rozmiary widżetu pogody), tylko wersja debug
                     if (BuildConfig.DEBUG && WidzetyPogody.galeria) GaleriaWidzetow() else key(Jezyk.biezacy) { Glowny(m) }
@@ -116,6 +131,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // jak na iPhonie: po powrocie do aplikacji odświeżenie (najwyżej co 2 minuty); przy „Jak w systemie” także nowy język telefonu
         m.sprawdzJezyk()
+        // „Kontrast kolorów” mógł się zmienić w ustawieniach telefonu (Android 14+)
+        Dostepnosc.sprawdzSystem(this)
         m.wznowienia++
         m.odswiez()
         // zgoda na powiadomienia mogła się zmienić w ustawieniach telefonu
@@ -188,6 +205,8 @@ class MainActivity : ComponentActivity() {
         // do sprawdzania trasy linków w wersji debug: --es link https://tvml.pl/wydarzenia?id=25
         if (BuildConfig.DEBUG) i.getStringExtra("link")?.let { otworzLink(it) }
         if (BuildConfig.DEBUG) i.getStringExtra("wylacz")?.let { ScenyStrony.wylaczone = it.split(',').map { s -> s.trim() }.toSet() }
+        // TVML 2.12 do zrzutów (jak -tvml-tekst, -tvml-kontrast… na iPhonie): --ei tekst 0–7, --ez kontrast|pogrubienie|linki|odstepy true
+        Dostepnosc.zArgumentow(i)
         if (i.getBooleanExtra("dzienTestowy", false)) {
             m.dzienTestowy = true
             m.dzisiaj = Dzisiaj("poniedziałek, 11 listopada 2026", listOf("Bartłomieja", "Marcina", "Prota"), java.time.LocalDate.of(2026, 11, 11), "Narodowe Święto Niepodległości")
@@ -245,6 +264,22 @@ class MainActivity : ComponentActivity() {
                 "wiecej" -> m.pokaz(ZakladkaApp.Cel.Wiecej)
                 "szukaj" -> m.arkuszSzukaj = true
                 "artykul" -> m.najnowsze.firstOrNull()?.let { m.otworz(it) }
+                // TVML 2.12 (jak -ekran dostepnosc na iPhonie): Więcej → Wygląd i dostępność → Rozmiar tekstu i czytelność
+                "dostepnosc" -> {
+                    m.pokaz(ZakladkaApp.Cel.Wiecej)
+                    m.otworz(Ekran.WygladIDostepnosc)
+                }
+                // TVML 2.12 (jak -ekran zdjecia na iPhonie): artykuł z kilkoma zdjęciami i przeglądarka na drugim zdjęciu
+                "zdjecia" -> if (BuildConfig.DEBUG) {
+                    val a = m.artykul(i.getIntExtra("artykulId", 57535)) ?: m.najnowsze.firstOrNull()?.let { m.artykul(it.id) }
+                    if (a != null) {
+                        m.otworz(a)
+                        // te same zdjęcia, które pokaże artykuł (bloki z API albo obrazy z contentHtml)
+                        val bloki = a.bloki.takeIf { it.isNotEmpty() && m.funkcjaJawna(Funkcje.BLOKI_TRESCI) }
+                        val zdjecia = ZdjeciePelne.artykulu(a, bloki, if (bloki == null) a.tresc?.let { Html.bloki(it) } else null)
+                        if (zdjecia.isNotEmpty()) m.przeglad = Przeglad(zdjecia, if (zdjecia.size > 1) 1 else 0)
+                    }
+                }
                 // TVML 2.10 (jak -ekran tydzien na iPhonie): „Tydzień w regionie” z prawdziwymi odcinkami na górze Startu
                 "tydzien" -> if (BuildConfig.DEBUG) {
                     val b = m.bloki.firstOrNull { it.typ == "tydzien" } ?: BlokStartu("tydzien-zrzut", "tydzien", "Tydzień w regionie", false, 7, null)

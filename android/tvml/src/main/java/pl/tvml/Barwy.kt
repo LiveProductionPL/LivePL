@@ -7,7 +7,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
-/** Barwy aplikacji na dzień i noc, jak Barwy w Dane.swift na iPhonie. */
+/**
+ * Barwy aplikacji na dzień i noc, jak Barwy w Dane.swift na iPhonie. [zloty]: złoto jako kolor napisu, ikony albo kreski
+ * na tle karty (punktory list, kreska cytatu, ikony „Wygląd i dostępność”); [Barwy.zloto] zostaje pod ciemnymi napisami.
+ *
+ * Wysoki kontrast (Więcej → Wygląd i dostępność albo „Kontrast kolorów” w Androidzie 14, WCAG 2.1 poziom AAA dla tekstu):
+ * tekst czarny albo biały, tekst drugorzędny co najmniej 7:1, ramki co najmniej 3:1 do tła karty, złoto ciemniejsze na jasnym tle.
+ */
 @Immutable
 data class Barwy(
     val tlo: Color,
@@ -16,12 +22,22 @@ data class Barwy(
     val slaby: Color,
     val ramka: Color,
     val link: Color,
+    val zloty: Color = kolor(0xe29818),
 ) {
     companion object {
         val granat = kolor(0x0a1f44)
         val zloto = kolor(0xe29818)
         val dzien = Barwy(kolor(0xeef1f6), kolor(0xffffff), kolor(0x0b1830), kolor(0x4f5a6e), kolor(0xdde3ed), kolor(0x0a3a8c))
         val noc = Barwy(kolor(0x0b1220), kolor(0x131c2e), kolor(0xe8ecf4), kolor(0xa8b3c8), kolor(0x22304a), kolor(0xf0b03a))
+        val kontrastDzien = Barwy(kolor(0xffffff), kolor(0xffffff), kolor(0x000000), kolor(0x2b3444), kolor(0x5f6a7d), kolor(0x00267a), kolor(0x8f5a00))
+        val kontrastNoc = Barwy(kolor(0x000000), kolor(0x0b1220), kolor(0xffffff), kolor(0xd6dce8), kolor(0x8a97ad), kolor(0xffc94d), kolor(0xf2b13a))
+
+        fun dla(ciemny: Boolean, kontrast: Boolean): Barwy = when {
+            kontrast && ciemny -> kontrastNoc
+            kontrast -> kontrastDzien
+            ciemny -> noc
+            else -> dzien
+        }
     }
 }
 

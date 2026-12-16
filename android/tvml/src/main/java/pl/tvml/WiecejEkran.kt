@@ -24,7 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,26 +99,33 @@ fun WiecejEkran(m: Magazyn) {
             }
         }
 
+        // TVML 2.12 (Karol 16.12.2026: „problem z więcej, wygląd i wielkości liter”, „miała być opcja wcag 2.1”):
+        // osobna sekcja jak na iPhonie; rozmiar tekstu i czytelność w osobnym ekranie (Dostepnosc.kt)
+        Naglowek(NapisyPogody.t("app.a11y.title", "Wygląd i dostępność", "Appearance and accessibility", "Вигляд і доступність"), wielkosc = 18)
         Karta {
             val wyglady = listOf("auto" to tl("app.themeAuto", "Jak w telefonie"), "dzien" to tl("app.themeLight", "Dzień"), "noc" to tl("app.themeDark", "Noc"))
-            Wiersz(tl("app.theme", "Wygląd"), wyglady.firstOrNull { it.first == m.wyglad }?.second ?: wyglady[0].second, pierwszy = true) {
+            Wiersz(tl("app.mode", "Tryb"), wyglady.firstOrNull { it.first == m.wyglad }?.second ?: wyglady[0].second, pierwszy = true, ikona = Ikony.kontrast) {
                 rozwiniete = if (rozwiniete == "wyglad") null else "wyglad"
             }
             if (rozwiniete == "wyglad") Wybor(wyglady, m.wyglad) { m.ustawWyglad(it) }
-            val rozmiary = listOf(tl("app.textSmall", "Mały"), tl("app.textMedium", "Średni"), tl("app.textLarge", "Duży"))
-            Wiersz(tl("app.textSize", "Rozmiar tekstu"), rozmiary[m.rozmiar]) {
-                rozwiniete = if (rozwiniete == "rozmiar") null else "rozmiar"
-            }
-            if (rozwiniete == "rozmiar") Wybor(rozmiary.mapIndexed { i, n -> i.toString() to n }, m.rozmiar.toString()) { m.ustawRozmiar(it.toInt()) }
+            Wiersz(
+                NapisyPogody.t("app.a11y.menu", "Rozmiar tekstu i czytelność", "Text size and readability", "Розмір тексту й читабельність"),
+                Dostepnosc.opisRozmiaru(), ikona = Ikony.rozmiarTekstu,
+            ) { m.otworz(Ekran.WygladIDostepnosc) }
+        }
+
+        Karta {
+            var pierwszy = true
             // push (FCM): tylko w wersji z Firebase i gdy redakcja włączyła powiadomienia w panelu (config.push.enabled)
             if (Powiadomienia.naSerwerze && Powiadomienia.dostepne(kontekst)) {
                 val wl = Powiadomienia.wlaczone && Powiadomienia.zgoda
-                Wiersz(tl("app.notifications", "Powiadomienia"), if (wl) tl("app.on", "Włączone") else tl("app.off", "Wyłączone")) {
+                Wiersz(tl("app.notifications", "Powiadomienia"), if (wl) tl("app.on", "Włączone") else tl("app.off", "Wyłączone"), pierwszy = true) {
                     m.otworz(Ekran.Powiadomienia)
                 }
+                pierwszy = false
             }
             // TVML 2.8: instrukcja i dodawanie widżetu pogody (WidzetyWAplikacji.kt)
-            Wiersz(NapisyPogody.t("app.widget.menu", "Widżety pogody", "Weather widgets", "Віджети погоди"), "") { WidzetyPogody.instrukcja = true }
+            Wiersz(NapisyPogody.t("app.widget.menu", "Widżety pogody", "Weather widgets", "Віджети погоди"), "", pierwszy = pierwszy) { WidzetyPogody.instrukcja = true }
             // API 1.8.0: język treści i napisów; tylko języki włączone w panelu (config.languages)
             if (Jezyk.dostepne.size > 1) {
                 val jezyki = listOf(Jezyk.SYSTEM to tl("app.languageSystem", "Jak w systemie")) +
@@ -229,15 +236,16 @@ private fun Karta(tresc: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Wiersz(nazwa: String, wartosc: String, pierwszy: Boolean = false, akcja: () -> Unit) {
+private fun Wiersz(nazwa: String, wartosc: String, pierwszy: Boolean = false, ikona: ImageVector? = null, akcja: () -> Unit) {
     val b = LocalBarwy.current
     if (!pierwszy) Box(Modifier.fillMaxWidth().height(1.dp).background(b.ramka))
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = akcja).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = akcja).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (ikona != null) Icon(ikona, null, tint = b.zloty, modifier = Modifier.padding(end = 12.dp).size(22.dp))
         Text(nazwa, Modifier.weight(1f), color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        if (wartosc.isNotEmpty()) Text(wartosc, color = b.slaby, fontSize = 13.sp)
+        if (wartosc.isNotEmpty()) Text(wartosc, Modifier.padding(start = 8.dp), color = b.slaby, fontSize = 13.sp)
         Icon(Ikony.dalej, null, tint = b.slaby, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
@@ -251,12 +259,17 @@ private fun Wybor(opcje: List<Pair<String, String>>, wybrana: String, wybierz: (
         opcje.forEach { (klucz, nazwa) ->
             val tak = klucz == wybrana
             Box(
-                Modifier.weight(1f).height(38.dp).clip(CircleShape)
+                // przy dużym tekście pigułka rośnie (WCAG 1.4.4), zamiast ucinać napis
+                Modifier.weight(1f).heightIn(min = 38.dp).clip(CircleShape)
                     .background(if (tak) m.motyw.akcent.w(ciemny) else b.tlo)
-                    .clickable(role = Role.RadioButton) { wybierz(klucz) },
+                    .selectable(selected = tak, role = Role.RadioButton) { wybierz(klucz) }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(nazwa, color = if (tak) m.motyw.napisNaAkcencie.w(ciemny) else b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    nazwa, color = if (tak) m.motyw.napisNaAkcencie.w(ciemny) else b.tekst, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

@@ -70,7 +70,7 @@ object AdresSceny {
         // scena ze strony wyłączona w panelu (config.features.siteScene): tylko wbudowana
         if (!m.funkcja(Funkcje.SCENA_STRONY)) return null
         val p = m.podglad
-        return adres(tryb, !ValueAnimator.areAnimatorsEnabled(), p?.takeIf { !it.testowy }?.token)
+        return adres(tryb, !Dostepnosc.ruch, p?.takeIf { !it.testowy }?.token)
     }
 }
 

@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,8 +60,9 @@ fun PytanieOPowiadomienia() {
     if (!Powiadomienia.doZapytania || czekaNaSystem) return
     androidx.compose.material3.AlertDialog(
         onDismissRequest = {},
-        title = { Text(tl("app.pushAskTitle", "Włączyć powiadomienia o nowych wpisach?")) },
-        text = { Text(tl("app.pushAskText", "Pilne informacje i nowe artykuły z Leszna i powiatu. Tematy zmienisz w Więcej → Powiadomienia.")) },
+        // okno ma gęstość telefonu: napisy w rozmiarze tekstu z aplikacji (Dostepnosc.kt)
+        title = { ZTekstemAplikacji { Text(tl("app.pushAskTitle", "Włączyć powiadomienia o nowych wpisach?")) } },
+        text = { ZTekstemAplikacji { Text(tl("app.pushAskText", "Pilne informacje i nowe artykuły z Leszna i powiatu. Tematy zmienisz w Więcej → Powiadomienia.")) } },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
                 when {
@@ -71,10 +71,10 @@ fun PytanieOPowiadomienia() {
                     // starszy Android z powiadomieniami wyłączonymi w ustawieniach: zapamiętujemy wybór, system ich nie pokaże
                     else -> Powiadomienia.ustawWlaczone(kontekst, true)
                 }
-            }) { Text(tl("app.yes", "Tak"), fontWeight = FontWeight.Bold) }
+            }) { ZTekstemAplikacji { Text(tl("app.yes", "Tak"), fontWeight = FontWeight.Bold) } }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { Powiadomienia.zapytano(kontekst) }) { Text(tl("app.no", "Nie")) }
+            androidx.compose.material3.TextButton(onClick = { Powiadomienia.zapytano(kontekst) }) { ZTekstemAplikacji { Text(tl("app.no", "Nie")) } }
         },
     )
 }

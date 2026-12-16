@@ -131,6 +131,18 @@ object Ikony {
     /** Bez internetu (jak wifi.slash na iPhonie): łuki Wi-Fi przekreślone. */
     val bezSieci = ikona("M2.5 8.8a14 14 0 0 1 19 0", "M5.5 12.3a9.5 9.5 0 0 1 13 0", "M8.8 15.8a4.8 4.8 0 0 1 6.4 0", "M12 19.5h.01", "M3.5 3.5l17 17")
 
+    // TVML 2.12: Więcej → Wygląd i dostępność (Dostepnosc.kt), jak symbole SF na iPhonie
+    /** Koło w połowie wypełnione (circle.lefthalf.filled): tryb i wysoki kontrast. */
+    val kontrast = ikona(kolo(12f, 12f, 9f), "!M12 3a9 9 0 0 0 0 18z")
+    /** Dwie litery A (textformat.size): rozmiar tekstu. */
+    val rozmiarTekstu = ikona("M3 19L8.5 5l5.5 14", "M5.2 14h6.6", "M15 19l3-7.5 3 7.5", "M16 16.5h4")
+    val pogrubienie = ikona("M7 4.5h5.5a3.75 3.75 0 0 1 0 7.5H7z", "M7 12h6.5a3.75 3.75 0 0 1 0 7.5H7z", grubosc = 2.6f)
+    val podkreslenie = ikona("M7 4v7a5 5 0 0 0 10 0V4", "M5 20.5h14")
+    /** Wiersze ze strzałkami w pionie: większe odstępy w tekście. */
+    val odstepy = ikona("M11 6h9M11 12h9M11 18h9", "M5.5 4v16", "M3.5 6l2-2 2 2", "M3.5 18l2 2 2-2")
+    /** Pauza w kółku (pause.circle): bez animacji. */
+    val bezRuchu = ikona(kolo(12f, 12f, 9f), "M10 9v6M14 9v6")
+
     /** Ikona kafla rodzaju zdarzenia (config.alerts.types[].id); nieznany rodzaj: znacznik miejsca. */
     fun alertu(id: String): ImageVector = when (id) {
         "traffic" -> samochod

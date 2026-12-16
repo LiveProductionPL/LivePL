@@ -99,9 +99,20 @@ if [ -n "$APK_TVML" ]; then
   # Limit czasu, bo zawieszony emulator nie odpowiada na adb; wcześniejsze zrzuty zostają.
   export -f zrzutTvml
   export ID_TVML WYJSCIE CZEKAJ
-  timeout 600 bash -c '
+  # TVML 2.12 (jak zrzuty 63–71 na iPhonie): przeglądarka zdjęć i Wygląd i dostępność (WCAG 2.1) zaraz po starcie
+  # i artykule, żeby były, nawet gdy emulator padnie przy dalszych; limit wyższy o 9 zrzutów
+  timeout 1100 bash -c '
     zrzutTvml 11-tvml-start no &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
+    zrzutTvml 26-tvml-zdjecia no --es ekran zdjecia &&
+    zrzutTvml 27-tvml-wiecej no --es ekran wiecej &&
+    zrzutTvml 28-tvml-wiecej-noc-en yes --es ekran wiecej --es jezyk en &&
+    zrzutTvml 29-tvml-dostepnosc no --es ekran dostepnosc &&
+    zrzutTvml 30-tvml-dostepnosc-uk-noc yes --es ekran dostepnosc --es jezyk uk &&
+    zrzutTvml 31-tvml-dostepnosc-wlaczone no --es ekran dostepnosc --ei tekst 2 --ez kontrast true --ez pogrubienie true --ez linki true --ez odstepy true &&
+    zrzutTvml 32-tvml-artykul-195 no --es ekran artykul --ei tekst 6 &&
+    zrzutTvml 33-tvml-start-kontrast no --ez kontrast true &&
+    zrzutTvml 34-tvml-artykul-kontrast-noc yes --es ekran artykul --ez kontrast true --ez linki true &&
     zrzutTvml 13-tvml-pogoda no --es ekran pogoda &&
     zrzutTvml 13b-tvml-pogoda-nagrania no --es ekran pogoda --ez pogodaZakladki true --es pogodaPrzewin zakladki --es zakladkaPogody prognozy &&
     zrzutTvml 14-tvml-wideo yes --es ekran wideo &&

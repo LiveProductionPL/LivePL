@@ -353,7 +353,7 @@ fun ScenaStrony(
     kartaStartu: Boolean = false, stoi: Boolean = false,
 ) {
     if (svg != null) return ScenaZSvg(svg, noc, modifier)
-    val ruch = ValueAnimator.areAnimatorsEnabled() && !stoi
+    val ruch = Dostepnosc.ruch && !stoi
     val plotno = remember { Plotno(android.graphics.Canvas()) }
     val plotnoNakladki = remember { Plotno(android.graphics.Canvas()) }
     val pamiec = remember(id) { HashMap<String, Any?>() }

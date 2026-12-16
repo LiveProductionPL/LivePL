@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -61,8 +60,9 @@ fun OknoKoncaPodgladu(m: Magazyn) {
     if (!m.podgladZakonczony) return
     AlertDialog(
         onDismissRequest = { m.podgladZakonczony = false },
-        title = { Text(tl("app.previewEnded", "Podgląd zakończony")) },
-        text = { Text(tl("app.previewEndedText", "Podgląd wygasł albo został zakończony w panelu. Aplikacja wraca do opublikowanych ustawień.")) },
-        confirmButton = { TextButton(onClick = { m.podgladZakonczony = false }) { Text("OK", fontWeight = FontWeight.Bold) } },
+        // okno ma gęstość telefonu: napisy w rozmiarze tekstu z aplikacji (Dostepnosc.kt)
+        title = { ZTekstemAplikacji { Text(tl("app.previewEnded", "Podgląd zakończony")) } },
+        text = { ZTekstemAplikacji { Text(tl("app.previewEndedText", "Podgląd wygasł albo został zakończony w panelu. Aplikacja wraca do opublikowanych ustawień.")) } },
+        confirmButton = { TextButton(onClick = { m.podgladZakonczony = false }) { ZTekstemAplikacji { Text("OK", fontWeight = FontWeight.Bold) } } },
     )
 }

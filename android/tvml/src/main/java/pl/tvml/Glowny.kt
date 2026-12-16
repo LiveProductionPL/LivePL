@@ -24,10 +24,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -60,8 +60,9 @@ fun Glowny(m: Magazyn) {
     // raz przy pierwszym uruchomieniu (także po aktualizacji): czy włączyć powiadomienia (Tak / Nie)
     PytanieOPowiadomienia()
     OknoKoncaPodgladu(m)
-    // przy otwartym filmie reszta aplikacji jest pod odtwarzaczem: czytnik ekranu jej nie czyta
-    Column(Modifier.fillMaxSize().background(b.tlo).then(if (m.film != null) Modifier.clearAndSetSemantics { } else Modifier)) {
+    // przy otwartym filmie albo przeglądarce zdjęć reszta aplikacji jest pod spodem: czytnik ekranu jej nie czyta
+    val zaslonieta = m.film != null || m.przeglad != null
+    Column(Modifier.fillMaxSize().background(b.tlo).then(if (zaslonieta) Modifier.clearAndSetSemantics { } else Modifier)) {
         Baner(m)
         // TVML 2.11: „NA ŻYWO” z tytułem i „Oglądaj”, gdy trwa program (tylko na samym Starcie, nie w otwartym artykule)
         val naStarcie = sciezka.isEmpty() && (m.zakladki.firstOrNull { it.id == m.zakladka } ?: m.zakladki.firstOrNull())?.cel == ZakladkaApp.Cel.Start
@@ -114,6 +115,8 @@ fun Glowny(m: Magazyn) {
     LaunchedEffect(m.film) { if (m.film != null) { m.arkuszWideo = false; m.arkuszPogody = false } }
     // TVML 2.10: „Poprzednie odcinki” „Tygodnia w regionie” pod odtwarzaczem (film z okna otwiera się nad nim)
     if (m.arkuszTygodnia) PoprzednieOdcinkiArkusz(m)
+    // TVML 2.12: zdjęcia artykułu na pełnym ekranie (PrzegladZdjec.kt), nad zakładkami i paskiem nawigacji
+    m.przeglad?.let { p -> key(p) { PrzegladZdjecWidok(p) { m.przeglad = null } } }
     m.film?.let { Odtwarzacz(it) { m.film = null } }
     // TVML 2.10: „Tydzień w regionie” (mp4) też nad całą aplikacją, bo Start to LazyColumn, a film obraca ekran do poziomu
     m.plikFilmu?.let { OdtwarzaczPliku(it, poziomo = true) { m.plikFilmu = null } }
@@ -128,6 +131,7 @@ private fun klucz(e: Ekran): String = when (e) {
     is Ekran.Strona -> "s${e.slug}"
     Ekran.Ogloszenia -> "ogloszenia"
     Ekran.Powiadomienia -> "powiadomienia"
+    Ekran.WygladIDostepnosc -> "dostepnosc"
     is Ekran.JednoWydarzenie -> "w${e.wydarzenie.id}"
     Ekran.Alert -> "alert"
     is Ekran.Kategoria -> "k${e.slug}"
@@ -162,6 +166,7 @@ private fun EkranZakladki(m: Magazyn, e: Ekran) {
         is Ekran.Strona -> KolumnaCzytania { PodstronaEkran(m, e.slug) }
         Ekran.Ogloszenia -> OgloszeniaEkran(m)
         Ekran.Powiadomienia -> PowiadomieniaEkran(m)
+        Ekran.WygladIDostepnosc -> KolumnaCzytania { DostepnoscEkran(m) }
         is Ekran.JednoWydarzenie -> KolumnaCzytania { WydarzenieEkran(m, e.wydarzenie) }
         Ekran.Alert -> AlertEkran(m)
         is Ekran.Kategoria -> Column(Modifier.fillMaxSize().background(LocalBarwy.current.tlo)) {
@@ -181,7 +186,8 @@ fun Arkusz(tytul: String, zamknij: () -> Unit, przycisk: String = tl("app.done",
     val b = LocalBarwy.current
     val stan = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = zamknij, sheetState = stan, containerColor = b.tlo, contentColor = b.tekst, dragHandle = null) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        // arkusz to osobne okno z gęstością telefonu: tekst w rozmiarze z aplikacji (Dostepnosc.kt)
+        ZTekstemAplikacji { Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tytul, Modifier.weight(1f), color = b.tekst, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
@@ -196,6 +202,6 @@ fun Arkusz(tytul: String, zamknij: () -> Unit, przycisk: String = tl("app.done",
                 content = tresc,
             )
             if (przewijany) Box(Modifier.height(16.dp))
-        }
+        } }
     }
 }

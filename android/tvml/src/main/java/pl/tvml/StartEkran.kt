@@ -44,7 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -408,7 +407,7 @@ fun Spolecznosc(linki: List<LinkSpoleczny>, maks: Int = 4) {
 @Composable
 fun SzkieletKaruzeli(wysokosc: Dp = 300.dp) {
     val b = LocalBarwy.current
-    val ruch = android.animation.ValueAnimator.areAnimatorsEnabled()
+    val ruch = Dostepnosc.ruch
     val krycie = if (ruch) {
         rememberInfiniteTransition(label = "szkielet").animateFloat(
             initialValue = 0.55f, targetValue = 1f,

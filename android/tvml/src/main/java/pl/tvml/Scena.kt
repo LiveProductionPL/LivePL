@@ -110,7 +110,7 @@ data class EfektPogody(val rodzaj: String, val intensywnosc: Float, val wietrzni
  */
 @Composable
 fun ScenaPogody(stan: StanPogody, pora: PoraDnia, scena: Motyw.Scena, modifier: Modifier = Modifier, efekt: EfektPogody? = null, kafel: Boolean = false) {
-    if (!ValueAnimator.areAnimatorsEnabled()) {
+    if (!Dostepnosc.ruch) {
         Canvas(modifier.clearAndSetSemantics { }) { RysunekSceny(stan, pora, scena, efekt, this, kafel).rysuj(KLATKA_BEZ_RUCHU, ruch = false) }
         return
     }

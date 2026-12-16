@@ -25,6 +25,8 @@ sealed interface Ekran {
     data class Strona(val slug: String) : Ekran
     data object Ogloszenia : Ekran
     data object Powiadomienia : Ekran
+    /** TVML 2.12: Więcej → Wygląd i dostępność → Rozmiar tekstu i czytelność (Dostepnosc.kt). */
+    data object WygladIDostepnosc : Ekran
     data class JednoWydarzenie(val wydarzenie: Wydarzenie) : Ekran
     /** „Zgłoś zdarzenie (Alert TVML)” w aplikacji (AlertEkran.kt), gdy serwer go zgłasza (config.alerts.native). */
     data object Alert : Ekran
@@ -462,9 +464,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
         naZywoSprawdzone = System.currentTimeMillis()
         programNaZywo = p
     }
-    /** Rozmiar tekstu artykułów: 0 mały, 1 średni, 2 duży. */
-    var rozmiar by mutableIntStateOf(ustawienia.getInt("rozmiar", 1))
-        private set
+    /** TVML 2.12: przeglądarka zdjęć artykułu nad całą aplikacją (PrzegladZdjec.kt); null = zamknięta. */
+    var przeglad by mutableStateOf<Przeglad?>(null)
     /** Wygląd: auto (jak w telefonie), dzien, noc. */
     var wyglad by mutableStateOf(ustawienia.getString("wyglad", "auto") ?: "auto")
         private set
@@ -473,11 +474,6 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     /** Bez internetu: z kiedy są pokazywane dane z pamięci telefonu (ms); null = świeże z sieci. Napis na Starcie. */
     var daneZPamieci by mutableStateOf<Long?>(null)
         private set
-
-    fun ustawRozmiar(r: Int) {
-        rozmiar = r.coerceIn(0, 2)
-        ustawienia.edit { putInt("rozmiar", rozmiar) }
-    }
 
     fun ustawWyglad(w: String) {
         wyglad = w

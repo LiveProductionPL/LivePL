@@ -557,7 +557,7 @@ fun IkonaRuchoma(klucz: String, noc: Boolean, rozmiar: Dp, modifier: Modifier = 
     val pokolenie = IkonyZSerwera.pokolenie
     val (stan, wariantNocny) = remember(klucz, noc, opis, temp, pokolenie) { IkonyPogodyStrony.stan(klucz, noc, opis, temp) }
     val rysunek = remember(stan, wariantNocny, pokolenie) { IkonyZSerwera.rysunek(stan, wariantNocny) }
-    if (rysunek == null || !ValueAnimator.areAnimatorsEnabled()) {
+    if (rysunek == null || !Dostepnosc.ruch) {
         IkonaPogodyStrony(klucz, noc, rozmiar, modifier, opis, temp)
         return
     }

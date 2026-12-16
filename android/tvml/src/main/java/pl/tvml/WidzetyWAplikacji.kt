@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material3.Text
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.Dispatchers

@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -683,7 +682,7 @@ fun MapaZywa(m: Magazyn, mapa: SzczegolyPogody.Mapa, wygenerowano: ZonedDateTime
     var startP by remember { mutableDoubleStateOf(0.0) }
     var teraz by remember { mutableDoubleStateOf(System.nanoTime() / 1e9) }
     var tempo by remember { mutableStateOf(ustawienia.getString("tvml-tempo-mapy-godz", "srednio") ?: "srednio") }
-    val bezRuchu = !ValueAnimator.areAnimatorsEnabled()
+    val bezRuchu = !Dostepnosc.ruch
 
     class Warstwa(val id: String, val godzinowa: Boolean, val nazwa: String)
     val warstwy = listOf(

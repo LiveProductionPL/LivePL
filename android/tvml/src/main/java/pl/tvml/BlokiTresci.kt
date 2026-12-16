@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,6 +111,15 @@ sealed interface BlokTresci {
                         .put("rows", JSONArray(wiersze.map { JSONArray(it) })),
                 ).mapNotNull(::z)
             }
+
+        /** TVML 2.12: zdjęcia z treści do przeglądarki (PrzegladZdjec.kt): obrazy i galerie po kolei, w dużej wersji. */
+        fun zdjecia(bloki: List<BlokTresci>): List<ZdjeciePelne> = bloki.flatMap { blok ->
+            when (blok) {
+                is BlokTresci.Obraz -> listOf(blok.obraz)
+                is BlokTresci.Galeria -> blok.obrazy
+                else -> emptyList()
+            }
+        }.map { o -> ZdjeciePelne(ZdjeciePelne.id(o.adres), o.zrodlo(2000), o.podpis, o.opis) }
 
         /** Bloki z odpowiedzi API; puste akapity pomijane, blok bez wymaganych pól idzie z html. */
         fun zApi(t: JSONArray?): List<BlokTresci> = t?.obiekty()?.mapNotNull(::z) ?: emptyList()
@@ -281,11 +290,15 @@ object TekstHtml {
     }
 }
 
-/** Linki z [TekstHtml.LINK] jako klikalne (przez LocalUriHandler, czyli Trasę) w kolorze linku; po polsku dla TalkBack. */
-private fun zLinkami(t: AnnotatedString, kolor: Color, polski: Boolean): AnnotatedString = buildAnnotatedString {
+/**
+ * Linki z [TekstHtml.LINK] jako klikalne (przez LocalUriHandler, czyli Trasę) w kolorze linku; po polsku dla TalkBack.
+ * [podkresl]: „Podkreślone linki” albo wysoki kontrast (WCAG 1.4.1, Dostepnosc.kt).
+ */
+private fun zLinkami(t: AnnotatedString, kolor: Color, polski: Boolean, podkresl: Boolean): AnnotatedString = buildAnnotatedString {
     append(t)
     for (l in t.getStringAnnotations(TekstHtml.LINK, 0, t.length)) {
-        addLink(LinkAnnotation.Url(l.item, TextLinkStyles(SpanStyle(color = kolor))), l.start, l.end)
+        val styl = SpanStyle(color = kolor, textDecoration = if (podkresl) TextDecoration.Underline else null)
+        addLink(LinkAnnotation.Url(l.item, TextLinkStyles(styl)), l.start, l.end)
     }
     if (polski) addStyle(SpanStyle(localeList = LocaleList("pl-PL")), 0, length)
 }
@@ -309,7 +322,7 @@ fun BlokiTresciWidok(bloki: List<BlokTresci>, wielkosc: Float, pogrubPierwszy: B
         }
     }
     CompositionLocalProvider(LocalUriHandler provides obsluga) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dostepnosc.odstepBlokow(wielkosc))) {
             bloki.forEachIndexed { i, b ->
                 key(i) { Blok(b, wielkosc, pierwszy = i == 0 && pogrubPierwszy, polski) }
             }
@@ -321,10 +334,11 @@ fun BlokiTresciWidok(bloki: List<BlokTresci>, wielkosc: Float, pogrubPierwszy: B
 private fun Blok(blok: BlokTresci, wielkosc: Float, pierwszy: Boolean, polski: Boolean) {
     val m = LocalMagazyn.current
     val b = LocalBarwy.current
+    val podkresl = Dostepnosc.linkiPodkreslone
     when (blok) {
         is BlokTresci.Akapit -> Text(
-            remember(blok.tekst, b.link, polski) { zLinkami(blok.tekst, b.link, polski) },
-            color = b.tekst, fontSize = wielkosc.sp, lineHeight = (wielkosc * 1.5f).sp,
+            remember(blok.tekst, b.link, polski, podkresl) { zLinkami(blok.tekst, b.link, polski, podkresl) },
+            color = b.tekst, fontSize = wielkosc.sp, lineHeight = Dostepnosc.interlinia(wielkosc), letterSpacing = Dostepnosc.litery,
             fontWeight = if (pierwszy) FontWeight.SemiBold else FontWeight.Normal,
         )
         // h2 +6, h3 +4, h4 +2 względem tekstu (dotąd każdy śródtytuł +4)
@@ -349,11 +363,14 @@ private fun Blok(blok: BlokTresci, wielkosc: Float, pierwszy: Boolean, polski: B
         // złota kreska z lewej, tekst o 1 mniejszy, autor „— autor” o 3 mniejszy, półgruby, słabszy kolor
         is BlokTresci.Cytat -> Column(
             Modifier.fillMaxWidth()
-                .drawBehind { drawRect(Barwy.zloto, size = Size(3.dp.toPx(), size.height)) }
+                .drawBehind { drawRect(b.zloty, size = Size(3.dp.toPx(), size.height)) }
                 .padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(poPolsku(blok.tekst, polski), color = b.tekst, fontSize = (wielkosc - 1).sp, lineHeight = ((wielkosc - 1) * 1.45f).sp, fontWeight = FontWeight.Medium)
+            Text(
+                poPolsku(blok.tekst, polski), color = b.tekst, fontSize = (wielkosc - 1).sp, lineHeight = Dostepnosc.interlinia(wielkosc - 1, 1.45f),
+                letterSpacing = Dostepnosc.litery, fontWeight = FontWeight.Medium,
+            )
             if (blok.autor.isNotEmpty()) {
                 val autor = if (blok.autor.startsWith("—") || blok.autor.startsWith("–")) blok.autor else "— " + blok.autor
                 Text(poPolsku(autor, polski), color = b.slaby, fontSize = (wielkosc - 3).sp, fontWeight = FontWeight.SemiBold)
@@ -364,11 +381,11 @@ private fun Blok(blok: BlokTresci, wielkosc: Float, pierwszy: Boolean, polski: B
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         if (blok.numerowana) "${n + 1}." else "•", Modifier.alignByBaseline(),
-                        color = Barwy.zloto, fontSize = wielkosc.sp, fontWeight = FontWeight.Bold,
+                        color = b.zloty, fontSize = wielkosc.sp, fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        remember(p, b.link, polski) { zLinkami(p, b.link, polski) }, Modifier.weight(1f).alignByBaseline(),
-                        color = b.tekst, fontSize = wielkosc.sp, lineHeight = (wielkosc * 1.45f).sp,
+                        remember(p, b.link, polski, podkresl) { zLinkami(p, b.link, polski, podkresl) }, Modifier.weight(1f).alignByBaseline(),
+                        color = b.tekst, fontSize = wielkosc.sp, lineHeight = Dostepnosc.interlinia(wielkosc, 1.45f), letterSpacing = Dostepnosc.litery,
                     )
                 }
             }
@@ -381,15 +398,23 @@ private fun Blok(blok: BlokTresci, wielkosc: Float, pierwszy: Boolean, polski: B
     }
 }
 
-/** Obraz na całą szerokość w proporcji z width/height (bez wymiarów wysokość 220), rogi 14, pod nim podpis. */
+/**
+ * Obraz na całą szerokość w proporcji z width/height (bez wymiarów wysokość 220), rogi 14, pod nim podpis.
+ * TVML 2.12: w artykule stuknięcie otwiera przeglądarkę zdjęć (PrzegladZdjec.kt).
+ */
 @Composable
 private fun ObrazTresciWidok(o: ObrazTresci) {
     val b = LocalBarwy.current
+    val otworz = LocalOtworzZdjecie.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val ksztalt = Modifier.fillMaxWidth().let { mod -> o.proporcja?.let { mod.aspectRatio(it) } ?: mod.height(220.dp) }
         Box(
             ksztalt.clip(RoundedCornerShape(14.dp)).let { mod ->
-                if (o.opis.isEmpty()) mod.clearAndSetSemantics { } else mod.semantics { contentDescription = o.opis }
+                when {
+                    otworz != null -> mod.powiekszaZdjecie(otworz, ZdjeciePelne.id(o.adres), o.opis)
+                    o.opis.isEmpty() -> mod.clearAndSetSemantics { }
+                    else -> mod.semantics { contentDescription = o.opis }
+                }
             },
         ) { Obraz(o.zrodlo(1200), Modifier.matchParentSize()) }
         if (o.podpis.isNotEmpty()) Text(o.podpis, color = b.slaby, fontSize = 12.sp)
@@ -464,12 +489,17 @@ private fun GaleriaTresci(obrazy: List<ObrazTresci>) {
         ObrazTresciWidok(obrazy[0])
         return
     }
+    val otworz = LocalOtworzZdjecie.current
     LazyRow(Modifier.fillMaxWidth().height(240.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(obrazy) { i, o ->
             val numer = "${i + 1}/${obrazy.size}"
             Box(
                 Modifier.size((240 * (o.proporcja ?: 1.5f).coerceIn(0.6f, 1.8f)).dp, 240.dp).clip(RoundedCornerShape(14.dp))
-                    .clearAndSetSemantics { contentDescription = o.opis.ifEmpty { numer } },
+                    // TVML 2.12: w artykule stuknięcie otwiera przeglądarkę na tym zdjęciu (przycisk o tej samej nazwie)
+                    .let { mod ->
+                        if (otworz != null) mod.powiekszaZdjecie(otworz, ZdjeciePelne.id(o.adres), o.opis.ifEmpty { numer })
+                        else mod.clearAndSetSemantics { contentDescription = o.opis.ifEmpty { numer } }
+                    },
             ) {
                 Obraz(o.zrodlo(800), Modifier.matchParentSize())
                 Text(
@@ -515,8 +545,8 @@ private fun OsadzenieTresci(o: BlokTresci.Osadzenie, wielkosc: Float) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Barwy.zloto.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(ikona, null, tint = Barwy.zloto, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(b.zloty.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(ikona, null, tint = b.zloty, modifier = Modifier.size(20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(nazwa, color = b.tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -557,7 +587,9 @@ fun FragmentHtml(html: String, wielkosc: Float, js: Boolean = false) {
     val b = LocalBarwy.current
     val kontekst = LocalContext.current
     val skala = LocalDensity.current.fontScale
-    val strona = remember(html, b, wielkosc) { stronaFragmentu(html, b, wielkosc) }
+    // TVML 2.12: podkreślone linki i większe odstępy z Wygląd i dostępność (kolory kontrastu idą w [b])
+    val dodatki = Dostepnosc.css()
+    val strona = remember(html, b, wielkosc, dodatki) { stronaFragmentu(html, b, wielkosc, dodatki) }
     var wysokosc by remember(strona) { mutableIntStateOf(24) }
     // klient okna powstaje raz, więc pomiar i linki przez aktualny stan (nowa treść = nowa wysokość)
     val aktualnaWysokosc by rememberUpdatedState<(Int) -> Unit>({ h -> wysokosc = h })
@@ -606,7 +638,7 @@ fun FragmentHtml(html: String, wielkosc: Float, js: Boolean = false) {
     )
 }
 
-private fun stronaFragmentu(tresc: String, b: Barwy, wielkosc: Float): String = """<!doctype html><html lang="pl"><head><meta charset="utf-8">
+private fun stronaFragmentu(tresc: String, b: Barwy, wielkosc: Float, dodatki: String): String = """<!doctype html><html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html { -webkit-text-size-adjust: 100%; }
@@ -621,4 +653,4 @@ td, th { border: 1px solid ${css(b.ramka)}; padding: 6px 8px; text-align: left; 
 blockquote { margin: 0; padding-left: 12px; border-left: 3px solid ${css(b.ramka)}; color: ${css(b.slaby)}; }
 hr { border: 0; border-top: 1px solid ${css(b.ramka)}; margin: .6em 0; }
 ul, ol { padding-left: 1.3em; margin: 0; }
-</style></head><body>$tresc</body></html>"""
+$dodatki</style></head><body>$tresc</body></html>"""
