@@ -32,7 +32,12 @@ struct Powloka: View {
         .tint(Kolory.zloty)
         .environmentObject(dane)
         .preferredColorScheme(.dark)
-        .onAppear { dane.ustawSesje(sesja) }
+        .onAppear {
+            dane.ustawSesje(sesja)
+            #if DEBUG
+            if Podglad.wlaczony { karta = .studio }
+            #endif
+        }
         .onChange(of: sesja.id) { _, _ in dane.ustawSesje(sesja) }
         .task(id: sesja.token) { await dane.odswiez(sesja, wymus: true) }
     }
@@ -331,6 +336,7 @@ struct EkranDzialu: View {
     @EnvironmentObject var dane: DaneStartu
     let dzial: Dzial
     let sesja: Sesja
+    @State private var odswiezenia = 0
     private let kol = [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)]
 
     private var widoki: [WidokPanelu] { sesja.widoki(dzialu: dzial.id) }
@@ -352,7 +358,12 @@ struct EkranDzialu: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let w = wyrozniony {
-                    if dzial.id == "wideo" { kartaStudio(w) } else { przyciskGlowny(w) }
+                    if dzial.id == "wideo" {
+                        KartaStudia(licznik: w.l) { panel.otworz(w.v, tytul: "Studio") }
+                        OstatnieRolki(token: sesja.token, odswiezenie: "\(panel.studio)-\(odswiezenia)") { panel.otworz(w.v, tytul: "Studio") }
+                    } else {
+                        przyciskGlowny(w)
+                    }
                 }
                 if !zadania.isEmpty {
                     NaglowekSekcji(tytul: "Do zrobienia")
@@ -374,7 +385,7 @@ struct EkranDzialu: View {
         .background(Kolory.tlo)
         .navigationTitle(dzial.tytul)
         .navigationBarTitleDisplayMode(.large)
-        .refreshable { await dane.odswiez(sesja, wymus: true) }
+        .refreshable { odswiezenia += 1; await dane.odswiez(sesja, wymus: true) }
     }
 
     private func przyciskGlowny(_ w: WidokPanelu) -> some View {
@@ -389,23 +400,6 @@ struct EkranDzialu: View {
         .buttonStyle(StylKafla())
     }
 
-    private func kartaStudio(_ w: WidokPanelu) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                IkonaKwadrat(ikona: "video.fill", kolor: Kolory.hex(0xFF375F), rozmiar: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Studio").font(.title3.weight(.semibold)).foregroundStyle(.white)
-                    Text("Rolki, filmy i na żywo w jednym miejscu").font(.subheadline).foregroundStyle(Kolory.tekst2)
-                }
-                Spacer(minLength: 0)
-                if w.l > 0 { Licznik(n: w.l) }
-            }
-            Button { panel.otworz(w.v, tytul: "Studio") } label: { Text("Otwórz Studio").frame(maxWidth: .infinity) }
-                .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-        }
-        .padding(16)
-        .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
 }
 
 struct KafelNarzedzia: View {

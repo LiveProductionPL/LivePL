@@ -27,10 +27,11 @@ struct RolkaSkrot: Decodable, Identifiable, Equatable {
               let u = URL(string: p.src, relativeTo: URL(string: "https://tvml.pl/"))?.absoluteURL else { return nil }
         return (u, p.t ?? 0.1)
     }
+    var skladaSie: Bool { stan == "kolejka" || stan == "render" }
     var nazwaStanu: String {
         switch stan {
         case "gotowa": return wersja > 1 ? "Gotowy film · wersja \(wersja)" : "Gotowy film"
-        case "kolejka", "renderuje": return "Składa się…"
+        case "kolejka", "render": return "Składa się…"
         case "blad": return "Błąd składania"
         default: return "Robocza"
         }
@@ -39,6 +40,9 @@ struct RolkaSkrot: Decodable, Identifiable, Equatable {
 
 extension RolkiAPI {
     func lista() async throws -> [RolkaSkrot] {
+        #if DEBUG
+        if Podglad.wlaczony { return Podglad.rolki }
+        #endif
         let j = try await wyslij(["op": "list"])
         return try JSONDecoder().decode([RolkaSkrot].self, from: JSONSerialization.data(withJSONObject: j["rolki"] ?? []))
     }

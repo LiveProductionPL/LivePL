@@ -73,6 +73,13 @@ jobs:
           bash ios/narzedzia/zrzuty.sh $P/LivePL.app zrzuty $P/Poczta.app $P/Connect.app $P/TVML.app
           bash ios/narzedzia/zrzuty-panel.sh $P/PanelTVML.app zrzuty
 
+      # Panel TVML: jeden szybki zrzut także przy wysyłce do TestFlight; jego błąd niczego nie zatrzymuje
+      - name: Zrzut Panelu (Wideo i social)
+        if: contains(github.event.head_commit.message, '[zrzut-panel]')
+        continue-on-error: true
+        timeout-minutes: 12
+        run: bash ios/narzedzia/zrzut-panel-studio.sh build/Build/Products/Debug-iphonesimulator/PanelTVML.app zrzuty
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

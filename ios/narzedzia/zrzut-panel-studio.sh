@@ -1,0 +1,13 @@
+#!/bin/bash
+# Jeden zrzut ekranu „Wideo i social” Panelu TVML (Debug, przykładowe dane z Podglad.swift), bez zrzutów innych aplikacji.
+#   ios/narzedzia/zrzut-panel-studio.sh <PanelTVML.app> <folder na zrzuty>
+set -euo pipefail
+ID="com.LiveProduction.PanelTVML"
+mkdir -p "$2"
+UDID=$(xcrun simctl list devices available | grep -E '^ +iPhone [0-9]+ Pro \(' | tail -1 | grep -Eo '[0-9A-F-]{36}')
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" "$1"
+SIMCTL_CHILD_PANEL_PODGLAD=1 xcrun simctl launch "$UDID" "$ID"
+sleep 25
+xcrun simctl io "$UDID" screenshot "$2/panel-studio.png"
