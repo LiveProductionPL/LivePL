@@ -66,8 +66,9 @@ fun Powloka(stan: StartStan) {
 
     LaunchedEffect(s.id) { stan.wczytajSkroty() }
     LaunchedEffect(s.token) { stan.odswiez(wymus = true) }
-    BackHandler(enabled = stan.artykuly || stan.sprawy != null || dzial != null || edycja || karta != Karta.START) {
+    BackHandler(enabled = stan.edytor != null || stan.artykuly || stan.sprawy != null || dzial != null || edycja || karta != Karta.START) {
         when {
+            stan.edytor != null -> stan.zostawEdytor()
             stan.artykuly || stan.sprawy != null -> stan.zamknijNatywne()
             edycja -> edycja = false
             dzial != null -> dzial = null
@@ -78,7 +79,9 @@ fun Powloka(stan: StartStan) {
     Column(Modifier.fillMaxSize().background(Kolory.tlo)) {
         Box(Modifier.weight(1f)) {
             val sprawy = stan.sprawy
-            if (sprawy != null) EkranSpraw(sprawy, s) { stan.sprawy = null }
+            val edytor = stan.edytor
+            if (edytor != null) EkranEdytora(stan, edytor, s)
+            else if (sprawy != null) EkranSpraw(sprawy, s) { stan.sprawy = null }
             else if (stan.artykuly) EkranArtykulow(stan, s) { stan.artykuly = false } else when (karta) {
                 Karta.START -> {
                     val d = dzial?.let { Katalog.dzial(it) }
@@ -92,7 +95,9 @@ fun Powloka(stan: StartStan) {
                 Karta.SKROTY -> if (edycja) EdycjaSkrotow(stan, s) { edycja = false } else EkranSkrotow(stan, s) { edycja = true }
             }
         }
-        PasekKart(karta, stan.todoRazem, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
+        // W edytorze miejsce na dole zajmuje pasek pisania.
+        if (stan.edytor == null) PasekKart(karta, stan.todoRazem, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
+            if (!stan.zostawEdytor()) return@PasekKart
             if (it == karta && it == Karta.START) dzial = null
             karta = it
             edycja = false

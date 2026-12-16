@@ -67,7 +67,7 @@ private fun wybierzGodzine(k: Context, teraz: String, gotowe: (String) -> Unit) 
 }
 
 /** Zdjęcie z telefonu jako JPEG do 2000 px, żeby zmieściło się w limicie panelu. */
-private fun jpeg(k: Context, u: Uri): String {
+internal fun jpeg(k: Context, u: Uri): String {
     val b = if (Build.VERSION.SDK_INT >= 28) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(k.contentResolver, u)) { d, i, _ ->
             val s = minOf(1f, 2000f / maxOf(i.size.width, i.size.height))

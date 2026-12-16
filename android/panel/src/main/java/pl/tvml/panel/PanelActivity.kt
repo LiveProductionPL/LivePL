@@ -492,7 +492,7 @@ class PanelActivity : FragmentActivity() {
         }
         start.otworzGo = { go, tytul ->
             val v = go.optString("view")
-            if (v == "articles" || !start.otworzNatywnie(v, go.optString("event").ifEmpty { null })) otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
+            if (v == "articles" || go.optBoolean("web") || !start.otworzNatywnie(v, go.optString(if (v == "editor") "postId" else "event").ifEmpty { null })) otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
         }
         korzen = FrameLayout(this).apply {
             setBackgroundColor(granat)

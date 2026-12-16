@@ -23,4 +23,9 @@ adb exec-out screencap -p > "$WYJSCIE/panel-studio.png" && echo "zrzut: panel-st
 adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran artykuly
 sleep 12
 adb exec-out screencap -p > "$WYJSCIE/panel-artykuly.png" && echo "zrzut: panel-artykuly"
+# Edytor artykułu (natywny)
+adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran edytor
+sleep 12
+adb exec-out screencap -p > "$WYJSCIE/panel-edytor.png" && echo "zrzut: panel-edytor"
+adb logcat -d | grep -q "TRESC-BEZ-ZMIAN" && echo "edytor: treść bez zmian" || echo "::error::Edytor Panelu zmienia nietknięty artykuł"
 adb logcat -d | grep -E "AndroidRuntime|pl.tvml.panel" | tail -40 > "$WYJSCIE/panel-tvml-logcat.txt" || true

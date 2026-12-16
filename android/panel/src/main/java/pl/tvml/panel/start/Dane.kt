@@ -53,18 +53,30 @@ class StartStan(private val kontekst: Context) {
     /** Natywna lista artykułów zamiast zakładki panelu; zostaje otwarta pod edytorem. */
     var artykuly by mutableStateOf(false)
     internal var artykulyStan = ArtykulyStan()
+    /** Natywny edytor (Edytor.kt); zamyka się dopiero po pytaniu o niezapisane zmiany. */
+    internal var edytor by mutableStateOf<EdytorStan?>(null)
+    internal var edytorPytaj by mutableStateOf(false)
+    fun edytuj(id: Int) { edytorPytaj = false; edytor = EdytorStan(id) }
+    /** Przejście gdzie indziej (pasek na dole, Wstecz): true = można iść dalej. */
+    fun zostawEdytor(): Boolean {
+        val e = edytor ?: return true
+        if (e.zmienione) { edytorPytaj = true; return false }
+        edytor = null
+        return true
+    }
     /** Natywne Komentarze, Kontakt, Wydarzenia, Ogłoszenia (Sprawy.kt); null = zamknięte. */
     internal var sprawy by mutableStateOf<SprawyStan?>(null)
 
     /** Otwiera dział natywnie; false = nie ma go jeszcze natywnie i otwiera się w panelu. */
     fun otworzNatywnie(v: String, pozycja: String? = null): Boolean {
         if (v == "articles") { sprawy = null; artykuly = true; return true }
+        if (v == "editor") { edytuj(pozycja?.toIntOrNull() ?: 0); return true }
         val d = DzialSpraw.z(v) ?: return false
         artykuly = false
         sprawy = SprawyStan(d, pozycja)
         return true
     }
-    fun zamknijNatywne() { artykuly = false; sprawy = null }
+    fun zamknijNatywne() { artykuly = false; sprawy = null; edytor = null }
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
     /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */

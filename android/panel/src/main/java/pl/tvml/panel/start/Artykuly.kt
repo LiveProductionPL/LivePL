@@ -60,7 +60,7 @@ import java.util.Locale
 
 // Artykuły natywnie (Karol 16.12.2026), jak EkranArtykulow.swift: te same zapytania co zakładka Artykuły w panelu.
 // user-posts (lista i „Usunięte”), post-detail DELETE (kosz na 30 dni), post-restore. Uprawnienia sprawdza serwer.
-// Pisanie i publikacja na razie w edytorze panelu, który otwiera się po stuknięciu artykułu.
+// Pisanie i publikacja: Edytor.kt.
 
 internal class Artykul(j: JSONObject) {
     val id = j.optInt("id")
@@ -209,8 +209,8 @@ internal fun EkranArtykulow(stan: StartStan, s: Sesja, wstecz: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { DuzyTytul("Artykuły", wstecz) }
-            s.widok("editor")?.let { e ->
-                Box(Modifier.size(56.dp).clickable { stan.otworz("editor", Katalog.nazwa(e)) }, contentAlignment = Alignment.Center) {
+            if (s.widok("editor") != null) {
+                Box(Modifier.size(56.dp).clickable { stan.edytuj(0) }, contentAlignment = Alignment.Center) {
                     Icon(Katalog.wektor("pencil"), "Nowy artykuł", tint = Kolory.zloty, modifier = Modifier.size(24.dp))
                 }
             }
@@ -250,7 +250,7 @@ internal fun EkranArtykulow(stan: StartStan, s: Sesja, wstecz: () -> Unit) {
                 Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Text(t, color = Kolory.tekst2, fontSize = 17.sp) }
             }
             items(widoczne, key = { it.id }) { a ->
-                Wiersz(a, edytuj = { stan.otworzGo(JSONObject().put("view", "editor").put("postId", a.id).put("status", a.status), "Artykuł") },
+                Wiersz(a, edytuj = { stan.edytuj(a.id) },
                     usun = { doUsuniecia = a }, przywroc = { zakres.launch { m.przywroc(a, s, false) } })
             }
             if (m.filtr != FiltrArtykulow.USUNIETE && m.moznaStarsze) item {

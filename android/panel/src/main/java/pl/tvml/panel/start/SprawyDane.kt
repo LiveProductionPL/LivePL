@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -17,11 +18,24 @@ import java.util.Locale
 // Natywne działy „do sprawdzenia”: Komentarze, Kontakt, Wydarzenia, Ogłoszenia (Karol 16.12.2026: cały panel natywnie),
 // jak SprawyDane.swift. Zapytania i uprawnienia te same co w panelu (serwer pilnuje ról).
 
-internal class BladPanelu(val kod: Int, tresc: String) : Exception(tresc)
+internal class BladPanelu(val kod: Int, tresc: String, val dane: JSONObject? = null) : Exception(tresc)
 
 internal object PanelApi {
     /** `adres` po https://tvml.pl/. Z `dane` idzie POST z JSON. */
-    suspend fun zapytaj(adres: String, s: Sesja, dane: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun zapytaj(adres: String, s: Sesja, dane: JSONObject? = null): JSONObject {
+        val (kod, t) = surowe(adres, s, dane)
+        val j = runCatching { JSONObject(t) }.getOrNull()
+        // Pojedynczy wpis (post-detail) przychodzi bez pola „success”.
+        if (kod !in 200..299 || j == null || !j.optBoolean("success", j.has("id")))
+            throw BladPanelu(kod, j?.optString("message").orEmpty().ifEmpty { "Panel nie odpowiada. Spróbuj za chwilę." }, j)
+        return j
+    }
+
+    /** Lista na najwyższym poziomie (autorzy, tagi). */
+    suspend fun lista(adres: String, s: Sesja): JSONArray =
+        surowe(adres, s, null).let { (kod, t) -> if (kod in 200..299) runCatching { JSONArray(t) }.getOrNull() else null } ?: JSONArray()
+
+    private suspend fun surowe(adres: String, s: Sesja, dane: JSONObject?): Pair<Int, String> = withContext(Dispatchers.IO) {
         val c = URL("https://tvml.pl/$adres").openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 60000
@@ -37,10 +51,7 @@ internal object PanelApi {
             }
             val kod = c.responseCode
             val t = (if (kod in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-            val j = runCatching { JSONObject(t) }.getOrNull()
-            if (kod !in 200..299 || j == null || !j.optBoolean("success"))
-                throw BladPanelu(kod, j?.optString("message").orEmpty().ifEmpty { "Panel nie odpowiada. Spróbuj za chwilę." })
-            j
+            kod to t
         } finally { c.disconnect() }
     }
 
