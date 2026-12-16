@@ -1,6 +1,6 @@
 // Artykuły natywnie (Karol 16.12.2026: cała aplikacja, nie tylko Studio). Te same zapytania co zakładka Artykuły w panelu:
 // user-posts (lista i „Usunięte”), post-detail DELETE (do kosza na 30 dni) i post-restore. Uprawnienia sprawdza serwer.
-// Pisanie i publikacja na razie w edytorze panelu, który otwiera się po stuknięciu artykułu.
+// Pisanie i publikacja: EkranEdytora.swift.
 import SwiftUI
 
 struct Artykul: Identifiable, Hashable {
@@ -195,6 +195,7 @@ struct EkranArtykulow: View {
     @ObservedObject var m: ArtykulyModel
     let sesja: Sesja
     @State private var doUsuniecia: Artykul?
+    @State private var edytor: EdytorArtykuluModel?
 
     var body: some View {
         NavigationStack {
@@ -242,7 +243,7 @@ struct EkranArtykulow: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Zamknij") { panel.artykuly = false } }
                 if sesja.widok("editor") != nil {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { panel.zArtykulow { panel.otworz("editor", tytul: "Nowy artykuł") } } label: { Image(systemName: "square.and.pencil") }
+                        Button { edytor = EdytorArtykuluModel(id: 0, sesja: sesja) } label: { Image(systemName: "square.and.pencil") }
                             .accessibilityLabel("Nowy artykuł")
                     }
                 }
@@ -251,6 +252,13 @@ struct EkranArtykulow: View {
         .tint(Kolory.zloty)
         .preferredColorScheme(.dark)
         .task { await m.wczytaj(sesja) }
+        .fullScreenCover(item: $edytor, onDismiss: { Task { await m.wczytaj(sesja) } }) { e in
+            EkranEdytora(m: e) { go in
+                edytor = nil
+                panel.zArtykulow { panel.otworzGo(go, tytul: "Artykuł") }
+            }
+            .environmentObject(panel)
+        }
         .onChange(of: m.filtr) { _, _ in m.usuniety = nil; Task { await m.wczytaj(sesja) } }
         .onChange(of: m.szukaj) { _, t in if t.count > 1, m.filtr != .usuniete { Task { await m.wszystkie(sesja) } } }
         .confirmationDialog("Przenieść do Usuniętych?", isPresented: Binding(get: { doUsuniecia != nil }, set: { if !$0 { doUsuniecia = nil } }),
@@ -271,7 +279,7 @@ struct EkranArtykulow: View {
     }
 
     private func edytuj(_ a: Artykul) {
-        panel.zArtykulow { panel.otworzGo(["view": "editor", "postId": a.id, "status": a.status], tytul: "Artykuł") }
+        edytor = EdytorArtykuluModel(id: a.id, sesja: sesja)
     }
 
     @ViewBuilder private func wiersz(_ a: Artykul) -> some View {

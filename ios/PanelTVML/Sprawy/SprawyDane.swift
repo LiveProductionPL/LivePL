@@ -5,6 +5,8 @@ import SwiftUI
 struct BladPanelu: LocalizedError {
     let kod: Int
     let tresc: String
+    /// Cała odpowiedź serwera (edytor czyta z niej braki i konflikt wersji).
+    var dane: [String: Any]?
     var errorDescription: String? { tresc }
 }
 
@@ -25,10 +27,22 @@ enum PanelApi {
         let (d, o) = try await URLSession.shared.data(for: r)
         let kod = (o as? HTTPURLResponse)?.statusCode ?? 0
         let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
-        guard (200..<300).contains(kod), (j["success"] as? Bool) == true else {
-            throw BladPanelu(kod: kod, tresc: j["message"] as? String ?? "Panel nie odpowiada. Spróbuj za chwilę.")
+        // Pojedynczy wpis (post-detail) przychodzi bez pola „success”.
+        guard (200..<300).contains(kod), (j["success"] as? Bool) ?? (j["id"] != nil) else {
+            throw BladPanelu(kod: kod, tresc: j["message"] as? String ?? "Panel nie odpowiada. Spróbuj za chwilę.", dane: j)
         }
         return j
+    }
+
+    /// Lista na najwyższym poziomie (autorzy, tagi); przy błędzie pusta.
+    static func lista(_ adres: String, _ s: Sesja) async -> [[String: Any]] {
+        var r = URLRequest(url: URL(string: "https://tvml.pl/" + adres)!)
+        r.timeoutInterval = 30
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue(s.token, forHTTPHeaderField: "X-TVML-Auth")
+        r.setValue(s.id, forHTTPHeaderField: "X-TVML-User-ID")
+        guard let (d, _) = try? await URLSession.shared.data(for: r) else { return [] }
+        return (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] ?? []
     }
 
     static func opis(_ e: Error) -> String {

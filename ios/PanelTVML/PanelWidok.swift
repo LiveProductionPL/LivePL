@@ -52,6 +52,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var sprawy: DzialSpraw?
     var sprawaNaPoczatek: String?
     let artykulyModel = ArtykulyModel()
+    /// Natywny edytor otwarty spoza listy artykułów (skrót, „Do zrobienia”).
+    @Published var edytor: EdytorArtykuluModel?
     private var wrocDoArtykulow = false
 
     func zArtykulow(_ co: () -> Void) {
@@ -101,7 +103,10 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         webView.isInspectable = true
         #endif
         #if DEBUG
-        if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; artykuly = PrzykladDoZrzutow.artykuly; return }
+        if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; artykuly = PrzykladDoZrzutow.artykuly
+            if PrzykladDoZrzutow.edytor, let s = sesja { edytor = EdytorArtykuluModel(id: 1, sesja: s) }
+            return
+        }
         #endif
         webView.load(URLRequest(url: Panel.start))
     }
@@ -183,6 +188,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         if v == "studio-rolek" { studio = true; return }
         if v == "articles" { artykuly = true; return }
+        if v == "editor", let s = sesja { edytor = EdytorArtykuluModel(id: 0, sesja: s); return }
         if let d = DzialSpraw(rawValue: v) { sprawaNaPoczatek = nil; sprawy = d; return }
         otworzWWW(v, tytul: tytul)
     }
@@ -219,6 +225,10 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func otworzGo(_ go: [String: Any], tytul: String) {
         if (go["view"] as? String) == "studio-rolek" { studio = true; return }
+        if (go["view"] as? String) == "editor", go["web"] == nil, let s = sesja {
+            edytor = EdytorArtykuluModel(id: Int(Sprawa.t(go["postId"])) ?? 0, sesja: s)
+            return
+        }
         if let d = DzialSpraw(rawValue: go["view"] as? String ?? "") {
             sprawaNaPoczatek = go["event"].map { Sprawa.t($0) }
             sprawy = d
@@ -440,6 +450,13 @@ struct PanelWidok: View {
         }
         .fullScreenCover(isPresented: $model.artykuly) {
             if let s = model.sesja { EkranArtykulow(m: model.artykulyModel, sesja: s).environmentObject(model) }
+        }
+        .fullScreenCover(item: $model.edytor) { e in
+            EkranEdytora(m: e) { go in
+                model.edytor = nil
+                model.otworzGo(go, tytul: "Artykuł")
+            }
+            .environmentObject(model)
         }
         .fullScreenCover(item: $model.sprawy) { d in
             if let s = model.sesja { EkranSpraw(d, s, otworz: model.sprawaNaPoczatek).environmentObject(model) }

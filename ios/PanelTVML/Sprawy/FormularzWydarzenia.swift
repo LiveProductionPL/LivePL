@@ -157,7 +157,7 @@ struct FormularzWydarzenia: View {
         if await m.wyslij("tvml-db.php?action=events-save", d) { wroc() } else { blad = m.blad }
     }
 
-    private static func jpeg(_ z: UIImage) -> Data {
+    static func jpeg(_ z: UIImage) -> Data {
         let k = min(1, 2000 / max(z.size.width, z.size.height))
         let r = CGSize(width: z.size.width * k, height: z.size.height * k)
         let f = UIGraphicsImageRendererFormat()

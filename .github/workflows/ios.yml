@@ -80,6 +80,13 @@ jobs:
         timeout-minutes: 12
         run: bash ios/narzedzia/zrzut-panel-studio.sh build/Build/Products/Debug-iphonesimulator/PanelTVML.app zrzuty
 
+      # Edytor, który psuje nietknięte artykuły, nie może wyjść do TestFlight
+      - name: Kontrola edytora Panelu
+        if: contains(github.event.head_commit.message, '[zrzut-panel]')
+        run: |
+          [ -f zrzuty/edytor.txt ] || { echo "::warning::Brak wyniku kontroli edytora"; exit 0; }
+          grep -q TRESC-BEZ-ZMIAN zrzuty/edytor.txt || { cat zrzuty/edytor.txt; exit 1; }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

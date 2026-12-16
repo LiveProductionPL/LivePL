@@ -16,3 +16,12 @@ xcrun simctl terminate "$UDID" "$ID" || true
 SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=artykuly xcrun simctl launch "$UDID" "$ID"
 sleep 12
 xcrun simctl io "$UDID" screenshot "$2/panel-artykuly.png"
+# Edytor artykułu i kontrola, że nietknięta treść wraca co do znaku
+xcrun simctl terminate "$UDID" "$ID" || true
+SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=edytor xcrun simctl launch "$UDID" "$ID"
+sleep 14
+xcrun simctl io "$UDID" screenshot "$2/panel-edytor.png"
+WYNIK="$(xcrun simctl get_app_container "$UDID" "$ID" data)/Documents/edytor.txt"
+cat "$WYNIK" | tee "$2/edytor.txt"
+echo
+grep -q TRESC-BEZ-ZMIAN "$WYNIK" || { echo "::error::Edytor Panelu zmienia nietknięty artykuł"; exit 1; }

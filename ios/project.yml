@@ -370,7 +370,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.PanelTVML
         PRODUCT_NAME: PanelTVML
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.1"
       # Profil tylko dla aplikacji: podany w wierszu poleceń trafiałby też do biblioteki LiveTVML, która profilu nie przyjmuje
       configs:
         Release:

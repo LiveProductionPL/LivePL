@@ -5,6 +5,12 @@ import Foundation
 enum PrzykladDoZrzutow {
     static let wlaczony = ProcessInfo.processInfo.environment["PANEL_PODGLAD"] == "1"
     static let artykuly = ProcessInfo.processInfo.environment["PANEL_EKRAN"] == "artykuly"
+    static let edytor = ProcessInfo.processInfo.environment["PANEL_EKRAN"] == "edytor"
+    static let artykul: [String: Any] = [
+        "id": 1, "title": "Jarmark na Rynku w Lesznie potrwa do niedzieli", "status": "draft", "author": "redakcja", "authorDisplayName": "Redakcja",
+        "tags": "Leszno, jarmark", "categories": ["Leszno"],
+        "content": "<p><strong>Na leszczyńskim Rynku stanęło kilkadziesiąt stoisk.</strong> Jarmark potrwa do niedzieli.</p>\n<h2>Co w programie</h2><ul><li>występy szkół</li><li>warsztaty <a href=\"https://tvml.pl/\">dla dzieci</a></li></ul>\n<figure><img src=\"https://tvml.pl/assets/img/logo-dzien.png\" alt=\"Logo TVML\"></figure><p>1.&nbsp;stycznia stoiska znikną.<br>Wstęp jest <b>wolny <i>dla</i></b> wszystkich.</p><ol><li>parking</li><li>dojazd</li></ol>\n<p></p>",
+    ]
     static let wpisy = (try? JSONSerialization.jsonObject(with: Data(#"[{"id":1,"title":"Jarmark na Rynku w Lesznie potrwa do niedzieli","status":"publish","categories":["Leszno"],"author":"Redakcja","date":"2026-12-16 09:30:00","views":1240,"link":"https://tvml.pl/","featured_image":"https://tvml.pl/assets/img/logo-dzien.png"},{"id":2,"title":"Skrót meczu Unii Leszno","status":"draft","categories":["Sport"],"author":"Redakcja","date":"2026-12-15 18:05:00","views":0,"link":"","featured_image":""},{"id":3,"title":"Nowy rozkład jazdy autobusów od stycznia. Sprawdzamy, co się zmieni dla pasażerów","status":"pending","categories":["Region"],"author":"Redakcja","date":"2026-12-15 12:00:00","views":0,"link":"","featured_image":""}]"#.utf8))) as? [[String: Any]] ?? []
     static let sesja = try? JSONDecoder().decode(Sesja.self, from: Data(#"{"token":"podglad","imie":"Redakcja TVML","id":"0","widoki":[{"v":"editor","g":"redakcja","n":"Edytor","l":0},{"v":"studio-rolek","g":"wideo","n":"Studio","l":0},{"v":"tydzien","g":"wideo","n":"Tydzień w regionie","l":0},{"v":"karuzela","g":"wideo","n":"Dziś w Lesznie","l":0}]}"#.utf8))
     static let rolki = [
