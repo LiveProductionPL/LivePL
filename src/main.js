@@ -30,6 +30,8 @@ const dostepAI = require('./dostep-ai');
 const wyjatki = require('./wyjatki-certyfikatow');
 const bezpiecznyDns = require('./bezpieczny-dns');
 const tlumacz = require('./tlumacz');
+const samonaprawa = require('./samonaprawa'); // szare okno po awarii procesu grafiki
+const pamiec = require('./pamiec'); // programy zjadające pamięć i ich zamykanie (okienko braku pamięci)
 const fs = require('fs');
 
 const ID_APLIKACJI = 'pl.livepl.przegladarka';
@@ -3119,9 +3121,159 @@ function zakoncz() {
   app.quit();
 }
 
+// ---------------------------------------------------------------- samonaprawa szarego okna
+// Proces grafiki (GPU) padł i nie wstał: okno jest szare, choć LivePL działa (komputer Karola 15.12, brak pamięci).
+// Decyzje są w samonaprawa.js. Sam restart tylko raz na 30 minut i tylko wtedy, gdy pamięci jest dość.
+let naprawaZaplanowana = null;
+let naprawaCzekaNaOkno = false;
+let pytanieONaprawie = false;
+let ostatniePytanieONaprawie = 0;
+let ostatniRestartPaska = 0;
+
+// Chromium nie zawsze zauważa, że proces grafiki zniknął: w teście 16.12 zabity proces został na liście
+// getAppMetrics z martwym numerem, bez zdarzenia child-process-gone i bez ponownego uruchomienia (jak u Karola).
+// Dlatego sprawdzamy też, czy ten proces naprawdę żyje.
+function jestProcesGrafiki() {
+  // test: LIVEPL_TEST_BEZ_GRAFIKI=1 udaje, że proces grafiki nie wrócił (C:\claude\robocze\samonaprawa-test)
+  if (process.env.LIVEPL_TEST_BEZ_GRAFIKI) return false;
+  let gpu;
+  try { gpu = app.getAppMetrics().filter(m => m.type === 'GPU'); } catch { return true; }
+  return gpu.some((m) => {
+    try { process.kill(m.pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+  });
+}
+
+// co 30 s: dwa razy z rzędu bez żywego procesu grafiki przy widocznym oknie = szare okno.
+// Tylko gdy wcześniej był żywy (system bez osobnego procesu grafiki nie dostanie fałszywego alarmu).
+let strazGrafiki = null;
+let bezGrafiki = 0;
+let grafikaBylaZywa = false;
+function pilnujGrafiki() {
+  clearInterval(strazGrafiki);
+  setTimeout(() => { if (process.env.LIVEPL_TEST_BEZ_GRAFIKI || jestProcesGrafiki()) grafikaBylaZywa = true; }, 3000);
+  strazGrafiki = setInterval(() => {
+    if (wychodzimy || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    if (jestProcesGrafiki()) { bezGrafiki = 0; grafikaBylaZywa = true; return; }
+    if (!grafikaBylaZywa || ++bezGrafiki < 2) return;
+    bezGrafiki = 0;
+    naprawObraz(brakPamieciKomputera());
+  }, 30000);
+}
+
+function brakPamieciKomputera() {
+  try { return samonaprawa.brakPamieci(process.getSystemMemoryInfo()); } catch { return null; }
+}
+
+function zaplanujSprawdzenieGrafiki() {
+  clearTimeout(naprawaZaplanowana);
+  naprawaZaplanowana = setTimeout(sprawdzGrafike, samonaprawa.CZEKAJ_NA_GRAFIKE);
+}
+
+function sprawdzGrafike() {
+  naprawaZaplanowana = null;
+  if (wychodzimy || jestProcesGrafiki()) return;
+  // schowane okno nic nie rysuje, więc Chromium mógł jeszcze nie wznowić grafiki: sprawdzimy po pokazaniu
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) { naprawaCzekaNaOkno = true; return; }
+  naprawObraz(brakPamieciKomputera());
+}
+
+function poPokazaniuOkna() {
+  if (!naprawaCzekaNaOkno) return;
+  naprawaCzekaNaOkno = false;
+  zaplanujSprawdzenieGrafiki();
+}
+
+async function naprawObraz(brak) {
+  if (wychodzimy) return;
+  const co = samonaprawa.decyzja({ brakPamieci: brak, ostatniaNaprawa: ustawienia.samonaprawa });
+  if (co === 'restart') {
+    ustawienia.samonaprawa = Date.now();
+    ustawienia.samonaprawaKomunikat = true; // po starcie zapis na pasku, że to był restart z naprawy
+    zapiszUstawieniaTeraz();
+    uruchomPonownie();
+    return;
+  }
+  if (pytanieONaprawie || Date.now() - ostatniePytanieONaprawie < samonaprawa.PRZERWA_MIEDZY_PYTANIAMI) return;
+  pytanieONaprawie = true;
+  ostatniePytanieONaprawie = Date.now();
+  if (co === 'pamiec') {
+    try { await oknoBrakuPamieci(); } catch { /* zostaje szare okno jak dotąd */ } finally { pytanieONaprawie = false; }
+    return;
+  }
+  const t = samonaprawa.komunikat(co);
+  try {
+    // okienko systemu bez rodzica: rysuje je system, więc widać je także przy szarym oknie
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', title: 'LivePL', message: t.message, detail: t.detail,
+      buttons: ['Uruchom LivePL ponownie', 'Później'], defaultId: 0, cancelId: 1, noLink: true
+    });
+    if (response === 0) {
+      ustawienia.samonaprawa = Date.now();
+      zapiszUstawieniaTeraz();
+      uruchomPonownie();
+    }
+  } catch { /* okienko się nie pokazało: zostaje szare okno jak dotąd */ } finally {
+    pytanieONaprawie = false;
+  }
+}
+
+// Brak pamięci: lista programów, które zajmują jej najwięcej, z przyciskami „Zamknij …”, a po każdym
+// zamknięciu lista od nowa (Karol 16.12: „Tak, z zamykaniem”). Okienko systemu (TaskDialog) rysuje Windows,
+// więc działa także przy szarym oknie. Enter = „Uruchom LivePL ponownie”, nigdy zamknięcie cudzego programu.
+async function oknoBrakuPamieci() {
+  for (let runda = 0; runda < 8 && !wychodzimy; runda++) {
+    const brak = brakPamieciKomputera();
+    let lista = [];
+    if (brak !== false) {
+      try { lista = await pamiec.programyZjadajacePamiec(); } catch { lista = []; }
+    }
+    const t = samonaprawa.komunikat(brak === false ? 'pamiec-ok' : 'pamiec', lista.length > 0);
+    const przyciski = [...lista.map(p => `Zamknij ${p.nazwa} (${pamiec.rozmiar(p.bajty)})`), 'Uruchom LivePL ponownie', 'Później'];
+    const restart = lista.length, pozniej = lista.length + 1;
+    // bez rodzica, jak w naprawObraz: tak sprawdzone przy martwym procesie grafiki (16.12).
+    // Z listą: duże przyciski jeden pod drugim (5 przycisków w rzędzie byłoby za szerokie).
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', title: 'LivePL', message: t.message, detail: t.detail,
+      buttons: przyciski, defaultId: restart, cancelId: pozniej, noLink: lista.length === 0
+    });
+    if (response === pozniej || response < 0 || response > pozniej) return;
+    if (response === restart) {
+      ustawienia.samonaprawa = Date.now();
+      zapiszUstawieniaTeraz();
+      uruchomPonownie();
+      return;
+    }
+    const p = lista[response];
+    if (await pamiec.zamknij(p)) continue;
+    const odp = await dialog.showMessageBox({
+      type: 'warning', title: 'LivePL', message: `${p.nazwa} nadal działa`,
+      detail: 'Program mógł schować się przy zegarze albo czeka na odpowiedź, na przykład czy zapisać zmiany. '
+        + 'Zamknąć go na siłę? Niezapisana praca w tym programie przepadnie.',
+      buttons: ['Zamknij na siłę', 'Zostaw'], defaultId: 1, cancelId: 1, noLink: true
+    });
+    if (odp.response === 0 && await pamiec.zamknijNaSile(p)) {
+      await dialog.showMessageBox({
+        type: 'info', title: 'LivePL', message: `Nie udało się zamknąć programu ${p.nazwa}`,
+        detail: 'Zamknij go sam, na przykład w Menedżerze zadań (Ctrl+Shift+Esc).', buttons: ['OK'], noLink: true
+      });
+    }
+  }
+}
+
+// pasek (powłoka) padł: bez niego okno jest puste, więc wczytujemy go od nowa; karty działają dalej
+function poAwariiPaska(e, szczegoly) {
+  if (wychodzimy || szczegoly.reason === 'clean-exit' || !win || win.isDestroyed()) return;
+  if (Date.now() - ostatniRestartPaska < 60000) { naprawObraz(brakPamieciKomputera()); return; }
+  ostatniRestartPaska = Date.now();
+  if (skalaUI !== 1) win.webContents.once('did-finish-load', zastosujSkaleUI);
+  win.webContents.reload();
+  if (brakPamieciKomputera() === true) naprawObraz(true);
+}
+
 let ostatniTooltip = '';
 let ostatniaLiczbaLinux = -1;
-let ostatnieMenuZasobnika = '';
+let ostatnieMenuZasobnika = null; // null: pierwsze menu powstaje zawsze, także bez programów na liście
+let menuZasobnika = null;
 
 // nieprzeczytane razem (pasek zadań, zasobnik, Dock): programy z paska i zwykłe karty pod nimi
 // (Karol, 7.12: „dolne ikony też powinny być wliczane … a nie tylko górne dodane”)
@@ -3147,7 +3299,7 @@ function odswiezZasobnik() {
   const klucz = programy.filter(widoczny).map(p => p.id + ':' + ((karty.get(p.id) || {}).licznik || 0)).join('|');
   if (klucz === ostatnieMenuZasobnika) return;
   ostatnieMenuZasobnika = klucz;
-  tray.setContextMenu(Menu.buildFromTemplate([
+  menuZasobnika = Menu.buildFromTemplate([
     { label: 'Otwórz LivePL', click: pokazOkno },
     { type: 'separator' },
     ...programy.filter(widoczny).map(p => {
@@ -3155,8 +3307,13 @@ function odswiezZasobnik() {
       return { label: ile ? `${p.nazwa} (${ile})` : p.nazwa, click: () => { pokazOkno(); przejdzDo(p.id); } };
     }),
     { type: 'separator' },
+    // Karol 16.12: „nie ma tam opcji zakończ, uruchom ponownie”. Gdy padł proces grafiki, zamiast tego menu
+    // pokazuje się okienko systemu (menuIkonyBezGrafiki w utworzZasobnik).
+    { label: 'O programie LivePL', click: () => { pokazOkno(); pokazPanel('o-programie', { srodek: true }); } },
+    { label: 'Uruchom LivePL ponownie', click: uruchomPonownie },
     { label: 'Zakończ LivePL', click: zakoncz }
-  ]));
+  ]);
+  if (!WIN) tray.setContextMenu(menuZasobnika);
 }
 
 // macOS: liczba nieprzeczytanych na ikonie w Docku, a w menu ikony (prawy przycisk) programy LivePL.
@@ -3247,8 +3404,43 @@ function utworzZasobnik() {
   if (MAC) return odswiezDock();
   tray = new Tray(nativeImage.createFromPath(IKONA));
   tray.setToolTip('LivePL');
-  tray.on('click', pokazOkno);
+  // Karol 16.12: „na ikonie ukrytej menu kontekstowe też powinno być”. Na Windows menu ikony rysuje Chromium,
+  // więc przy martwym procesie grafiki się nie pokazuje. Dlatego menu otwieramy sami (right-click), a bez
+  // grafiki zamiast niego pokazujemy okienko systemu (rysuje je Windows) z tymi samymi najważniejszymi pozycjami.
+  // Linux: menu musi być ustawione na stałe (setContextMenu), zdarzenia right-click tam nie ma.
+  tray.on('click', () => { if (grafikaPadla()) menuIkonyBezGrafiki(); else pokazOkno(); });
+  tray.on('right-click', () => {
+    if (grafikaPadla()) menuIkonyBezGrafiki();
+    else if (menuZasobnika) tray.popUpContextMenu(menuZasobnika);
+  });
   odswiezZasobnik();
+}
+
+// proces grafiki działał, a teraz go nie ma (zob. „samonaprawa szarego okna”)
+function grafikaPadla() {
+  return WIN && grafikaBylaZywa && !jestProcesGrafiki();
+}
+
+let menuBezGrafikiOtwarte = false;
+async function menuIkonyBezGrafiki() {
+  if (menuBezGrafikiOtwarte) return;
+  menuBezGrafikiOtwarte = true;
+  try {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', title: 'LivePL', message: 'LivePL przestał wyświetlać obraz',
+      detail: 'Dlatego zwykłe menu tej ikony się nie pokazało. Uruchom LivePL ponownie, żeby znowu działał. Karty wrócą.',
+      buttons: ['Uruchom LivePL ponownie', 'Zakończ LivePL', 'Anuluj'], defaultId: 0, cancelId: 2
+    });
+    if (response === 0) {
+      ustawienia.samonaprawa = Date.now();
+      zapiszUstawieniaTeraz();
+      uruchomPonownie();
+    } else if (response === 1) {
+      zakoncz();
+    }
+  } catch { /* okienko się nie pokazało */ } finally {
+    menuBezGrafikiOtwarte = false;
+  }
 }
 
 // ---------------------------------------------------------------- okno główne
@@ -3300,6 +3492,9 @@ function utworzOkno() {
   win.once('ready-to-show', () => {
     if (!STARTUJ_W_TLE) win.show();
   });
+  win.on('show', poPokazaniuOkna);
+  win.on('restore', poPokazaniuOkna);
+  win.webContents.on('render-process-gone', poAwariiPaska);
 
   for (const z of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) {
     win.on(z, ulozWidoki);
@@ -4485,6 +4680,16 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(MAC ? menuMaca() : null);
   ikonyWedlugTrybuOdRazu();
   utworzOkno();
+  // proces grafiki padł: jeśli sam nie wróci, okno byłoby szare (zob. sekcja „samonaprawa szarego okna”)
+  app.on('child-process-gone', (e, d) => {
+    if (d.type === 'GPU' && d.reason !== 'clean-exit') zaplanujSprawdzenieGrafiki();
+  });
+  pilnujGrafiki();
+  if (ustawienia.samonaprawaKomunikat) {
+    delete ustawienia.samonaprawaKomunikat;
+    zapiszUstawienia();
+    dodajWiadomosc('LivePL uruchomił się ponownie, bo przestał wyświetlać obraz. Karty wróciły.');
+  }
   utworzZasobnik();
   odswiezSkrot();
   utworzPanel();

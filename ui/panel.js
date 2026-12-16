@@ -560,7 +560,14 @@ function ekranOProgramie() {
   t.append(el('b', '', 'LivePL'), el('small', '', 'Przeglądarka, wersja ' + D.wersja));
   o.append(pic, t);
   f.appendChild(o);
-  for (const [a, b] of [['Silnik LivePL', D.silnik], ['Pobrane pliki', D.folderPobranych], ['Dane programu', D.folderDanych]]) {
+  // Karol 16.12: „Dodaj informacje o autorze” (to samo co w Licencjach i we właściwościach LivePL.exe)
+  for (const [a, b] of [['Autor', 'Karol Kowalski'], ['Wydawca', 'Live Production'], ['Licencja', 'MIT, © ' + new Date().getFullYear() + ' Live Production Karol Kowalski']]) {
+    const l = el('div', 'linia');
+    l.append(el('span', '', a + ': '), el('b', '', b));
+    f.appendChild(l);
+  }
+  f.appendChild(kreska());
+  for (const [a, b] of [['Silnik LivePL', D.silnik],['Pobrane pliki', D.folderPobranych], ['Dane programu', D.folderDanych]]) {
     const l = el('div', 'linia');
     l.append(el('span', '', a + ': '), el('b', '', b));
     f.appendChild(l);
