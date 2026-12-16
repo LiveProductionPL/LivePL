@@ -15,10 +15,13 @@ struct BladAPI: LocalizedError {
 
 final class RolkiAPI {
     let token: String
-    private let adres = URL(string: "https://tvml.pl/tvml-db.php?action=reels")!   // panel ma <base href="/">
+    private let adres: URL   // akcja „reels” (Rolki) albo „montaz” (Lektor)
     static let kawalek = 8 * 1024 * 1024
 
-    init(token: String) { self.token = token }
+    init(token: String, akcja: String = "reels") {
+        self.token = token
+        adres = URL(string: "https://tvml.pl/tvml-db.php?action=" + akcja)!
+    }
 
     private func zadanie() -> URLRequest {
         var r = URLRequest(url: adres)
@@ -92,7 +95,7 @@ final class RolkiAPI {
 
     /// Wysyłka pliku kawałkami po 8 MB (jak panel). Zwraca opis gotowego pliku z serwera.
     func wgraj(id: String, mid: String, plik: URL, nazwa: String, typ: String, dlugosc: Double,
-               postep: @escaping @MainActor (Double) -> Void) async throws -> Media? {
+               dodatkowe: [String: String] = [:], postep: @escaping @MainActor (Double) -> Void) async throws -> Media? {
         let uchwyt = try FileHandle(forReadingFrom: plik)
         defer { try? uchwyt.close() }
         let rozmiar = (try FileManager.default.attributesOfItem(atPath: plik.path)[.size] as? NSNumber)?.intValue ?? 0
@@ -102,10 +105,11 @@ final class RolkiAPI {
             try uchwyt.seek(toOffset: UInt64(nr * Self.kawalek))
             let dane = uchwyt.readData(ofLength: Self.kawalek)
             let koniec = (nr + 1) * Self.kawalek >= rozmiar
-            let pola: [String: String] = [
+            var pola: [String: String] = [
                 "op": "wgraj", "id": id, "mid": mid, "nr": String(nr), "koniec": koniec ? "1" : "0",
                 "nazwa": nazwa, "rozmiar": String(rozmiar), "typ": typ, "dlugosc": String(dlugosc),
             ]
+            pola.merge(dodatkowe) { a, _ in a }
             do {
                 let j = try await multipart(pola, dane)
                 nr += 1; proby = 0

@@ -1,3 +1,2 @@
-Nowe: Wiadomości. Napisz do kogoś z redakcji, do wszystkich albo do Łukasza.
-Telefon da znać, gdy ktoś do Ciebie napisze. O czym ma powiadamiać, ustawisz dzwonkiem w Wiadomościach.
-Powiadomienia nie zasłaniają ekranu, gdy nadajesz na żywo.
+Nowe: Studio, Lektor. Przeczytaj tekst materiału z Montażu i nagraj go telefonem.
+Przed nagraniem telefon sprawdza, czy w pokoju jest cicho. Nagranie samo trafia do montażu.

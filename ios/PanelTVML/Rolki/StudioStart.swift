@@ -64,6 +64,7 @@ struct StudioStart: View {
     @State private var blad: String?
     @State private var otwarta: OtwartaRolka?
     @State private var naZywo = false
+    @State private var lektor = false
     @State private var doUsuniecia: RolkaSkrot?
     @State private var pracuje = false
 
@@ -78,6 +79,7 @@ struct StudioStart: View {
                         kafel("Nowa rolka", "plus", Kolory.zloty, Kolory.naZlotym) { Task { await nowa(ai: false) } }
                         kafel("Montaż AI", "sparkles", Kolory.hex(0x7C3AED), .white) { Task { await nowa(ai: true) } }
                         kafel("Na żywo", "dot.radiowaves.left.and.right", Kolory.czerwony, .white) { naZywo = true }
+                        kafel("Lektor", "mic.fill", Kolory.karta2, .white) { lektor = true }
                     }
                     .disabled(pracuje)
                     Text("Rolki").font(.title3.weight(.bold))
@@ -108,6 +110,9 @@ struct StudioStart: View {
         }
         .fullScreenCover(isPresented: $naZywo) {
             NaZywo(token: token, imie: imie, zamknij: { naZywo = false })
+        }
+        .fullScreenCover(isPresented: $lektor) {
+            LektorLista(token: token, zamknij: { lektor = false })
         }
         .confirmationDialog("Usunąć rolkę?", isPresented: Binding(get: { doUsuniecia != nil }, set: { if !$0 { doUsuniecia = nil } }), titleVisibility: .visible) {
             Button("Usuń „\(doUsuniecia?.tytul ?? "")”", role: .destructive) {
