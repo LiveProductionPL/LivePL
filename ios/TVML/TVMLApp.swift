@@ -38,7 +38,7 @@ struct Glowny: View {
     /// TVML 2.10: zrzut -ekran tydzien -start-przewin tydzien (blok „Tydzień w regionie” w swoim miejscu na Starcie)
     /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
     @State private var blokiZrzutu: [BlokTresci]?
-    /// zrzut -ekran zdjecia: przeglądarka zdjęć z galerii artykułu 57535, na drugim zdjęciu
+    /// zrzut -ekran zdjecia: przeglądarka zdjęć najnowszego artykułu z galerią, na trzecim zdjęciu
     @State private var zdjeciaZrzutu: [ZdjeciePelne] = []
     @State private var przegladZrzutu: WybraneZdjecie?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
@@ -131,10 +131,15 @@ struct Glowny: View {
             case "powiadomienia": m.pokaz(.wiecej); m.otworz(EkranWiecej.powiadomienia)
             case "dostepnosc": m.pokaz(.wiecej); m.otworz(EkranWiecej.dostepnosc)
             case "zdjecia":
-                if let a = await m.artykul(57535) {
-                    zdjeciaZrzutu = BlokTresci.zdjecia(a.bloki)
-                    if zdjeciaZrzutu.count > 1 { przegladZrzutu = WybraneZdjecie(id: zdjeciaZrzutu[1].id) }
-                    else if let z = zdjeciaZrzutu.first { przegladZrzutu = WybraneZdjecie(id: z.id) }
+                // jak po stuknięciu w galerię artykułu: zdjęcie artykułu i galeria (licznik, strzałki, podpis)
+                for kandydat in m.najnowsze.prefix(8) {
+                    guard let a = await m.artykul(kandydat.id) else { continue }
+                    let lista = a.zdjeciaPrzegladarki(tresc: a, bloki: true)
+                    if lista.count > 2 {
+                        zdjeciaZrzutu = lista
+                        przegladZrzutu = WybraneZdjecie(id: lista[2].id)
+                        break
+                    }
                 }
             case "film": m.filmDoOtwarcia = m.filmy.first
             case "pytanie-push": powiadomienia.pytanieStartowe = true

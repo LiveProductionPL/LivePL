@@ -37,27 +37,11 @@ struct ArtykulWidok: View {
     private var wielkosc: CGFloat { 18 }
 
     /// Adres zdjęcia artykułu (ten sam, co w treści, więc to samo zdjęcie nie pojawi się dwa razy).
-    private var idGlownego: String {
-        a.obraz.isEmpty ? "glowne" : (URL(string: a.obraz, relativeTo: Siec.baza)?.absoluteString ?? a.obraz)
-    }
+    private var idGlownego: String { a.idZdjecia }
 
-    /// Zdjęcia do przeglądarki: zdjęcie artykułu, potem zdjęcia i galerie z treści po kolei.
+    /// Zdjęcia do przeglądarki: zdjęcie artykułu, potem zdjęcia i galerie z treści po kolei (PrzegladZdjec.swift).
     private var zdjeciaArtykulu: [ZdjeciePelne] {
-        var lista: [ZdjeciePelne] = []
-        if a.miniatura(1200) != nil {
-            let duze = a.obraz.isEmpty ? a.miniatura(1200) : Siec.obraz(idGlownego, szerokosc: 2000)
-            lista.append(ZdjeciePelne(id: idGlownego, adres: duze, podpis: a.zrodloZdjecia, opis: ""))
-        }
-        if let z = zrodlo, m.wlaczonaJawnie("articleBlocks"), !z.bloki.isEmpty {
-            lista += BlokTresci.zdjecia(z.bloki)
-        } else if let tresc = zrodlo?.tresc {
-            for blok in Html.bloki(tresc) {
-                if case .obraz(let u) = blok {
-                    lista.append(ZdjeciePelne(id: u.absoluteString, adres: Siec.obraz(u.absoluteString, szerokosc: 2000), podpis: "", opis: ""))
-                }
-            }
-        }
-        return ZdjeciePelne.bezPowtorzen(lista)
+        a.zdjeciaPrzegladarki(tresc: zrodlo, bloki: m.wlaczonaJawnie("articleBlocks"))
     }
 
     var body: some View {
@@ -229,6 +213,8 @@ struct ArtykulWidok: View {
                         .sheet(isPresented: $panelTekstu) { PanelTekstu() }
                 }
             }
+            // zrzut: panel „Aa” otwarty (-panel-tekstu YES)
+            .onAppear { if UserDefaults.standard.bool(forKey: "panel-tekstu") { panelTekstu = true } }
             .mierzSzerokosc($szerokosc)
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 let zakres = g.contentSize.height - g.containerSize.height

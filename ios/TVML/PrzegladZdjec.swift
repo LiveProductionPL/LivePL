@@ -41,6 +41,32 @@ extension BlokTresci {
     }
 }
 
+extension Artykul {
+    /// Adres zdjęcia artykułu jako id w przeglądarce (ten sam co w treści, więc to samo zdjęcie nie wejdzie dwa razy).
+    var idZdjecia: String {
+        obraz.isEmpty ? "glowne" : (URL(string: obraz, relativeTo: Siec.baza)?.absoluteString ?? obraz)
+    }
+
+    /// Zdjęcia do przeglądarki: zdjęcie artykułu, potem zdjęcia i galerie z treści po kolei (bloki albo contentHtml).
+    func zdjeciaPrzegladarki(tresc z: Artykul?, bloki: Bool) -> [ZdjeciePelne] {
+        var lista: [ZdjeciePelne] = []
+        if miniatura(1200) != nil {
+            let duze = obraz.isEmpty ? miniatura(1200) : Siec.obraz(idZdjecia, szerokosc: 2000)
+            lista.append(ZdjeciePelne(id: idZdjecia, adres: duze, podpis: zrodloZdjecia, opis: ""))
+        }
+        if let z, bloki, !z.bloki.isEmpty {
+            lista += BlokTresci.zdjecia(z.bloki)
+        } else if let tresc = z?.tresc {
+            for blok in Html.bloki(tresc) {
+                if case .obraz(let u) = blok {
+                    lista.append(ZdjeciePelne(id: u.absoluteString, adres: Siec.obraz(u.absoluteString, szerokosc: 2000), podpis: "", opis: ""))
+                }
+            }
+        }
+        return ZdjeciePelne.bezPowtorzen(lista)
+    }
+}
+
 /// Otwarcie przeglądarki od stukniętego zdjęcia; ekran z przeglądarką (artykuł, podstrona) podaje ją w środowisku.
 struct OtworzZdjecie {
     let akcja: (String) -> Void

@@ -325,7 +325,7 @@ enum Czcionka {
     }
 }
 
-/// Nagłówek Open Sans skalowany jak reszta tekstu; przy „Pogrubionym tekście” o stopień grubszy.
+/// Nagłówek Open Sans skalowany jak reszta tekstu; przy „Pogrubionym tekście” grubszy (Open Sans system sam nie pogrubia).
 struct CzcionkaNaglowka: ViewModifier {
     @ScaledMetric private var rozmiar: CGFloat
     @Environment(\.legibilityWeight) private var czytelnosc
@@ -346,7 +346,6 @@ struct CzcionkaNaglowka: ViewModifier {
 /// rośnie, tak jak w iOS: duże napisy rosną wolniej niż drobne.
 struct SkalowanaCzcionka: ViewModifier {
     @ScaledMetric private var rozmiar: CGFloat
-    @Environment(\.legibilityWeight) private var czytelnosc
     let waga: Font.Weight
 
     init(_ rozmiar: CGFloat, _ waga: Font.Weight) {
@@ -368,19 +367,9 @@ struct SkalowanaCzcionka: ViewModifier {
         }
     }
 
+    // „Pogrubiony tekst” (w aplikacji albo w iPhonie) pogrubia czcionkę systemową sam (cecha legibilityWeight)
     func body(content: Content) -> some View {
-        content.font(.system(size: rozmiar, weight: czytelnosc == .bold ? SkalowanaCzcionka.grubsza(waga) : waga))
-    }
-
-    /// „Pogrubiony tekst” (w aplikacji albo w iPhonie): o stopień grubiej.
-    static func grubsza(_ w: Font.Weight) -> Font.Weight {
-        switch w {
-        case .ultraLight, .thin, .light: return .regular
-        case .regular: return .semibold
-        case .medium, .semibold: return .bold
-        case .bold: return .heavy
-        default: return .black
-        }
+        content.font(.system(size: rozmiar, weight: waga))
     }
 }
 
@@ -401,7 +390,8 @@ extension View {
 enum Barwy {
     static let granat = Color(hex: "#0a1f44")
     static let zloto = Color.tryb(0xe29818, 0xe29818, kontrast: (0x8f5a00, 0xf2b13a))
-    static let tlo = Color.tryb(0xeef1f6, 0x0b1220, kontrast: (0xffffff, 0x000000))
+    // wysoki kontrast w dzień: tło szarsze, żeby białe karty były wyraźnie odcięte
+    static let tlo = Color.tryb(0xeef1f6, 0x0b1220, kontrast: (0xe4e8ef, 0x000000))
     static let karta = Color.tryb(0xffffff, 0x131c2e, kontrast: (0xffffff, 0x0b1220))
     static let tekst = Color.tryb(0x0b1830, 0xe8ecf4, kontrast: (0x000000, 0xffffff))
     static let slaby = Color.tryb(0x4f5a6e, 0xa8b3c8, kontrast: (0x2b3444, 0xd6dce8))
