@@ -53,6 +53,18 @@ class StartStan(private val kontekst: Context) {
     /** Natywna lista artykułów zamiast zakładki panelu; zostaje otwarta pod edytorem. */
     var artykuly by mutableStateOf(false)
     internal var artykulyStan = ArtykulyStan()
+    /** Natywne Komentarze, Kontakt, Wydarzenia, Ogłoszenia (Sprawy.kt); null = zamknięte. */
+    internal var sprawy by mutableStateOf<SprawyStan?>(null)
+
+    /** Otwiera dział natywnie; false = nie ma go jeszcze natywnie i otwiera się w panelu. */
+    fun otworzNatywnie(v: String, pozycja: String? = null): Boolean {
+        if (v == "articles") { sprawy = null; artykuly = true; return true }
+        val d = DzialSpraw.z(v) ?: return false
+        artykuly = false
+        sprawy = SprawyStan(d, pozycja)
+        return true
+    }
+    fun zamknijNatywne() { artykuly = false; sprawy = null }
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
     /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */

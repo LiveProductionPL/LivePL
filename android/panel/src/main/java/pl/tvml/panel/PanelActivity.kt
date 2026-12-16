@@ -257,7 +257,7 @@ class PanelActivity : FragmentActivity() {
             val s = pl.tvml.panel.start.Sesja.z(json ?: "")
             runOnUiThread {
                 if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
-                if (s?.token != start.sesja?.token || s?.id != start.sesja?.id) { start.otwarty = null; start.artykuly = false; start.artykulyStan = pl.tvml.panel.start.ArtykulyStan() }
+                if (s?.token != start.sesja?.token || s?.id != start.sesja?.id) { start.otwarty = null; start.zamknijNatywne(); start.artykulyStan = pl.tvml.panel.start.ArtykulyStan() }
                 // otwarte z kodu QR: zostań na transmisji, także po pierwszym meldunku sesji
                 if (zLinku_czeka && s != null) { start.otwarty = "Studio — Na żywo"; zLinku_czeka = false }
                 start.sesja = s
@@ -481,8 +481,7 @@ class PanelActivity : FragmentActivity() {
 
         start.otworz = { v, tytul ->
             val w = v.replace(Regex("[^\\w-]"), "")
-            if (w == "articles") start.artykuly = true
-            else otworzWPanelu("(function(){var b=document.querySelector('.nav-item[data-view=\"$w\"]');if(b)b.click();else if(window.Router)Router.go('$w');})();", tytul)
+            if (!start.otworzNatywnie(w)) otworzWPanelu("(function(){var b=document.querySelector('.nav-item[data-view=\"$w\"]');if(b)b.click();else if(window.Router)Router.go('$w');})();", tytul)
         }
         start.otworzRolke = { id ->
             start.sesja?.token?.let { t ->
@@ -492,7 +491,8 @@ class PanelActivity : FragmentActivity() {
             }
         }
         start.otworzGo = { go, tytul ->
-            otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
+            val v = go.optString("view")
+            if (v == "articles" || !start.otworzNatywnie(v, go.optString("event").ifEmpty { null })) otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)
         }
         korzen = FrameLayout(this).apply {
             setBackgroundColor(granat)

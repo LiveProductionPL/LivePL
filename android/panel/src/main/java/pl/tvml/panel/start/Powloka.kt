@@ -66,9 +66,9 @@ fun Powloka(stan: StartStan) {
 
     LaunchedEffect(s.id) { stan.wczytajSkroty() }
     LaunchedEffect(s.token) { stan.odswiez(wymus = true) }
-    BackHandler(enabled = stan.artykuly || dzial != null || edycja || karta != Karta.START) {
+    BackHandler(enabled = stan.artykuly || stan.sprawy != null || dzial != null || edycja || karta != Karta.START) {
         when {
-            stan.artykuly -> stan.artykuly = false
+            stan.artykuly || stan.sprawy != null -> stan.zamknijNatywne()
             edycja -> edycja = false
             dzial != null -> dzial = null
             else -> karta = Karta.START
@@ -77,7 +77,9 @@ fun Powloka(stan: StartStan) {
 
     Column(Modifier.fillMaxSize().background(Kolory.tlo)) {
         Box(Modifier.weight(1f)) {
-            if (stan.artykuly) EkranArtykulow(stan, s) { stan.artykuly = false } else when (karta) {
+            val sprawy = stan.sprawy
+            if (sprawy != null) EkranSpraw(sprawy, s) { stan.sprawy = null }
+            else if (stan.artykuly) EkranArtykulow(stan, s) { stan.artykuly = false } else when (karta) {
                 Karta.START -> {
                     val d = dzial?.let { Katalog.dzial(it) }
                     if (d != null) EkranDzialu(stan, s, d, wstecz = { dzial = null })
@@ -94,7 +96,7 @@ fun Powloka(stan: StartStan) {
             if (it == karta && it == Karta.START) dzial = null
             karta = it
             edycja = false
-            stan.artykuly = false
+            stan.zamknijNatywne()
         }
     }
 }
