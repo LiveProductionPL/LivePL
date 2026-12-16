@@ -39,6 +39,7 @@ internal class Znacznik(val tag: String, val nr: Int) : MetricAffectingSpan() {
         if (n == "u" || n == "ins") p.isUnderlineText = true
         if (n == "s" || n == "del") p.isStrikeThruText = true
     }
+    @SuppressLint("WrongConstant") // BOLD i ITALIC wolno łączyć (BOLD_ITALIC)
     private fun styl(p: TextPaint) {
         val st = p.typeface?.style ?: 0
         if (n == "strong" || n == "b") p.typeface = Typeface.create(p.typeface, st or Typeface.BOLD)
@@ -206,8 +207,12 @@ internal class PoleTresci(k: Context, val blok: Blok.Tekst, private val widok: W
         if (x > length()) return
         val i = numerAkapitu(x)
         val z = zakresy(text)[i]
-        if (z.isEmpty() || !lista(rodzaj(text, z.first, z.last + 1)) || PUNKT.containsMatchIn(text.subSequence(z.first, z.last + 1))) return
-        zmien(odczytaj(), i)
+        if (z.isEmpty()) return
+        val o = rodzaj(text, z.first, z.last + 1)
+        if (lista(o) && !PUNKT.containsMatchIn(text.subSequence(z.first, z.last + 1))) { zmien(odczytaj(), i); return }
+        // złączone dwa różne akapity: cały dostaje wygląd pierwszego
+        val rozne = text.getSpans(z.first, z.last + 1, RodzajAkapitu::class.java).any { it.o != o && text.getSpanStart(it) in z && text.getSpanEnd(it) > text.getSpanStart(it) }
+        if (rozne) pokaz(odczytaj(), selectionStart)
     }
 
     /** Nowa zawartość z kursorem na początku akapitu `i` (za punktem listy). */
@@ -220,7 +225,8 @@ internal class PoleTresci(k: Context, val blok: Blok.Tekst, private val widok: W
         widok.zmiana()
     }
 
-    fun ustawRodzaj(o: String) {
+    /** false = w pustym wierszu nie ma czego zmienić. */
+    fun ustawRodzaj(o: String): Boolean {
         val a = numerAkapitu(selectionStart)
         val b = numerAkapitu(selectionEnd)
         val z = zakresy(text)[a]
@@ -229,9 +235,9 @@ internal class PoleTresci(k: Context, val blok: Blok.Tekst, private val widok: W
         val juz = (a..b).all { Tresc.nazwa(l[it].o) == Tresc.nazwa(o) }
         for (i in a..b) l[i] = Akapit(if (juz) "<p>" else o, l[i].k)
         val kursor = (selectionStart - z.first - przed).coerceAtLeast(0)
-        // nagłówek bez tekstu zniknąłby, więc pusty akapit zostaje zwykły
-        if (l[a].k.isEmpty() && !l[a].lista) return
+        if (l[a].k.isEmpty() && !l[a].lista && !juz) return false
         zmien(l, a, kursor)
+        return true
     }
 
     private fun zaznaczone(): IntRange? {

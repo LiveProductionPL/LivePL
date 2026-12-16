@@ -272,7 +272,8 @@ jobs:
 
   play:
     name: Wysyłka do Google Play (test wewnętrzny)
-    needs: [wydanie, start]
+    # budowa = testy i kontrola edytora Panelu na emulatorze: wersja psująca artykuły nie może wyjść
+    needs: [wydanie, start, budowa]
     # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-tvml] TVML,
     # [play-panel] Panel TVML (prywatny, tylko test wewnętrzny redakcji)
     # (każda aplikacja musi już istnieć w Play Console)

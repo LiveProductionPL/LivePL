@@ -96,7 +96,7 @@ internal fun EkranEdytora(stan: StartStan, m: EdytorStan, s: Sesja) {
     LaunchedEffect(m) { while (true) { delay(30_000); if (m.gotowe && podgladEdytora == null) m.odswiezBlokade(s) } }
     LaunchedEffect(m) { while (true) { delay(5_000); m.zapiszKopie(k, s) } }
     LaunchedEffect(wskazowka) { if (wskazowka.isNotEmpty()) { delay(3_000); wskazowka = "" } }
-    DisposableEffect(m) { onDispose { CoroutineScope(Dispatchers.Main).launch { m.zwolnij(s) } } }
+    DisposableEffect(m) { onDispose { m.html(); CoroutineScope(Dispatchers.Main).launch { m.zwolnij(s) } } }
     BackHandler(enabled = zakladka != null) { zakladka = null }
 
     val zdjecieWTresc = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
@@ -154,7 +154,9 @@ internal fun EkranEdytora(stan: StartStan, m: EdytorStan, s: Sesja) {
                     })
                 if (!m.tylkoPodglad) PasekPisania(
                     styl = { tag, nazwy -> if (widok?.aktywne?.przelacz(tag, nazwy) != true) wskazowka = "Najpierw zaznacz tekst" },
-                    rodzaj = { o -> widok?.aktywne?.ustawRodzaj(o) ?: run { wskazowka = "Najpierw stuknij w tekst" } },
+                    rodzaj = { o -> val p = widok?.aktywne
+                        if (p == null) wskazowka = "Najpierw stuknij w tekst"
+                        else if (!p.ustawRodzaj(o)) wskazowka = "Najpierw napisz ten wiersz, potem zmień jego wygląd" },
                     link = {
                         val p = widok?.aktywne
                         if (p == null || (p.selectionStart == p.selectionEnd && p.link() == null)) wskazowka = "Najpierw zaznacz tekst" else linkDo = p
