@@ -400,18 +400,8 @@ struct EkranDzialu: View {
                 Spacer(minLength: 0)
                 if w.l > 0 { Licznik(n: w.l) }
             }
-            HStack(spacing: 8) {
-                Button { panel.otworz(w.v, tytul: "Studio") } label: { Text("Otwórz Studio").frame(maxWidth: .infinity) }
-                    .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
-                Button { panel.naZywo = true } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(Kolory.czerwony).frame(width: 8, height: 8)
-                        Text("Na żywo")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
-            }
+            Button { panel.otworz(w.v, tytul: "Studio") } label: { Text("Otwórz Studio").frame(maxWidth: .infinity) }
+                .buttonStyle(Przycisk(tlo: Kolory.zloty, kolor: Kolory.naZlotym))
         }
         .padding(16)
         .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
