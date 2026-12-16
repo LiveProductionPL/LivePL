@@ -25,6 +25,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +77,10 @@ fun Powloka(stan: StartStan) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Kolory.tlo)) {
+    LaunchedEffect(s.token) { if (s.token != "podglad") stan.aplikacja.odswiez(s) }
+    OkienkaAplikacji(stan.aplikacja, s) { stan.zaktualizuj() }
+
+    CompositionLocalProvider(LokalneZglos provides { stan.zglosProblem() }) { Column(Modifier.fillMaxSize().background(Kolory.tlo)) {
         Box(Modifier.weight(1f)) {
             val sprawy = stan.sprawy
             val edytor = stan.edytor
@@ -103,7 +107,7 @@ fun Powloka(stan: StartStan) {
             edycja = false
             stan.zamknijNatywne()
         }
-    }
+    } }
 }
 
 @Composable
@@ -183,9 +187,13 @@ private fun Przycisk(tekst: String, tlo: Color, kolor: Color, modifier: Modifier
 internal fun DuzyTytul(tytul: String, wstecz: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (wstecz != null) {
-            Row(Modifier.padding(top = 8.dp).clickable(onClick = wstecz), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Katalog.wektor("chevL"), "Wstecz", tint = Kolory.zloty, modifier = Modifier.size(26.dp))
-                Text("Panel", color = Kolory.zloty, fontSize = 17.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable(onClick = wstecz), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Katalog.wektor("chevL"), "Wstecz", tint = Kolory.zloty, modifier = Modifier.size(26.dp))
+                    Text("Panel", color = Kolory.zloty, fontSize = 17.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                LokalneZglos.current?.let { IkonaZglos(it) }
             }
         } else Spacer(Modifier.height(16.dp))
         Text(tytul, color = Kolory.tekst, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -211,6 +219,7 @@ private fun EkranStart(stan: StartStan, s: Sesja, otworzDzial: (String) -> Unit,
                 Text(if (s.pierwszeImie.isEmpty()) "Dzień dobry" else "Dzień dobry, ${s.pierwszeImie}", color = Kolory.tekst2, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text("Panel", color = Kolory.tekst, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
+            IkonaZglos { stan.zglosProblem() }
             Box(Modifier.size(40.dp).clip(CircleShape).background(Kolory.karta2).clickable(onClick = odswiez), contentAlignment = Alignment.Center) {
                 Text(s.inicjaly, color = Kolory.zloty, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -549,7 +558,7 @@ private fun EdycjaSkrotow(stan: StartStan, s: Sesja, gotowe: () -> Unit) {
 
 /** Pasek nad panelem otwartym z natywnego startu: „‹ Panel” wraca do kafli. */
 @Composable
-fun PasekPanelu(tytul: String, wroc: () -> Unit) {
+fun PasekPanelu(tytul: String, zglos: () -> Unit, wroc: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(48.dp).background(Color.Black)) {
         Row(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).clickable(onClick = wroc).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -558,5 +567,6 @@ fun PasekPanelu(tytul: String, wroc: () -> Unit) {
         }
         Text(tytul, color = Kolory.tekst, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp))
+        Box(Modifier.align(Alignment.CenterEnd)) { IkonaZglos(zglos) }
     }
 }

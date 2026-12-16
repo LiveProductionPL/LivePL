@@ -23,6 +23,12 @@ adb exec-out screencap -p > "$WYJSCIE/panel-studio.png" && echo "zrzut: panel-st
 adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran artykuly
 sleep 12
 adb exec-out screencap -p > "$WYJSCIE/panel-artykuly.png" && echo "zrzut: panel-artykuly"
+# Okienko „Jest nowa wersja” i „Zgłoś problem”
+for EKRAN in wersja zglos; do
+  adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran $EKRAN
+  sleep 8
+  adb exec-out screencap -p > "$WYJSCIE/panel-$EKRAN.png" && echo "zrzut: panel-$EKRAN"
+done
 # Edytor artykułu (natywny)
 adb shell am start -W -S -n pl.tvml.panel.debug/pl.tvml.panel.start.PodgladActivity --es ekran edytor
 sleep 12

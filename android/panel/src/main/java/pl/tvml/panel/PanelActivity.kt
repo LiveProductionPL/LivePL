@@ -43,11 +43,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import kotlinx.coroutines.launch
 
 /**
  * Panel TVML: panel tvml.pl/app/panel/ w WebView na cały ekran (jak PanelWidok.swift na iPhonie).
@@ -191,7 +193,7 @@ class PanelActivity : FragmentActivity() {
         val wys = (48 * resources.displayMetrics.density).toInt()
         if (zalogowany && powloka == null) {
             val p = androidx.compose.ui.platform.ComposeView(this).apply {
-                setContent { start.otwarty?.let { t -> pl.tvml.panel.start.PasekPanelu(t) { wrocDoStartu() } } }
+                setContent { start.otwarty?.let { t -> pl.tvml.panel.start.PasekPanelu(t, zglos = { start.zglosProblem() }) { wrocDoStartu() } } }
             }
             val w = androidx.compose.ui.platform.ComposeView(this).apply {
                 setBackgroundColor(Color.BLACK)
@@ -235,6 +237,7 @@ class PanelActivity : FragmentActivity() {
     private fun ustawNaZywo(wl: Boolean) {
         if (wl == naZywo) return
         naZywo = wl
+        zaslonOkienka()
         if (wl) cisza.wlacz() else cisza.oddaj()
         // pociągnięcie w dół przeładowałoby stronę w środku transmisji
         odswiez.isEnabled = !wl
@@ -315,6 +318,7 @@ class PanelActivity : FragmentActivity() {
             runOnUiThread {
                 // tylko z panelu na tvml.pl
                 if (android.net.Uri.parse(web.url ?: "").host?.endsWith("tvml.pl") != true) return@runOnUiThread
+                if (!start.aplikacja.wolno("studio-rolek")) return@runOnUiThread rolkaWPanelu(id)
                 studioRolek.launch(android.content.Intent(this@PanelActivity, pl.tvml.panel.rolki.RolkaActivity::class.java)
                     .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID, id)
                     .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_TOKEN, token))
@@ -322,13 +326,48 @@ class PanelActivity : FragmentActivity() {
         }
     }
 
+    /** Wyłącznik „Studio” w panelu: rolka otwiera się w edytorze panelu zamiast w natywnym. */
+    private fun rolkaWPanelu(id: String) {
+        val czyste = id.replace(Regex("[^\\w-]"), "")
+        web.evaluateJavascript("window.PanelStudioRolek&&PanelStudioRolek.otworzWPrzegladarce&&PanelStudioRolek.otworzWPrzegladarce('$czyste')", null)
+    }
+
+    /** Okienka aplikacji nie mogą zasłonić blokady ani transmisji. */
+    private fun zaslonOkienka() { start.aplikacja.zaslon = naZywo || blokada.visibility == View.VISIBLE }
+
+    /** To, co widać na ekranie, do zgłoszenia problemu; zostaje w pamięci, dopóki ktoś nie stuknie „Wyślij”. */
+    private fun zglosZeZrzutem() {
+        if (korzen.width == 0 || korzen.height == 0) return start.aplikacja.zglos(null)
+        val obraz = android.graphics.Bitmap.createBitmap(korzen.width, korzen.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val miejsce = IntArray(2).also { korzen.getLocationInWindow(it) }
+        val okno = android.graphics.Rect(miejsce[0], miejsce[1], miejsce[0] + korzen.width, miejsce[1] + korzen.height)
+        runCatching {
+            android.view.PixelCopy.request(window, okno, obraz, { wynik ->
+                start.aplikacja.zglos(obraz.takeIf { wynik == android.view.PixelCopy.SUCCESS })
+            }, android.os.Handler(mainLooper))
+        }.onFailure { start.aplikacja.zglos(null) }
+    }
+
+    /** „Zaktualizuj” w okienku: aktualizacja w aplikacji, a gdy Google Play jeszcze jej nie widzi, strona w sklepie. */
+    private fun zaktualizuj() {
+        val sklep = {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=pl.tvml.panel"))) }
+                .onFailure { Toast.makeText(this, "Otwórz Google Play i zaktualizuj Panel TVML.", Toast.LENGTH_LONG).show() }
+        }
+        aktualizacje.appUpdateInfo.addOnSuccessListener { info ->
+            if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE || !info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) sklep()
+            else runCatching {
+                aktualizacje.startUpdateFlowForResult(info, oknoAktualizacji, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
+            }.onFailure { sklep() }
+        }.addOnFailureListener { sklep() }
+    }
+
+    /** Dokańcza rozpoczętą aktualizację. O nowej wersji mówi panel (StanAplikacji.kt): najpierw próba, potem wszyscy. */
     private fun sprawdzAktualizacje() {
         if (naZywo) return // aktualizacja nie może przerwać transmisji
+        start.sesja?.let { s -> lifecycleScope.launch { start.aplikacja.odswiez(s) } }
         aktualizacje.appUpdateInfo.addOnSuccessListener { info ->
-            val dostepna = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
-            val przerwana = info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
-            if (dostepna || przerwana) {
+            if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
                 runCatching {
                     aktualizacje.startUpdateFlowForResult(info, oknoAktualizacji, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
                 }
@@ -353,6 +392,7 @@ class PanelActivity : FragmentActivity() {
 
     private fun pokazBlokade(tak: Boolean) {
         blokada.visibility = if (tak) View.VISIBLE else View.GONE
+        zaslonOkienka()
         if (!tak) komunikatBlokady.text = ""
     }
 
@@ -483,8 +523,13 @@ class PanelActivity : FragmentActivity() {
             val w = v.replace(Regex("[^\\w-]"), "")
             if (!start.otworzNatywnie(w)) otworzWPanelu("(function(){var b=document.querySelector('.nav-item[data-view=\"$w\"]');if(b)b.click();else if(window.Router)Router.go('$w');})();", tytul)
         }
+        start.zaktualizuj = { zaktualizuj() }
+        start.zglosProblem = { zglosZeZrzutem() }
         start.otworzRolke = { id ->
-            start.sesja?.token?.let { t ->
+            if (!start.aplikacja.wolno("studio-rolek")) {
+                start.otworz("studio-rolek", "Studio")
+                web.postDelayed({ rolkaWPanelu(id) }, 800)
+            } else start.sesja?.token?.let { t ->
                 studioRolek.launch(Intent(this, pl.tvml.panel.rolki.RolkaActivity::class.java)
                     .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID, id)
                     .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_TOKEN, t))

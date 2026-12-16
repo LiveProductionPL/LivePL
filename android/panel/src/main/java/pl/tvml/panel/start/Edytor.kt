@@ -127,6 +127,7 @@ internal fun EkranEdytora(stan: StartStan, m: EdytorStan, s: Sesja) {
                         if (m.id > 0) poz("Wcześniejsze wersje") { schowajKlawiature(k, widok); zakladka = Zakladka.HISTORIA }
                         if (m.statusNaSerwerze == "publish" && m.adres.startsWith("https://"))
                             poz("Zobacz na stronie") { runCatching { k.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.adres))) } }
+                        poz("Zgłoś problem") { schowajKlawiature(k, widok); stan.zglosProblem() }
                         // AI, social media, tłumaczenia i uwagi są na razie w edytorze panelu.
                         if (m.id > 0) poz("Więcej w panelu (AI, social)") {
                             if (m.zmienione) wskazowka = "Najpierw zapisz zmiany" else {

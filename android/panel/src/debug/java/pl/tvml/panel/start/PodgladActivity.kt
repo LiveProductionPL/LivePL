@@ -27,6 +27,8 @@ class PodgladActivity : ComponentActivity() {
         val stan = StartStan(this).apply {
             artykuly = intent.getStringExtra("ekran") == "artykuly"
             if (intent.getStringExtra("ekran") == "edytor") edytuj(1)
+            if (intent.getStringExtra("ekran") == "wersja") aplikacja.nowa = WersjaAplikacji(999, "1.3", "Szybszy edytor.\nKomentarze akceptujesz jednym dotknięciem.\nPoprawiona ostrość kamery.", false)
+            if (intent.getStringExtra("ekran") == "zglos") aplikacja.zglos(android.graphics.BitmapFactory.decodeResource(resources, android.R.drawable.ic_menu_gallery))
             sesja = Sesja("podglad", "Redakcja TVML", "0", listOf(
                 WidokPanelu("editor", "redakcja", "Edytor", 0), WidokPanelu("studio-rolek", "wideo", "Studio", 0),
                 WidokPanelu("tydzien", "wideo", "Tydzień w regionie", 0), WidokPanelu("karuzela", "wideo", "Dziś w Lesznie", 0)))

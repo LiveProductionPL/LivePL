@@ -280,9 +280,15 @@ jobs:
     if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-tvml]') || contains(github.event.head_commit.message, '[play-panel]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # id-token: budowa przedstawia się panelowi tvml.pl podpisem GitHuba (android/narzedzia/zglos-wersje.sh)
+    permissions:
+      contents: read
+      id-token: write
     env:
       PLAY_KONTO_USLUGI: ${{ secrets.PLAY_KONTO_USLUGI }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Klucz konta usługi
         run: |
           if [ -z "$PLAY_KONTO_USLUGI" ]; then
@@ -341,3 +347,8 @@ jobs:
           releaseFiles: wydanie/Panel-TVML-${{ github.run_number }}.aab
           track: internal
           status: completed
+
+      - name: Panel TVML — jest nowa wersja
+        if: contains(github.event.head_commit.message, '[play-panel]')
+        continue-on-error: true
+        run: bash android/narzedzia/zglos-wersje.sh ${{ github.run_number }}

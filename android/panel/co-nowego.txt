@@ -1,0 +1,3 @@
+Gdy wyjdzie poprawka, aplikacja sama o tym powie i ją zainstaluje.
+Coś nie działa? Stuknij dymek u góry i napisz jedno zdanie. Zrzut ekranu dodamy sami.
+Artykuły napiszesz i poprawisz bez otwierania przeglądarki.

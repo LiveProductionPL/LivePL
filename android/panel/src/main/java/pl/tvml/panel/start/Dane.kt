@@ -56,7 +56,20 @@ class StartStan(private val kontekst: Context) {
     /** Natywny edytor (Edytor.kt); zamyka się dopiero po pytaniu o niezapisane zmiany. */
     internal var edytor by mutableStateOf<EdytorStan?>(null)
     internal var edytorPytaj by mutableStateOf(false)
-    fun edytuj(id: Int) { edytorPytaj = false; edytor = EdytorStan(id) }
+    /** Nowa wersja, „Co nowego”, wyłączniki funkcji i zgłoszenia (StanAplikacji.kt). */
+    val aplikacja = StanAplikacji(kontekst)
+    /** Ustawia PanelActivity: aktualizacja z Google Play i „Zgłoś problem” ze zrzutem tego, co widać. */
+    var zaktualizuj: () -> Unit = { }
+    var zglosProblem: () -> Unit = { aplikacja.zglos(null) }
+
+    fun edytuj(id: Int) {
+        if (!aplikacja.wolno("editor")) {
+            if (id == 0) otworz("editor", "Edytor") else otworzGo(JSONObject().put("view", "editor").put("postId", id).put("web", true), "Artykuł")
+            return
+        }
+        edytorPytaj = false
+        edytor = EdytorStan(id)
+    }
     /** Przejście gdzie indziej (pasek na dole, Wstecz): true = można iść dalej. */
     fun zostawEdytor(): Boolean {
         val e = edytor ?: return true
@@ -69,6 +82,7 @@ class StartStan(private val kontekst: Context) {
 
     /** Otwiera dział natywnie; false = nie ma go jeszcze natywnie i otwiera się w panelu. */
     fun otworzNatywnie(v: String, pozycja: String? = null): Boolean {
+        if (!aplikacja.wolno(v)) return false
         if (v == "articles") { sprawy = null; artykuly = true; return true }
         if (v == "editor") { edytuj(pozycja?.toIntOrNull() ?: 0); return true }
         val d = DzialSpraw.z(v) ?: return false
