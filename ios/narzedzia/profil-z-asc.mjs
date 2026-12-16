@@ -41,6 +41,16 @@ if (!p && process.env.UTWORZ && process.env.CERTYFIKAT) {
     if (!idBundle) { console.error('Nie udało się założyć identyfikatora ' + bundle, JSON.stringify(nowy.errors || [])); process.exit(1); }
     console.log('Założony identyfikator aplikacji ' + bundle);
   }
+  // POWIADOMIENIA=1: identyfikator aplikacji dostaje uprawnienie push, zanim powstanie profil (profil je przejmuje)
+  if (process.env.POWIADOMIENIA === '1') {
+    const ma = await zapytaj('bundleIds/' + idBundle + '/bundleIdCapabilities');
+    if (!(ma.data || []).some((x) => x.attributes.capabilityType === 'PUSH_NOTIFICATIONS')) {
+      const u = await zapytaj('bundleIdCapabilities', { data: { type: 'bundleIdCapabilities', attributes: { capabilityType: 'PUSH_NOTIFICATIONS' },
+        relationships: { bundleId: { data: { type: 'bundleIds', id: idBundle } } } } });
+      if (!u.data) { console.error('Nie udało się włączyć powiadomień dla ' + bundle, JSON.stringify(u.errors || [])); process.exit(1); }
+      console.log('Włączone powiadomienia push dla ' + bundle);
+    }
+  }
   const prof = await zapytaj('profiles', { data: { type: 'profiles', attributes: { name: nazwa, profileType: 'IOS_APP_STORE' },
     relationships: { bundleId: { data: { type: 'bundleIds', id: idBundle } },
       certificates: { data: [{ type: 'certificates', id: process.env.CERTYFIKAT }] } } } });

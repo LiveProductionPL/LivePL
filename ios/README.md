@@ -42,7 +42,7 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
   - Okienka panelu (potwierdzenia), pobrane pliki do arkusza „Udostępnij”, aparat do pól „Wybierz plik”, ekran „Przerwa w nadawaniu” bez sieci ([PanelWidok.swift](PanelTVML/PanelWidok.swift)).
   - Linki do innych stron otwiera Safari. Identyfikator przeglądarki kończy się na „PanelTVML/<wersja>”.
   - Tylko TestFlight dla testerów wewnętrznych ([ExportOptions-panel.plist](ExportOptions-panel.plist)); nie ma jej w App Store.
-    Wysyłka tylko z `[testflight: PanelTVML]`, profil „Panel TVML App Store” CI pobiera kluczem API.
+    Wysyłka tylko z `[testflight: PanelTVML]`, profil „Panel TVML App Store Push” CI pobiera kluczem API.
 
 Wszystkie dopisują „LivePL/<wersja>” do identyfikatora przeglądarki. Dzięki temu poczta wie, że jest w aplikacji,
 i nie proponuje „Dodaj do ekranu” w Safari (livepl-settings.js na serwerze poczty).

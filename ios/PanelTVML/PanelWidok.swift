@@ -105,6 +105,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         #if DEBUG
         if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; artykuly = PrzykladDoZrzutow.artykuly
             if PrzykladDoZrzutow.ekran == "wersja" { StanAplikacji.wspolny.nowa = WersjaAplikacji(["build": 999, "wersja": "1.3", "opis": "Szybszy edytor.\nKomentarze akceptujesz jednym dotknięciem.\nPoprawiona ostrość kamery."]) }
+            if ["wiadomosci", "rozmowa"].contains(PrzykladDoZrzutow.ekran) { Task { try? await Task.sleep(for: .seconds(4)); await WiadomosciModel.wspolny.odswiez(); WiadomosciModel.wspolny.pokaz(PrzykladDoZrzutow.ekran == "rozmowa" ? 4 : nil) } }
             if PrzykladDoZrzutow.ekran == "zglos" { Task { try? await Task.sleep(for: .seconds(4)); ZglosProblem.sesja = sesja; ZglosProblem.otworz() } }
             if PrzykladDoZrzutow.edytor, let s = sesja { edytor = EdytorArtykuluModel(id: 1, sesja: s) }
             return
@@ -190,6 +191,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
         if v == "studio-rolek" { if wolno(v) { studio = true } else { studioWPanelu() }; return }
         if v == "articles", wolno(v) { artykuly = true; return }
+        if v == "wiadomosci", wolno(v) { WiadomosciModel.wspolny.pokaz(); return }
         if v == "editor", wolno(v), let s = sesja { edytor = EdytorArtykuluModel(id: 0, sesja: s); return }
         if wolno(v), let d = DzialSpraw(rawValue: v) { sprawaNaPoczatek = nil; sprawy = d; return }
         otworzWWW(v, tytul: tytul)
@@ -462,6 +464,7 @@ struct PanelWidok: View {
         .onChange(of: model.sesja?.token) { _, t in
             model.linkPoZalogowaniu()
             WysylkaNagran.wspolna.token = t ?? ""   // niewysłane nagrania z Na żywo ruszają po zalogowaniu
+            if t == nil { Task { await WiadomosciModel.wspolny.ustaw(nil); await PowiadomieniaPanelu.wspolne.ustaw(nil) } }
         }
         .fullScreenCover(isPresented: $model.artykuly) {
             if let s = model.sesja { EkranArtykulow(m: model.artykulyModel, sesja: s).environmentObject(model) }
@@ -495,6 +498,9 @@ struct PanelWidok: View {
         guard let s = model.sesja, s.token != "podglad" else { return }
         ZglosProblem.nasluchuj()
         await StanAplikacji.wspolny.odswiez(s)
+        await WiadomosciModel.wspolny.ustaw(s)
+        PowiadomieniaPanelu.wspolne.otworzUwagi = { [weak model] in model?.otworz("uwagi", tytul: "Uwagi dla redakcji") }
+        await PowiadomieniaPanelu.wspolne.ustaw(s)
     }
 }
 

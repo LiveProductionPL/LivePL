@@ -8,6 +8,7 @@ import SwiftUI
 struct PanelApp: App {
     @Environment(\.scenePhase) private var faza
     @StateObject private var blokada = Blokada()
+    @UIApplicationDelegateAdaptor(PanelDelegat.self) private var delegat
 
     var body: some Scene {
         WindowGroup {
@@ -22,7 +23,14 @@ struct PanelApp: App {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: blokada.zablokowany)
-            .onChange(of: faza) { _, nowa in blokada.zmianaFazy(nowa) }
+            .onChange(of: faza) { _, nowa in
+                blokada.zmianaFazy(nowa)
+                OknoBlokady.ustaw(blokada)
+            }
+            .onChange(of: blokada.zablokowany) { _, z in
+                OknoBlokady.ustaw(blokada)
+                if !z { PowiadomieniaPanelu.wspolne.otworzCzekajace() }
+            }
         }
     }
 }

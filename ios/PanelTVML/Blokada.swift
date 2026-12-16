@@ -6,7 +6,9 @@ import SwiftUI
 
 @MainActor
 final class Blokada: ObservableObject {
-    @Published var zablokowany = true
+    @Published var zablokowany = true { didSet { Self.zamknieta = zablokowany } }
+    /// Dla powiadomień: rozmowa otwiera się dopiero po odblokowaniu.
+    private(set) static var zamknieta = true
     @Published var zaslona = false
     @Published var komunikat: String?
     private var wTleOd: Date?
@@ -55,6 +57,32 @@ final class Blokada: ObservableObject {
         } catch {
             komunikat = "Panel jest zablokowany. Stuknij „Odblokuj”, żeby spróbować jeszcze raz."
         }
+    }
+}
+
+/// Blokada i zasłona we własnym oknie, nad natywnymi ekranami (Artykuły, Wiadomości…), które iOS pokazuje nad głównym widokiem.
+@MainActor
+enum OknoBlokady {
+    private static var okno: UIWindow?
+
+    static func ustaw(_ b: Blokada) {
+        // W trakcie nadawania na żywo (ekran nie gaśnie) obrazu z kamery nie zasłania zejście paska ani centrum sterowania.
+        let pokaz = b.zablokowany || (b.zaslona && !UIApplication.shared.isIdleTimerDisabled)
+        guard pokaz else { okno?.isHidden = true; okno = nil; return }
+        guard okno == nil, let s = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        s.windows.forEach { $0.endEditing(true) }
+        let w = UIWindow(windowScene: s)
+        w.rootViewController = UIHostingController(rootView: WarstwaBlokady(blokada: b))
+        w.windowLevel = .alert + 1
+        w.isHidden = false
+        okno = w
+    }
+}
+
+private struct WarstwaBlokady: View {
+    @ObservedObject var blokada: Blokada
+    var body: some View {
+        if blokada.zablokowany { EkranBlokady(blokada: blokada) } else { Zaslona() }
     }
 }
 

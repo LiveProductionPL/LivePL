@@ -149,8 +149,8 @@ enum ZglosProblem {
         return s.first { $0.activationState == .foregroundActive } ?? s.first
     }
 
-    private static var okno: UIWindow? {
-        let o = scena?.windows.filter { $0 !== dymek && !$0.isHidden } ?? []
+    static var okno: UIWindow? {
+        let o = scena?.windows.filter { $0 !== dymek && !$0.isHidden && $0.windowLevel < .alert } ?? []
         return o.first { $0.isKeyWindow && $0.rootViewController != nil } ?? o.first { $0.rootViewController != nil }
     }
 

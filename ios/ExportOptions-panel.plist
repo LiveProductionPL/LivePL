@@ -16,7 +16,7 @@
 	<key>provisioningProfiles</key>
 	<dict>
 		<key>com.LiveProduction.PanelTVML</key>
-		<string>Panel TVML App Store</string>
+		<string>Panel TVML App Store Push</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

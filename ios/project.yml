@@ -319,7 +319,7 @@ targets:
   # Panel TVML: prywatna aplikacja redakcji (Karol 14.12.2026: „Tak” na etap 1). Panel tvml.pl/app/panel/ na cały ekran
   # z blokadą Face ID, okienkami panelu i pobieraniem plików. Tylko TestFlight dla testerów wewnętrznych
   # (ExportOptions-panel.plist: testFlightInternalTestingOnly), nie ma jej w App Store. Bez kodu przeglądarki LivePL
-  # (tylko Okna.swift z Wspolne). Profil „Panel TVML App Store” pobiera CI kluczem API (profil-z-asc.mjs).
+  # (tylko Okna.swift z Wspolne). Profil „Panel TVML App Store Push” pobiera CI kluczem API (profil-z-asc.mjs).
   PanelTVML:
     type: application
     platform: iOS
@@ -366,15 +366,20 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: pl.tvml.panel.live
             CFBundleURLSchemes: [tvmlpanel]
+    # powiadomienia o wiadomościach w redakcji (APNs, serwer tvml.pl)
+    entitlements:
+      path: Wsparcie/PanelTVML.entitlements
+      properties:
+        aps-environment: production
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.PanelTVML
         PRODUCT_NAME: PanelTVML
-        MARKETING_VERSION: "1.2"
+        MARKETING_VERSION: "1.3"
       # Profil tylko dla aplikacji: podany w wierszu poleceń trafiałby też do biblioteki LiveTVML, która profilu nie przyjmuje
       configs:
         Release:
-          PROVISIONING_PROFILE_SPECIFIER: "Panel TVML App Store"
+          PROVISIONING_PROFILE_SPECIFIER: "Panel TVML App Store Push"
 
 schemes:
   LivePL:

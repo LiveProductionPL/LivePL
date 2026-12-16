@@ -53,6 +53,7 @@ enum Katalog {
         "tags": NarzedziePanelu(ikona: "tag.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
         "images": NarzedziePanelu(ikona: "photo.fill", kolor: Kolory.hex(0x0A84FF), nazwa: nil),
         "zrodla": NarzedziePanelu(ikona: "books.vertical.fill", kolor: Kolory.hex(0xAC8E68), nazwa: nil),
+        "wiadomosci": NarzedziePanelu(ikona: "bubble.left.and.text.bubble.right.fill", kolor: Kolory.hex(0x30D158), nazwa: nil),
         "uwagi": NarzedziePanelu(ikona: "text.bubble.fill", kolor: Kolory.hex(0xFF453A), nazwa: nil),
         "zlecenia-ai": NarzedziePanelu(ikona: "sparkles", kolor: Kolory.hex(0xBF5AF2), nazwa: nil),
         "pogoda": NarzedziePanelu(ikona: "photo.on.rectangle.angled", kolor: Kolory.hex(0x0A84FF), nazwa: nil),

@@ -51,6 +51,7 @@ struct EkranStart: View {
     let sesja: Sesja
     @Binding var karta: Karta
     @State private var szukaj = ""
+    @State private var ustawieniaPowiadomien = false
     @Environment(\.scenePhase) private var faza
 
     private var wyniki: [WidokPanelu] {
@@ -87,6 +88,7 @@ struct EkranStart: View {
         .refreshable { await dane.odswiez(sesja, wymus: true) }
         .onChange(of: faza) { _, f in if f == .active { Task { await dane.odswiez(sesja) } } }
         .navigationDestination(for: Dzial.self) { EkranDzialu(dzial: $0, sesja: sesja) }
+        .navigationDestination(isPresented: $ustawieniaPowiadomien) { EkranUstawienPowiadomien().toolbar(.visible, for: .navigationBar) }
     }
 
     private var naglowek: some View {
@@ -97,10 +99,14 @@ struct EkranStart: View {
                 Text("Panel").font(.largeTitle.weight(.bold)).foregroundStyle(.white)
             }
             Spacer()
+            if sesja.widok("wiadomosci") != nil { PrzyciskWiadomosci { panel.otworz("wiadomosci", tytul: "Wiadomości") } }
             Menu {
                 Button { panel.otworz("dashboard", tytul: "Pulpit") } label: { Label("Pulpit w pełnej wersji", systemImage: "rectangle.on.rectangle") }
                 if sesja.widok("settings") != nil {
                     Button { panel.otworz("settings", tytul: "Ustawienia") } label: { Label("Ustawienia", systemImage: "gearshape") }
+                }
+                if sesja.widok("wiadomosci") != nil {
+                    Button { ustawieniaPowiadomien = true } label: { Label("Ustawienia powiadomień", systemImage: "bell") }
                 }
                 Button { Task { await dane.odswiez(sesja, wymus: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }
                 Button { Task { try? await Task.sleep(for: .milliseconds(400)); ZglosProblem.otworz() } } label: { Label("Zgłoś problem", systemImage: "exclamationmark.bubble") }
