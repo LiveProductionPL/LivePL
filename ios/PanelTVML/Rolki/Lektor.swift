@@ -15,6 +15,12 @@ struct FragmentLektora: Identifiable, Equatable {
     let id: String
     let tekst: String
     var nagrany: Bool
+    /// Bez tekstu: dziennikarz mówi własnymi słowami, serwer sam wstawia nagranie na ścieżkę Lektor.
+    var wolny = false
+
+    static func wlasnymi() -> FragmentLektora {
+        FragmentLektora(id: "b" + UUID().uuidString.lowercased().filter { $0 != "-" }.prefix(8), tekst: "", nagrany: false, wolny: true)
+    }
 }
 
 @MainActor
@@ -34,8 +40,10 @@ final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
     @Published var gra = false
     @Published var laduje = true
     @Published var bladWczytania: String?
+    @Published var tytul = ""
 
     let id: String
+    private var miejsce: Double?
     private let api: RolkiAPI
     private var nagrywarka: AVAudioRecorder?
     private var odtwarzacz: AVAudioPlayer?
@@ -46,8 +54,9 @@ final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
     private var wysylka: Task<Void, Never>?
     private var przerwa: NSObjectProtocol?
 
-    init(id: String, token: String) {
+    init(id: String, token: String, miejsce: Double?) {
         self.id = id
+        self.miejsce = miejsce
         api = RolkiAPI(token: token, akcja: "montaz")
         super.init()
         przerwa = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
@@ -78,6 +87,15 @@ final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
                       let t = (b["t"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
                 return FragmentLektora(id: i, tekst: t, nagrany: nagrane.contains(i))
             }
+            fragmenty.append(.wlasnymi())
+            tytul = p["tytul"] as? String ?? ""
+            if miejsce == nil {   // otwarte z listy: za ostatnim lektorem na osi
+                let a = (p["os"] as? [String: Any])?["a"] as? [[String: Any]] ?? []
+                miejsce = a.filter { $0["tor"] as? String == "lektor" }.map { (k: [String: Any]) -> Double in
+                    let l = { (n: String) in (k[n] as? NSNumber)?.doubleValue ?? 0 }
+                    return l("at") + l("do") - l("od")
+                }.max() ?? 0
+            }
             nr = fragmenty.firstIndex { !$0.nagrany } ?? 0
         } catch where BladAPI.przerwane(error) {} catch { bladWczytania = error.localizedDescription }
     }
@@ -85,6 +103,15 @@ final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
     func idz(_ o: Int) {
         porzuc()
         nr = max(0, min(fragmenty.count - 1, nr + o))
+        faza = .start
+    }
+
+    /// Kolejne nagranie własnymi słowami, jedno po drugim.
+    func jeszcze() {
+        porzuc()
+        fragmenty.removeAll { $0.wolny }
+        fragmenty.append(.wlasnymi())
+        nr = fragmenty.count - 1
         faza = .start
     }
 
@@ -199,13 +226,13 @@ final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
         wysylka = Task { [weak self] in
             guard let self else { return }
             do {
-                _ = try await api.wgraj(id: id, mid: RolkiAPI.nowyMid(), plik: plik, nazwa: "Lektor: " + f.tekst.prefix(60), typ: "audio",
-                                        dlugosc: dlugosc, dodatkowe: ["blok": f.id]) { [weak self] p in self?.postep = p }
+                _ = try await api.wgraj(id: id, mid: RolkiAPI.nowyMid(), plik: plik, nazwa: f.wolny ? "Lektor własnymi słowami" : "Lektor: " + f.tekst.prefix(60), typ: "audio",
+                                        dlugosc: dlugosc, dodatkowe: f.wolny ? ["blok": f.id, "miejsce": String(miejsce ?? 0)] : ["blok": f.id]) { [weak self] p in self?.postep = p }
                 try? FileManager.default.removeItem(at: plik)
                 self.plik = nil
                 if let i = fragmenty.firstIndex(where: { $0.id == f.id }) { fragmenty[i].nagrany = true }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                if let n = fragmenty.indices.first(where: { $0 > nr && !fragmenty[$0].nagrany }) ?? fragmenty.firstIndex(where: { !$0.nagrany }) {
+                if let n = fragmenty.indices.first(where: { $0 > nr && !fragmenty[$0].nagrany && !fragmenty[$0].wolny }) ?? fragmenty.firstIndex(where: { !$0.nagrany && !$0.wolny }) {
                     nr = n; faza = .start
                 } else { faza = .koniec }
             } catch where BladAPI.przerwane(error) {} catch {
@@ -247,7 +274,7 @@ struct LektorLista: View {
                 if laduje && materialy.isEmpty {
                     HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
                 } else if materialy.isEmpty && blad == nil {
-                    Text("Nie ma teraz tekstów do nagrania. Pojawią się, gdy w Montażu na komputerze powstanie tekst lektora.")
+                    Text("Nie ma jeszcze żadnego materiału. Utwórz go w Montażu na komputerze.")
                         .foregroundStyle(Kolory.tekst2)
                 }
                 ForEach(materialy) { m in
@@ -256,7 +283,7 @@ struct LektorLista: View {
                             Image(systemName: "mic.fill").font(.title3).foregroundStyle(Kolory.zloty).frame(width: 32)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(m.tytul).font(.headline).foregroundStyle(.white)
-                                Text("\(m.lektor) \(odmiana(m.lektor)), \(m.autor)").font(.subheadline).foregroundStyle(Kolory.tekst2)
+                                Text(m.lektor > 0 ? "\(m.lektor) \(odmiana(m.lektor)), \(m.autor)" : "Własnymi słowami, \(m.autor)").font(.subheadline).foregroundStyle(Kolory.tekst2)
                             }
                         }
                         .padding(.vertical, 6)
@@ -283,7 +310,7 @@ struct LektorLista: View {
         do {
             let j = try await RolkiAPI(token: token, akcja: "montaz").wyslij(["op": "lista"])
             let l = try JSONDecoder().decode([MaterialLektora].self, from: JSONSerialization.data(withJSONObject: j["projekty"] ?? []))
-            materialy = l.filter { $0.lektor > 0 }; blad = nil
+            materialy = l.filter { $0.lektor > 0 } + l.filter { $0.lektor == 0 }; blad = nil
         } catch where BladAPI.przerwane(error) {} catch { blad = error.localizedDescription }
     }
 }
@@ -296,9 +323,9 @@ struct LektorNagrywanie: View {
     @StateObject private var m: SilnikLektora
     @State private var pytanie: (() -> Void)?
 
-    init(id: String, tytul: String, token: String, zamknij: @escaping () -> Void) {
+    init(id: String, tytul: String, token: String, miejsce: Double? = nil, zamknij: @escaping () -> Void) {
         self.tytul = tytul; self.zamknij = zamknij
-        _m = StateObject(wrappedValue: SilnikLektora(id: id, token: token))
+        _m = StateObject(wrappedValue: SilnikLektora(id: id, token: token, miejsce: miejsce))
     }
 
     var body: some View {
@@ -311,8 +338,16 @@ struct LektorNagrywanie: View {
                         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if let f = m.fragment {
                         ScrollView {
-                            Text(f.tekst).font(.system(size: 25, weight: .semibold)).lineSpacing(8)
+                            if f.wolny {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Powiedz to, co ma być w materiale.").font(.system(size: 25, weight: .semibold))
+                                    Text("Nie trzeba wpisywać tekstu. Możesz nagrać kilka fragmentów, jeden po drugim.").foregroundStyle(Kolory.tekst2)
+                                }
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                            } else {
+                                Text(f.tekst).font(.system(size: 25, weight: .semibold)).lineSpacing(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                            }
                         }
                         .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         VStack(spacing: 14) { przejscie; sterowanie }
@@ -325,7 +360,7 @@ struct LektorNagrywanie: View {
                 .padding(16)
             }
             .background(Kolory.tlo.ignoresSafeArea())
-            .navigationTitle(tytul).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(m.tytul.isEmpty ? tytul : m.tytul).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zamknij") { zPytaniem { m.porzuc(); zamknij() } } } }
         }
         .preferredColorScheme(.dark)
@@ -343,7 +378,7 @@ struct LektorNagrywanie: View {
             Button { zPytaniem { m.idz(-1) } } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
                 .disabled(!m.wolne || m.nr == 0).accessibilityLabel("Poprzedni fragment")
             Spacer()
-            Text("Fragment \(m.nr + 1) z \(m.fragmenty.count)").font(.subheadline).foregroundStyle(Kolory.tekst2)
+            Text(m.fragment?.wolny == true ? "Własnymi słowami" : "Fragment \(m.nr + 1) z \(m.fragmenty.filter { !$0.wolny }.count)").font(.subheadline).foregroundStyle(Kolory.tekst2)
             Spacer()
             Button { zPytaniem { m.idz(1) } } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
                 .disabled(!m.wolne || m.nr >= m.fragmenty.count - 1).accessibilityLabel("Następny fragment")
@@ -381,7 +416,8 @@ struct LektorNagrywanie: View {
             opis("Zapisuję \(Int(m.postep * 100))%")
             ProgressView(value: m.postep).tint(Kolory.zloty)
         case .koniec:
-            opis("Wszystkie fragmenty są nagrane. Serwer oczyści dźwięk i wstawi go na oś czasu.", Kolory.zielony)
+            opis("Nagranie wysłane do montażu. Serwer oczyści głos i wstawi go na ścieżkę Lektor.", Kolory.zielony)
+            drugi("Nagraj kolejny fragment", "mic.fill") { m.jeszcze() }
             duzy("Zamknij", "checkmark") { zamknij() }
         case .blad(let t):
             opis(t, Kolory.czerwony)

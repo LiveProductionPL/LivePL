@@ -31,6 +31,12 @@ struct OtwartaRolka: Identifiable {
     var ai = false
 }
 
+/// Kod QR z Montażu: materiał i miejsce na osi, od którego ma wejść nagranie bez tekstu.
+struct LektorZLinku: Identifiable, Equatable {
+    let id: String
+    let miejsce: Double
+}
+
 @MainActor
 final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     let webView: WKWebView
@@ -44,6 +50,9 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var liveDolacz: String?
     /// Link przyszedł przed zalogowaniem — otworzy się po zalogowaniu.
     private var czekajacyLive: String?
+    /// Kod QR z Montażu (tvmlpanel://lektor?mat=…&t=…): nagranie lektora do tego materiału.
+    @Published var lektor: LektorZLinku?
+    private var czekajacyLektor: LektorZLinku?
     /// Natywne Studio (Rolki/StudioStart.swift) — w aplikacji Studio nie otwiera się w panelu www.
     @Published var studio = false
     /// Natywna lista artykułów; po powrocie z edytora panelu otwiera się z powrotem w tym samym miejscu.
@@ -219,6 +228,12 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func otworzLink(_ url: URL) {
         let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let q = c?.queryItems ?? []
+        if let mat = q.first(where: { $0.name == "mat" || $0.name == "lektor" })?.value {
+            guard mat.count == 13, mat.hasPrefix("p"), mat.dropFirst().allSatisfy({ $0.isHexDigit }) else { return }
+            let t = Double(q.first(where: { $0.name == "t" })?.value ?? "") ?? 0
+            otworzLektora(LektorZLinku(id: mat, miejsce: t.isFinite ? max(0, min(86_400, t)) : 0))
+            return
+        }
         let id = q.first(where: { $0.name == "live" || $0.name == "id" })?.value ?? ""
         guard !id.isEmpty, id.count < 64, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return }
         if sesja == nil { czekajacyLive = id; return }
@@ -227,8 +242,18 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         naZywo = true
     }
 
-    /// Po zalogowaniu: otwórz transmisję z linku, który przyszedł wcześniej.
+    private func otworzLektora(_ l: LektorZLinku) {
+        if sesja == nil { czekajacyLektor = l; return }
+        guard !naZywo else { return }   // trwa nadawanie: mikrofon jest zajęty
+        let cosOtwarte = studio || artykuly || sprawy != nil || edytor != nil || rolka != nil
+        studio = false
+        // Dwa pełne ekrany naraz się nie otworzą: najpierw zamyka się poprzedni.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (cosOtwarte ? 0.7 : 0)) { [weak self] in self?.lektor = l }
+    }
+
+    /// Po zalogowaniu: otwórz transmisję albo lektora z linku, który przyszedł wcześniej.
     func linkPoZalogowaniu() {
+        if sesja != nil, let l = czekajacyLektor { czekajacyLektor = nil; otworzLektora(l); return }
         guard sesja != nil, let id = czekajacyLive else { return }
         czekajacyLive = nil
         studio = false
@@ -478,6 +503,9 @@ struct PanelWidok: View {
         }
         .fullScreenCover(item: $model.sprawy) { d in
             if let s = model.sesja { EkranSpraw(d, s, otworz: model.sprawaNaPoczatek).environmentObject(model) }
+        }
+        .fullScreenCover(item: $model.lektor) { l in
+            LektorNagrywanie(id: l.id, tytul: "Lektor", token: model.sesja?.token ?? "", miejsce: l.miejsce, zamknij: { model.lektor = nil })
         }
         .fullScreenCover(isPresented: $model.studio) {
             StudioStart(token: model.sesja?.token ?? "", imie: model.sesja?.imie ?? "", zamknij: { model.studio = false })
