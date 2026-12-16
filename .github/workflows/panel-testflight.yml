@@ -1,0 +1,35 @@
+# Panel TVML w TestFlight: najpierw osoby z próby, po „Wydaj wszystkim” w panelu tvml.pl cała redakcja (Karol 16.12.2026).
+# Harmonogram działa tylko z głównej gałęzi; skrypt i aplikacja są na gałęzi ios-panel-tvml.
+name: Panel TVML — grupy TestFlight
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+# id-token: podpis GitHuba, którym budowa przedstawia się panelowi
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: panel-testflight
+  cancel-in-progress: false
+
+jobs:
+  grupy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ios-panel-tvml
+      - name: Ustaw grupy
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/w"
+          "$RUNNER_TEMP/w/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/w/bin/python" ios/narzedzia/wydania-panel.py grupy
