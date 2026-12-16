@@ -449,7 +449,17 @@ private fun ListaZadan(stan: StartStan, zadania: List<Pair<SekcjaTodo, Zadanie>>
 private fun EkranPowiadomien(stan: StartStan) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         DuzyTytul("Powiadomienia", null)
+        val zakres = rememberCoroutineScope()
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (stan.bladTodo.isNotEmpty()) Text(stan.bladTodo, color = Kolory.czerwony, fontSize = 15.sp)
+            if (stan.schowane.isNotEmpty()) Plytka(Modifier.fillMaxWidth(), promien = 14.dp) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stan.schowane, color = Kolory.tekst, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Box(Modifier.heightIn(min = 48.dp).clickable { zakres.launch { stan.sprawdzone(null) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text("Cofnij", color = Kolory.zloty, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             if (stan.todo.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     IkonaKwadrat("check", Kolory.zielony, 48.dp)
@@ -460,6 +470,13 @@ private fun EkranPowiadomien(stan: StartStan) {
             stan.todo.forEach { sek ->
                 Naglowek(sek.tytul + if (sek.ile > sek.zadania.size) " (${sek.ile})" else "")
                 ListaZadan(stan, sek.zadania.map { sek to it })
+                Plytka(Modifier.fillMaxWidth(), promien = 14.dp, onClick = { zakres.launch { stan.sprawdzone(sek) } }) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Katalog.wektor("check"), null, tint = Kolory.tekst, modifier = Modifier.size(18.dp))
+                        Text(if (stan.zapisTodo == sek.id) "Zapisuję…" else "Sprawdzone wszystkie", color = Kolory.tekst, fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
         }

@@ -52,6 +52,11 @@ class StartStan(private val kontekst: Context) {
     var otwarty by mutableStateOf<String?>(null)
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
+    /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */
+    var schowane by mutableStateOf("")
+    var bladTodo by mutableStateOf("")
+    /** Kategoria, która właśnie się zapisuje („cofnij” = cofanie). */
+    var zapisTodo by mutableStateOf("")
     var pogoda by mutableStateOf<Pogoda?>(null)
     var odslonyDzis by mutableStateOf<Int?>(null)
     var odslonyWczoraj by mutableStateOf<Int?>(null)
@@ -102,10 +107,29 @@ class StartStan(private val kontekst: Context) {
             val a = async { pobierz("https://tvml.pl/tvml-db.php?action=todo&scope=mine" + if (wymus) "&fresh=1" else "", s) }
             val b = async { pobierz("https://tvml.pl/tvml-portal.php?action=weather", null) }
             val c = async { if (s.widok("analytics") != null) pobierz("https://tvml.pl/tvml-db.php?action=get-analytics&period=30d", s) else null }
-            a.await()?.let { czytajTodo(it) }
+            a.await()?.let { if (zapisTodo.isEmpty()) czytajTodo(it) }
             b.await()?.let { czytajPogode(it) }
             c.await()?.let { czytajOdslony(it) }
         }
+    }
+
+    /** „Sprawdzone wszystkie”: chowa całą kategorię z mojej listy. Niczego nie akceptuje ani nie publikuje; null = „Cofnij”. */
+    suspend fun sprawdzone(sekcja: SekcjaTodo?) {
+        val s = sesja ?: return
+        if (zapisTodo.isNotEmpty()) return
+        zapisTodo = sekcja?.id ?: "cofnij"
+        try {
+            val co = JSONObject().put("op", if (sekcja != null) "sprawdzone" else "cofnij")
+            if (sekcja != null) co.put("sekcja", sekcja.id)
+            val j = pobierz("https://tvml.pl/tvml-db.php?action=todo", s, co)
+            if (j == null) {
+                bladTodo = "Nie udało się zapisać. Sprawdź internet i spróbuj jeszcze raz."
+                return
+            }
+            bladTodo = ""
+            schowane = if (sekcja != null) "Schowane: ${sekcja.tytul} (${j.optInt("ile", sekcja.ile)})" else ""
+            czytajTodo(j)
+        } finally { zapisTodo = "" }
     }
 
     private fun czytajTodo(j: JSONObject) {
@@ -140,7 +164,7 @@ class StartStan(private val kontekst: Context) {
         odslonyWczoraj = w.getOrNull(w.size - 2)
     }
 
-    private suspend fun pobierz(adres: String, s: Sesja?): JSONObject? = withContext(Dispatchers.IO) {
+    private suspend fun pobierz(adres: String, s: Sesja?, wyslij: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
         runCatching {
             val c = URL(adres).openConnection() as HttpURLConnection
             c.connectTimeout = 15000
@@ -151,6 +175,12 @@ class StartStan(private val kontekst: Context) {
                 c.setRequestProperty("X-TVML-User-ID", s.id)
             }
             try {
+                if (wyslij != null) {
+                    c.requestMethod = "POST"
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(wyslij.toString().toByteArray()) }
+                }
                 if (c.responseCode !in 200..299) return@runCatching null
                 val o = JSONObject(c.inputStream.bufferedReader().readText())
                 if (o.has("success") && !o.optBoolean("success")) null else o
