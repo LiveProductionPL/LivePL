@@ -468,12 +468,12 @@ private fun Miniatury(s: EdytorStan, k: Klip) {
     }
 }
 
-internal fun klatka(src: String, t: Double): Bitmap? {
+internal fun klatka(src: String, t: Double, bok: Float = 160f): Bitmap? {
     val r = MediaMetadataRetriever()
     return try {
         if (src.startsWith("http")) r.setDataSource(src, HashMap()) else r.setDataSource(android.net.Uri.parse(src).path)
         val b = r.getFrameAtTime((t * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
-        val skala = 160f / maxOf(b.width, b.height)
+        val skala = bok / maxOf(b.width, b.height)
         Bitmap.createScaledBitmap(b, (b.width * skala).toInt().coerceAtLeast(1), (b.height * skala).toInt().coerceAtLeast(1), true)
     } catch (e: Exception) { null } finally { r.release() }
 }

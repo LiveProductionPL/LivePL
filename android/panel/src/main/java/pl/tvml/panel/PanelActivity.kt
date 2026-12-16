@@ -169,7 +169,15 @@ class PanelActivity : FragmentActivity() {
     private val studioRolek = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { wynik ->
         val d = wynik.data ?: return@registerForActivityResult
         val id = d.getStringExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID)?.replace(Regex("[^\\w-]"), "") ?: return@registerForActivityResult
-        val js = if (d.getBooleanExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_WEB, false))
+        start.rolkiWersja++
+        val wPanelu = d.getBooleanExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_WEB, false)
+        // rolka otwarta z „Ostatnie” na starcie: najpierw pokaż Studio w panelu, potem tę rolkę
+        if (wPanelu && start.otwarty == null) {
+            start.otworz("studio-rolek", "Studio")
+            web.postDelayed({ web.evaluateJavascript("window.PanelStudioRolek&&PanelStudioRolek.otworzWPrzegladarce&&PanelStudioRolek.otworzWPrzegladarce('$id')", null) }, 800)
+            return@registerForActivityResult
+        }
+        val js = if (wPanelu)
             "window.PanelStudioRolek&&PanelStudioRolek.otworzWPrzegladarce&&PanelStudioRolek.otworzWPrzegladarce('$id')"
         else "window.PanelStudioRolek&&PanelStudioRolek.poNatywnym&&PanelStudioRolek.poNatywnym('$id')"
         web.evaluateJavascript(js, null)
@@ -474,6 +482,13 @@ class PanelActivity : FragmentActivity() {
         start.otworz = { v, tytul ->
             val w = v.replace(Regex("[^\\w-]"), "")
             otworzWPanelu("(function(){var b=document.querySelector('.nav-item[data-view=\"$w\"]');if(b)b.click();else if(window.Router)Router.go('$w');})();", tytul)
+        }
+        start.otworzRolke = { id ->
+            start.sesja?.token?.let { t ->
+                studioRolek.launch(Intent(this, pl.tvml.panel.rolki.RolkaActivity::class.java)
+                    .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_ID, id)
+                    .putExtra(pl.tvml.panel.rolki.RolkaActivity.EXTRA_TOKEN, t))
+            }
         }
         start.otworzGo = { go, tytul ->
             otworzWPanelu("(function(g){if(window.DashboardTodo&&DashboardTodo.go)DashboardTodo.go(g);else if(window.Router&&g.view)Router.go(g.view);})($go);", tytul)

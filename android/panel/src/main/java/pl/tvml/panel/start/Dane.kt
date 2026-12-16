@@ -62,6 +62,10 @@ class StartStan(private val kontekst: Context) {
     /** Ustawia PanelActivity: otwiera narzędzie / pozycję „Do zrobienia” w panelu. */
     var otworz: (String, String) -> Unit = { _, _ -> }
     var otworzGo: (JSONObject, String) -> Unit = { _, _ -> }
+    /** Rolka z „Ostatnie” od razu w natywnym edytorze. */
+    var otworzRolke: (String) -> Unit = { }
+    /** Rośnie po zamknięciu edytora: „Ostatnie” wczytują się od nowa. */
+    var rolkiWersja by mutableIntStateOf(0)
 
     private val prefs get() = kontekst.getSharedPreferences("start", Context.MODE_PRIVATE)
     private val klucz get() = "skroty_" + (sesja?.id ?: "")

@@ -359,19 +359,8 @@ private fun EkranDzialu(stan: StartStan, s: Sesja, d: Dzial, wstecz: (() -> Unit
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (wyr != null) {
                 if (d.id == "wideo") {
-                    Plytka(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Row {
-                                IkonaKwadrat("video", Color(0xFFFF375F), 44.dp)
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text("Studio", color = Kolory.tekst, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Rolki, filmy i na żywo w jednym miejscu", color = Kolory.tekst2, fontSize = 14.sp)
-                                }
-                                if (wyr.l > 0) Licznik(wyr.l)
-                            }
-                            Przycisk("Otwórz Studio", Kolory.zloty, Kolory.naZlotym, Modifier.fillMaxWidth()) { stan.otworz(wyr.v, "Studio") }
-                        }
-                    }
+                    KartaStudia(wyr.l) { stan.otworz(wyr.v, "Studio") }
+                    OstatnieRolki(stan, s.token) { Naglowek("Ostatnie", "Wszystkie") { stan.otworz(wyr.v, "Studio") } }
                 } else {
                     Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(Kolory.zloty)
                         .clickable { stan.otworz(wyr.v, Katalog.nazwa(wyr)) }, contentAlignment = Alignment.Center) {
