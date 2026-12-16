@@ -340,7 +340,7 @@ struct ListaWydarzen: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.events", "Kalendarz wydarzeń")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(Napisy.t("app.events", "Kalendarz wydarzeń")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 if laduje && m.wydarzenia.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if m.wydarzenia.isEmpty { Text(Napisy.t("app.noEvents", "Brak nadchodzących wydarzeń.")).foregroundStyle(Barwy.slaby) }
                 VStack(spacing: 0) {
@@ -413,7 +413,7 @@ struct ListaNajczytniejszych: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.mostRead", "Najczęściej czytane")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(Napisy.t("app.mostRead", "Najczęściej czytane")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 if m.najczytniejsze.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 ForEach(m.najczytniejsze) { a in
                     NavigationLink(value: a) { WierszArtykulu(artykul: a) }.buttonStyle(.plain)
@@ -438,7 +438,7 @@ struct ListaPowiatu: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.county", "Powiat")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(Napisy.t("app.county", "Powiat")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 ForEach(m.gminy) { g in
                     NavigationLink(value: g) {
                         HStack(spacing: 10) {

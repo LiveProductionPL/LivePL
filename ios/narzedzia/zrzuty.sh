@@ -136,6 +136,18 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 60-tvml-transmisja light -transmisja-test YES -tvml-jezyk pl
   zrzut 61-tvml-transmisja-noc dark -transmisja-test YES -tvml-jezyk en
   zrzut 62-tvml-transmisja-uk light -transmisja-test YES -tvml-jezyk uk
+  # TVML 2.12 (Karol 16.12: „Po kliknięciu na zdjęcie może jakiś slider i duże zdjęcie?”, „problem z więcej, wygląd i wielkości
+  # liter”, „miała być opcja wcag 2.1”): przeglądarka zdjęć (galeria artykułu 57535, drugie zdjęcie), Więcej, ekran „Wygląd
+  # i dostępność” (pl, uk, wszystko włączone), artykuł przy 195% i wysoki kontrast (Start w dzień, artykuł w nocy)
+  zrzut 63-tvml-zdjecia light -ekran zdjecia -tvml-jezyk pl
+  zrzut 64-tvml-wiecej light -ekran wiecej -tvml-jezyk pl
+  zrzut 65-tvml-wiecej-noc dark -ekran wiecej -tvml-jezyk en
+  zrzut 66-tvml-dostepnosc light -ekran dostepnosc -tvml-jezyk pl
+  zrzut 67-tvml-dostepnosc-uk dark -ekran dostepnosc -tvml-jezyk uk
+  zrzut 68-tvml-dostepnosc-wlaczone light -ekran dostepnosc -tvml-tekst 2 -tvml-kontrast YES -tvml-pogrubienie YES -tvml-linki YES -tvml-odstepy YES -tvml-jezyk pl
+  zrzut 69-tvml-artykul-195 light -ekran artykul -tvml-tekst 6 -tvml-jezyk pl
+  zrzut 70-tvml-start-kontrast light -tvml-kontrast YES -tvml-jezyk pl
+  zrzut 71-tvml-artykul-kontrast-noc dark -ekran artykul -tvml-kontrast YES -tvml-linki YES -tvml-jezyk pl
   # TVML 2.7: pasek ostrzeżeń IMGW nad pogodą na Starcie (homeWarnings na razie wyłączone, więc wymuszone + dwa przykładowe ostrzeżenia)
   zrzut 41-tvml-start-ostrzezenie light -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk pl
   zrzut 42-tvml-start-ostrzezenie-noc dark -ostrzezenia-start YES -ostrzezenie-testowe YES -tvml-jezyk en

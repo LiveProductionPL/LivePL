@@ -55,7 +55,7 @@ struct KartaWidzetu: View {
                     .environment(\.colorScheme, .light)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(NapisyPogody.t("app.widget.title", "Pogoda na ekranie głównym", "Weather on your Home Screen", "Погода на головному екрані"))
-                        .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).fixedSize(horizontal: false, vertical: true)
+                        .czcionkaNaglowka(18).foregroundStyle(Barwy.tekst).fixedSize(horizontal: false, vertical: true)
                     Text(NapisyPogody.t("app.widget.text", "Temperatura, kolejne godziny i ostrzeżenia IMGW bez otwierania aplikacji.",
                                         "Temperature, the next hours and IMGW warnings without opening the app.",
                                         "Температура, найближчі години та попередження IMGW без відкриття застосунку."))
@@ -109,7 +109,7 @@ struct JakDodacWidzet: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(NapisyPogody.t("app.widget.sheetTitle", "Widżet pogody", "Weather widget", "Віджет погоди"))
-                        .font(Czcionka.naglowek(28)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                        .czcionkaNaglowka(28).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { zamknij() } label: {
                         Text(Napisy.t("app.done", "Gotowe")).czcionka(17, .bold).foregroundStyle(Barwy.link)

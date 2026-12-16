@@ -240,7 +240,7 @@ struct PytanieOPowiadomienia: View {
                 Image(systemName: "bell.badge.fill").font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(Barwy.zloto).accessibilityHidden(true)
                 Text(Napisy.t("app.pushAskTitle", "Włączyć powiadomienia o nowych wpisach?"))
-                    .font(Czcionka.naglowek(21)).foregroundStyle(Barwy.tekst).multilineTextAlignment(.center)
+                    .czcionkaNaglowka(21).foregroundStyle(Barwy.tekst).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(Napisy.t("app.pushAskText", "Pilne informacje i nowe artykuły z Leszna i powiatu. Tematy zmienisz w Więcej → Powiadomienia."))
@@ -292,7 +292,7 @@ struct PowiadomieniaWidok: View {
                     .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
             }
             .padding(.horizontal, 16)
-            Text(Napisy.t("app.notifications", "Powiadomienia")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+            Text(Napisy.t("app.notifications", "Powiadomienia")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 .padding(.horizontal, 16)
             lista
         }

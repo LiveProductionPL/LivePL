@@ -181,16 +181,31 @@ enum TekstHtml {
 /// śródtytuły h2–h4, obrazy z podpisem, filmy z YouTube, cytaty, listy, tabele do 4 kolumn, galerie i osadzenia.
 struct BlokiTresciWidok: View {
     @EnvironmentObject private var m: Magazyn
+    /// przeglądarka zdjęć ekranu (artykuł: wszystkie zdjęcia artykułu); bez niej własna, ze zdjęć tych bloków
+    @Environment(\.otworzZdjecie) private var otworzZRodzica
+    @Environment(\.podkreslLinki) private var podkresl
+    @Environment(\.wiekszeOdstepy) private var odstepy
     let bloki: [BlokTresci]
     var wielkosc: CGFloat = 18
     /// artykuł: pierwszy akapit półgruby, jak w dotychczasowym widoku treści
     var pogrubPierwszy = false
     @State private var film: String?
+    @State private var zdjecie: WybraneZdjecie?
+
+    /// odstęp między wierszami; przy „Większych odstępach” (WCAG 1.4.12) wyraźnie większy, do tego odstęp liter
+    private func wiersze(_ x: CGFloat) -> CGFloat { wielkosc * (odstepy ? x + 0.4 : x) }
+    private var litery: CGFloat { odstepy ? wielkosc * 0.04 : 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: odstepy ? wielkosc * 1.4 : 14) {
             ForEach(Array(bloki.enumerated()), id: \.offset) { i, b in
                 blok(b, pierwszy: i == 0)
+            }
+        }
+        .environment(\.otworzZdjecie, otworzZRodzica ?? OtworzZdjecie { zdjecie = WybraneZdjecie(id: $0) })
+        .background {
+            Color.clear.fullScreenCover(item: $zdjecie) { w in
+                PrzegladZdjec(zdjecia: BlokTresci.zdjecia(bloki), start: w.id).environmentObject(m)
             }
         }
         .environment(\.openURL, OpenURLAction { u in
@@ -207,9 +222,10 @@ struct BlokiTresciWidok: View {
     @ViewBuilder private func blok(_ b: BlokTresci, pierwszy: Bool) -> some View {
         switch b {
         case .akapit(let t):
-            Text(t)
+            Text(t.zPodkreslonymiLinkami(podkresl))
                 .czcionka(wielkosc, pierwszy && pogrubPierwszy ? .semibold : .regular)
-                .lineSpacing(wielkosc * 0.4)
+                .lineSpacing(wiersze(0.4))
+                .tracking(litery)
                 .foregroundStyle(Barwy.tekst)
                 .tint(Barwy.link)
                 .textSelection(.enabled)
@@ -217,7 +233,7 @@ struct BlokiTresciWidok: View {
         case .srodtytul(let t, let poziom):
             // h2 +6, h3 +4, h4 +2 względem tekstu (wcześniej każdy śródtytuł +4)
             Text(t)
-                .font(Czcionka.naglowek(wielkosc + CGFloat(10 - 2 * poziom)))
+                .czcionkaNaglowka(wielkosc + CGFloat(10 - 2 * poziom))
                 .foregroundStyle(Barwy.tekst)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 4)
@@ -237,7 +253,8 @@ struct BlokiTresciWidok: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(t)
                     .czcionka(wielkosc - 1, .medium)
-                    .lineSpacing(wielkosc * 0.3)
+                    .lineSpacing(wiersze(0.3))
+                    .tracking(litery)
                     .foregroundStyle(Barwy.tekst)
                     .textSelection(.enabled)
                 if !autor.isEmpty {
@@ -253,9 +270,10 @@ struct BlokiTresciWidok: View {
                 ForEach(Array(pozycje.enumerated()), id: \.offset) { n, p in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(numerowana ? "\(n + 1)." : "•").czcionka(wielkosc, .bold).foregroundStyle(Barwy.zloto)
-                        Text(p)
+                        Text(p.zPodkreslonymiLinkami(podkresl))
                             .czcionka(wielkosc)
-                            .lineSpacing(wielkosc * 0.3)
+                            .lineSpacing(wiersze(0.3))
+                            .tracking(litery)
                             .foregroundStyle(Barwy.tekst)
                             .tint(Barwy.link)
                             .textSelection(.enabled)
@@ -297,6 +315,7 @@ struct ObrazTresciWidok: View {
             .accessibilityElement()
             .accessibilityLabel(obraz.opis)
             .accessibilityHidden(obraz.opis.isEmpty)
+            .powiekszaZdjecie(obraz.adres.absoluteString, opis: obraz.opis)
             if !obraz.podpis.isEmpty {
                 Text(obraz.podpis).czcionka(12).foregroundStyle(Barwy.slaby)
             }
@@ -368,7 +387,7 @@ struct TabelaTresci: View {
     }
 }
 
-/// Galeria: jeden obraz jak zwykły obraz, kilka w poziomym pasku z numerem „1/5”.
+/// Galeria: jeden obraz jak zwykły obraz, kilka w poziomym pasku z numerem „1/5”; stuknięcie otwiera przeglądarkę zdjęć.
 struct GaleriaTresci: View {
     let obrazy: [ObrazTresci]
 
@@ -392,6 +411,7 @@ struct GaleriaTresci: View {
                             }
                             .accessibilityElement()
                             .accessibilityLabel(o.opis.isEmpty ? "\(i + 1)/\(obrazy.count)" : o.opis)
+                            .powiekszaZdjecie(o.adres.absoluteString, opis: o.opis.isEmpty ? "\(i + 1)/\(obrazy.count)" : o.opis)
                     }
                 }
             }
@@ -475,13 +495,18 @@ struct OsadzenieTresci: View {
 struct FragmentHtml: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.colorScheme) private var schemat
+    @Environment(\.colorSchemeContrast) private var kontrast
+    @Environment(\.dynamicTypeSize) private var rozmiarTekstu
+    @Environment(\.podkreslLinki) private var podkresl
     let html: String
     let wielkosc: CGFloat
     var js = false
     @State private var wysokosc: CGFloat = 44
 
     var body: some View {
-        FragmentHtmlWidok(html: html, js: js, ciemny: schemat == .dark, wielkosc: wielkosc, wysokosc: $wysokosc) { m.otworzAdres($0) }
+        // wielkość jak reszta tekstu (wcześniej stała, bez „Większego tekstu”); kolory i linki jak w Barwy
+        FragmentHtmlWidok(html: html, js: js, ciemny: schemat == .dark, wielkosc: Dostepnosc.skaluj(wielkosc, rozmiarTekstu),
+                          kontrast: kontrast == .increased || Dostepnosc.kontrast, podkresl: podkresl, wysokosc: $wysokosc) { m.otworzAdres($0) }
             .frame(height: wysokosc)
             .frame(maxWidth: .infinity)
     }
@@ -492,6 +517,8 @@ struct FragmentHtmlWidok: UIViewRepresentable {
     let js: Bool
     let ciemny: Bool
     let wielkosc: CGFloat
+    var kontrast = false
+    var podkresl = false
     @Binding var wysokosc: CGFloat
     let link: (URL) -> Void
 
@@ -514,17 +541,15 @@ struct FragmentHtmlWidok: UIViewRepresentable {
 
     func updateUIView(_ w: WKWebView, context: Context) {
         context.coordinator.rodzic = self
-        let klucz = "\(html.hashValue)|\(ciemny)|\(wielkosc)"
+        let klucz = "\(html.hashValue)|\(ciemny)|\(wielkosc)|\(kontrast)|\(podkresl)"
         guard context.coordinator.zaladowane != klucz else { return }
         context.coordinator.zaladowane = klucz
-        w.loadHTMLString(FragmentHtmlWidok.strona(html, ciemny: ciemny, wielkosc: wielkosc), baseURL: URL(string: "https://tvml.pl/"))
+        w.loadHTMLString(FragmentHtmlWidok.strona(html, ciemny: ciemny, wielkosc: wielkosc, kontrast: kontrast, podkresl: podkresl),
+                         baseURL: URL(string: "https://tvml.pl/"))
     }
 
-    static func strona(_ tresc: String, ciemny: Bool, wielkosc: CGFloat) -> String {
-        let tekst = ciemny ? "#e8ecf4" : "#0b1830"
-        let slaby = ciemny ? "#a8b3c8" : "#4f5a6e"
-        let link = ciemny ? "#f0b03a" : "#0a3a8c"
-        let ramka = ciemny ? "#22304a" : "#dde3ed"
+    static func strona(_ tresc: String, ciemny: Bool, wielkosc: CGFloat, kontrast: Bool = false, podkresl: Bool = false) -> String {
+        let (tekst, slaby, link, ramka, linki) = Dostepnosc.css(ciemny: ciemny, kontrast: kontrast, podkresl: podkresl)
         return """
         <!doctype html><html lang="pl"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -534,7 +559,7 @@ struct FragmentHtmlWidok: UIViewRepresentable {
                line-height: 1.5; color: \(tekst); background: transparent; overflow-wrap: anywhere; }
         body > :first-child { margin-top: 0; } body > :last-child { margin-bottom: 0; }
         p { margin: 0 0 .8em; }
-        a { color: \(link); }
+        a { color: \(link); \(linki) }
         img, iframe, video { max-width: 100%; height: auto; border-radius: 8px; }
         figure { margin: 0; }
         table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: .85em; }

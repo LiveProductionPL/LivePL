@@ -16,8 +16,9 @@ struct TVMLApp: App {
                 .environmentObject(magazyn)
                 // daty, liczby i systemowe napisy w języku aplikacji (pl, uk, en)
                 .environment(\.locale, Jezyk.locale(magazyn.jezyk))
-                // „Większy tekst” do poziomu AX3 (ponad dwa razy większy tekst); wyżej układ kart i pasków przestaje się mieścić
-                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                // rozmiar tekstu z aplikacji albo „Większy tekst” do AX3, kontrast, pogrubienie, linki, odstępy i ruch
+                // (Więcej → Wygląd i dostępność, Dostepnosc.swift)
+                .modifier(UstawieniaDostepnosci())
                 .preferredColorScheme(wyglad == "dzien" ? .light : (wyglad == "noc" ? .dark : nil))
         }
     }
@@ -37,6 +38,9 @@ struct Glowny: View {
     /// TVML 2.10: zrzut -ekran tydzien -start-przewin tydzien (blok „Tydzień w regionie” w swoim miejscu na Starcie)
     /// zrzut -ekran bloki25 / bloki25b: bloki treści z prawdziwych artykułów bez przewijania (TVML 2.5)
     @State private var blokiZrzutu: [BlokTresci]?
+    /// zrzut -ekran zdjecia: przeglądarka zdjęć z galerii artykułu 57535, na drugim zdjęciu
+    @State private var zdjeciaZrzutu: [ZdjeciePelne] = []
+    @State private var przegladZrzutu: WybraneZdjecie?
     /// okno „Włączyć powiadomienia?” przy pierwszym uruchomieniu
     @ObservedObject private var powiadomienia = Powiadomienia.shared
     /// Wybór języka z „Więcej” albo z flagi w nagłówku (ten sam zapis), zmiana obsłużona tutaj raz.
@@ -78,6 +82,11 @@ struct Glowny: View {
         .overlay { if galeriaIkon { GaleriaIkonPogody() } }
         .overlay { if galeriaWidzetow { GaleriaWidzetow() } }
         .sheet(isPresented: $instrukcjaWidzetu) { JakDodacWidzet() }
+        .background {
+            Color.clear.fullScreenCover(item: $przegladZrzutu) { w in
+                PrzegladZdjec(zdjecia: zdjeciaZrzutu, start: w.id).environmentObject(m)
+            }
+        }
         .overlay {
             if let blokiZrzutu {
                 ScrollView {
@@ -120,6 +129,13 @@ struct Glowny: View {
             case "artykul": if let pierwszy = m.najnowsze.first { m.otworz(pierwszy) }
             case "zakladka2": if m.zakladki.count > 1 { m.zakladka = m.zakladki[1].id }
             case "powiadomienia": m.pokaz(.wiecej); m.otworz(EkranWiecej.powiadomienia)
+            case "dostepnosc": m.pokaz(.wiecej); m.otworz(EkranWiecej.dostepnosc)
+            case "zdjecia":
+                if let a = await m.artykul(57535) {
+                    zdjeciaZrzutu = BlokTresci.zdjecia(a.bloki)
+                    if zdjeciaZrzutu.count > 1 { przegladZrzutu = WybraneZdjecie(id: zdjeciaZrzutu[1].id) }
+                    else if let z = zdjeciaZrzutu.first { przegladZrzutu = WybraneZdjecie(id: z.id) }
+                }
             case "film": m.filmDoOtwarcia = m.filmy.first
             case "pytanie-push": powiadomienia.pytanieStartowe = true
             case "podglad":
@@ -569,7 +585,7 @@ enum Odliczanie {
 /// Pasek „NA ŻYWO”: najnowsze wiadomości przesuwają się jak na stronie. Stuknięcie otwiera pierwszą z nich.
 struct NaZywo: View {
     @EnvironmentObject private var m: Magazyn
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
     // wysokość paska rośnie razem z tekstem (40 pt przy domyślnej wielkości)
     @ScaledMetric(relativeTo: .footnote) private var wysokosc: CGFloat = 40
     @State private var szerokosc: CGFloat = 1
@@ -662,7 +678,7 @@ struct WiadomosciPaska: View {
 struct Platki: View {
     let kolor: Color
     let iskry: Bool
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
 
     var body: some View {
         // „Ogranicz ruch”: płatki stoją (jedna klatka zamiast animacji)

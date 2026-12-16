@@ -297,23 +297,47 @@ extension Color {
         self = Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
     }
 
-    /// Kolor, który zmienia się z trybem dzień/noc telefonu.
-    static func tryb(_ dzien: UInt32, _ noc: UInt32) -> Color {
+    /// Kolor, który zmienia się z trybem dzień/noc telefonu. kontrast: kolory (dzień, noc) przy wysokim kontraście
+    /// (Więcej → Wygląd i dostępność albo „Zwiększ kontrast” w iPhonie).
+    static func tryb(_ dzien: UInt32, _ noc: UInt32, kontrast: (UInt32, UInt32)? = nil) -> Color {
         func ui(_ v: UInt32) -> UIColor {
             UIColor(red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
         }
-        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(noc) : ui(dzien) })
+        return Color(uiColor: UIColor { cechy in
+            let ciemny = cechy.userInterfaceStyle == .dark
+            if let k = kontrast, cechy.accessibilityContrast == .high { return ui(ciemny ? k.1 : k.0) }
+            return ui(ciemny ? noc : dzien)
+        })
     }
 }
 
-/// Czcionka nagłówków jak na tvml.pl: Open Sans (plik w aplikacji, oś grubości 300–800), skalowana z rozmiarem tekstu w telefonie.
+/// Czcionka nagłówków jak na tvml.pl: Open Sans (plik w aplikacji, oś grubości 300–800).
+/// W widokach .czcionkaNaglowka(…): rośnie z rozmiarem tekstu w telefonie i z rozmiarem wybranym w aplikacji
+/// (Więcej → Wygląd i dostępność). Wcześniej UIFontMetrics.default, które nie widziało rozmiaru z aplikacji.
 enum Czcionka {
+    /// Open Sans w dokładnie tej wielkości (bez skalowania).
     static func naglowek(_ rozmiar: CGFloat, _ grubosc: CGFloat = 800) -> Font {
         let opis = UIFontDescriptor(fontAttributes: [
             .family: "Open Sans",
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x77676874: grubosc]
         ])
-        return Font(UIFontMetrics.default.scaledFont(for: UIFont(descriptor: opis, size: rozmiar)))
+        return Font(UIFont(descriptor: opis, size: rozmiar))
+    }
+}
+
+/// Nagłówek Open Sans skalowany jak reszta tekstu; przy „Pogrubionym tekście” o stopień grubszy.
+struct CzcionkaNaglowka: ViewModifier {
+    @ScaledMetric private var rozmiar: CGFloat
+    @Environment(\.legibilityWeight) private var czytelnosc
+    let grubosc: CGFloat
+
+    init(_ rozmiar: CGFloat, _ grubosc: CGFloat) {
+        _rozmiar = ScaledMetric(wrappedValue: rozmiar, relativeTo: SkalowanaCzcionka.styl(rozmiar))
+        self.grubosc = grubosc
+    }
+
+    func body(content: Content) -> some View {
+        content.font(Czcionka.naglowek(rozmiar, czytelnosc == .bold ? min(grubosc + 150, 800) : grubosc))
     }
 }
 
@@ -322,6 +346,7 @@ enum Czcionka {
 /// rośnie, tak jak w iOS: duże napisy rosną wolniej niż drobne.
 struct SkalowanaCzcionka: ViewModifier {
     @ScaledMetric private var rozmiar: CGFloat
+    @Environment(\.legibilityWeight) private var czytelnosc
     let waga: Font.Weight
 
     init(_ rozmiar: CGFloat, _ waga: Font.Weight) {
@@ -344,7 +369,18 @@ struct SkalowanaCzcionka: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: rozmiar, weight: waga))
+        content.font(.system(size: rozmiar, weight: czytelnosc == .bold ? SkalowanaCzcionka.grubsza(waga) : waga))
+    }
+
+    /// „Pogrubiony tekst” (w aplikacji albo w iPhonie): o stopień grubiej.
+    static func grubsza(_ w: Font.Weight) -> Font.Weight {
+        switch w {
+        case .ultraLight, .thin, .light: return .regular
+        case .regular: return .semibold
+        case .medium, .semibold: return .bold
+        case .bold: return .heavy
+        default: return .black
+        }
     }
 }
 
@@ -353,17 +389,24 @@ extension View {
     func czcionka(_ rozmiar: CGFloat, _ waga: Font.Weight = .regular) -> some View {
         modifier(SkalowanaCzcionka(rozmiar, waga))
     }
+
+    /// Zamiast .font(Czcionka.naglowek(…)): nagłówek Open Sans, który rośnie z rozmiarem tekstu.
+    func czcionkaNaglowka(_ rozmiar: CGFloat, _ grubosc: CGFloat = 800) -> some View {
+        modifier(CzcionkaNaglowka(rozmiar, grubosc))
+    }
 }
 
+/// Kolory aplikacji. Przy wysokim kontraście (WCAG 2.1, poziom AAA dla tekstu): tekst czarny albo biały,
+/// tekst drugorzędny co najmniej 7:1, ramki co najmniej 3:1 do tła karty, złoto ciemniejsze na jasnym tle (5:1).
 enum Barwy {
     static let granat = Color(hex: "#0a1f44")
-    static let zloto = Color(hex: "#e29818")
-    static let tlo = Color.tryb(0xeef1f6, 0x0b1220)
-    static let karta = Color.tryb(0xffffff, 0x131c2e)
-    static let tekst = Color.tryb(0x0b1830, 0xe8ecf4)
-    static let slaby = Color.tryb(0x4f5a6e, 0xa8b3c8)
-    static let ramka = Color.tryb(0xdde3ed, 0x22304a)
-    static let link = Color.tryb(0x0a3a8c, 0xf0b03a)
+    static let zloto = Color.tryb(0xe29818, 0xe29818, kontrast: (0x8f5a00, 0xf2b13a))
+    static let tlo = Color.tryb(0xeef1f6, 0x0b1220, kontrast: (0xffffff, 0x000000))
+    static let karta = Color.tryb(0xffffff, 0x131c2e, kontrast: (0xffffff, 0x0b1220))
+    static let tekst = Color.tryb(0x0b1830, 0xe8ecf4, kontrast: (0x000000, 0xffffff))
+    static let slaby = Color.tryb(0x4f5a6e, 0xa8b3c8, kontrast: (0x2b3444, 0xd6dce8))
+    static let ramka = Color.tryb(0xdde3ed, 0x22304a, kontrast: (0x5f6a7d, 0x8a97ad))
+    static let link = Color.tryb(0x0a3a8c, 0xf0b03a, kontrast: (0x00267a, 0xffc94d))
 }
 
 struct Artykul: Identifiable, Hashable {

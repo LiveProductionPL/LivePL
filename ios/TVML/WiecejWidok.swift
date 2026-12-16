@@ -2,12 +2,14 @@ import SwiftUI
 import SafariServices
 import WebKit
 
-/// Więcej: zapisane artykuły, działy tvml.pl, wygląd, rozmiar tekstu, strony redakcji i media społecznościowe.
-/// Powiadomienia o nowych wpisach (push) w „Moje → Powiadomienia”.
+/// Więcej: zapisane artykuły, działy tvml.pl, wygląd i dostępność, strony redakcji i media społecznościowe.
+/// Powiadomienia o nowych wpisach (push) w „Moje → Powiadomienia”. Wiersze na tle kart aplikacji (wcześniej
+/// systemowe szare, które w trybie nocnym odstawały od granatowego tła).
 struct WiecejWidok: View {
     @EnvironmentObject private var m: Magazyn
     @AppStorage("tvml-wyglad") private var wyglad = "auto"
-    @AppStorage("tvml-rozmiar") private var rozmiar = 1
+    /// tylko do odświeżenia wartości przy „Rozmiar tekstu i czytelność”
+    @AppStorage(Dostepnosc.kluczTekstu) private var tekst = Dostepnosc.jakWTelefonie
     @AppStorage(Jezyk.kluczWyboru) private var wyborJezyka = "system"
     @State private var strona: StronaWWW?
     /// TVML 2.8: instrukcja dodawania widżetu pogody
@@ -45,6 +47,7 @@ struct WiecejWidok: View {
 
     var body: some View {
         List {
+            Group {
             // Alert TVML wyłączony w panelu (config.features.alerts): bez przycisku
             if m.wlaczona("alerts") {
                 Section {
@@ -81,16 +84,23 @@ struct WiecejWidok: View {
                     }
                 }
             }
-            Section(Napisy.t("app.theme", "Wygląd")) {
-                Picker(Napisy.t("app.mode", "Tryb"), selection: $wyglad) {
+            // Karol 16.12.2026: rozmiar tekstu dla całej aplikacji (wcześniej tylko artykuły) i opcje WCAG 2.1
+            Section(NapisyPogody.t("app.a11y.title", "Wygląd i dostępność", "Appearance and accessibility", "Вигляд і доступність")) {
+                Picker(selection: $wyglad) {
                     Text(Napisy.t("app.themeAuto", "Jak w telefonie")).tag("auto")
                     Text(Napisy.t("app.themeLight", "Dzień")).tag("dzien")
                     Text(Napisy.t("app.themeDark", "Noc")).tag("noc")
+                } label: {
+                    Label(Napisy.t("app.mode", "Tryb"), systemImage: "circle.lefthalf.filled").foregroundStyle(Barwy.tekst)
                 }
-                Picker(Napisy.t("app.textSize", "Rozmiar tekstu"), selection: $rozmiar) {
-                    Text(Napisy.t("app.textSmall", "Mały")).tag(0)
-                    Text(Napisy.t("app.textMedium", "Średni")).tag(1)
-                    Text(Napisy.t("app.textLarge", "Duży")).tag(2)
+                NavigationLink(value: EkranWiecej.dostepnosc) {
+                    HStack(spacing: 8) {
+                        Label(NapisyPogody.t("app.a11y.menu", "Rozmiar tekstu i czytelność", "Text size and readability", "Розмір тексту й читабельність"),
+                              systemImage: "textformat.size")
+                            .foregroundStyle(Barwy.tekst)
+                        Spacer(minLength: 8)
+                        Text(Dostepnosc.opisRozmiaru(tekst >= 0 ? tekst : Dostepnosc.stopien)).foregroundStyle(Barwy.slaby)
+                    }
                 }
             }
             // tylko w TestFlight: karta pogody na wybrany dzień (sceny z harmonogramu panelu)
@@ -126,6 +136,8 @@ struct WiecejWidok: View {
                 Text("TVML \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · \(m.stopka)")
                     .czcionka(12).foregroundStyle(Barwy.slaby)
             }
+            }
+            .listRowBackground(Barwy.karta)
         }
         .scrollContentBackground(.hidden)
         .background(Barwy.tlo)
@@ -163,7 +175,7 @@ struct ZapisaneWidok: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.saved", "Zapisane")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(Napisy.t("app.saved", "Zapisane")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 if laduje { ProgressView().padding(40) }
                 else if lista.isEmpty {
                     Text(Napisy.t("app.savedEmpty", "Nie masz zapisanych artykułów. Zapiszesz je ikoną zakładki w artykule."))
@@ -226,6 +238,8 @@ struct SzukajWidok: View {
 /// Ekrany z „Więcej” w ścieżce nawigacji zakładki (przez wartość, tak jak artykuły i gminy).
 enum EkranWiecej: Hashable {
     case zapisane, ogloszenia, fotorelacje, powiadomienia
+    /// Wygląd i dostępność (Dostepnosc.swift)
+    case dostepnosc
     case strona(String)
     case wydarzenie(Wydarzenie)
     /// TVML 2.4, ekrany z adresu (Trasa.swift): strona tvml.pl w oknie aplikacji, kategoria (slug, tytuł),
@@ -242,6 +256,7 @@ struct EkranWiecejWidok: View {
     var body: some View {
         switch ekran {
         case .zapisane: ZapisaneWidok()
+        case .dostepnosc: DostepnoscWidok().kolumnaCzytania()
         case .powiadomienia: PowiadomieniaWidok().kolumna()
         case .ogloszenia: OgloszeniaWidok().kolumna()
         case .fotorelacje: FotorelacjeWidok().kolumna()
@@ -284,7 +299,7 @@ struct PodstronaWidok: View {
                 .padding(.horizontal, 16)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                Text(tytul).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 if let d = tresc?.aktualizacja {
                     Text(Napisy.t("app.updated", "Aktualizacja") + ": " + PodstronaWidok.data.string(from: d)).czcionka(12).foregroundStyle(Barwy.slaby)
                 }
@@ -295,7 +310,8 @@ struct PodstronaWidok: View {
             } else if uzyjBlokow, let t = tresc, !t.bloki.isEmpty {
                 // TVML 2.5: podstrona w blokach tym samym rendererem co artykuł; bez bloków dalej strona dla aplikacji
                 ScrollView {
-                    BlokiTresciWidok(bloki: t.bloki, wielkosc: UIFont.preferredFont(forTextStyle: .body).pointSize)
+                    // 17 przy 100%: tekst rośnie sam (czcionka), więc bez rozmiaru już powiększonego przez telefon
+                    BlokiTresciWidok(bloki: t.bloki, wielkosc: 17)
                         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
                 }
             } else if let u = adresDlaAplikacji, !bladStronyApp {
@@ -422,21 +438,24 @@ struct HtmlWidok: UIViewRepresentable {
     func updateUIView(_ w: WKWebView, context: Context) {
         context.coordinator.link = link
         context.coordinator.blad = blad
-        let klucz = "\(zrodlo.hashValue)|\(ciemny)|\(UIFont.preferredFont(forTextStyle: .body).pointSize)"
+        // rozmiar tekstu, kontrast i linki jak w reszcie aplikacji (także rozmiar wybrany w aplikacji)
+        let e = context.environment
+        let rozmiar = Dostepnosc.skaluj(17, e.dynamicTypeSize)
+        let kontrast = e.colorSchemeContrast == .increased || Dostepnosc.kontrast
+        let klucz = "\(zrodlo.hashValue)|\(ciemny)|\(rozmiar)|\(kontrast)|\(e.podkreslLinki)"
         guard context.coordinator.zaladowane != klucz else { return }
         context.coordinator.zaladowane = klucz
         switch zrodlo {
-        case .html(let h): w.loadHTMLString(HtmlWidok.strona(h, ciemny: ciemny), baseURL: URL(string: "https://tvml.pl/"))
+        case .html(let h):
+            w.loadHTMLString(HtmlWidok.strona(h, ciemny: ciemny, rozmiar: rozmiar, kontrast: kontrast, podkresl: e.podkreslLinki),
+                             baseURL: URL(string: "https://tvml.pl/"))
         case .adres(let u): w.load(URLRequest(url: u))
         }
     }
 
-    static func strona(_ tresc: String, ciemny: Bool) -> String {
-        let rozmiar = Int(UIFont.preferredFont(forTextStyle: .body).pointSize.rounded())
-        let tekst = ciemny ? "#e8ecf4" : "#0b1830"
-        let slaby = ciemny ? "#a8b3c8" : "#4f5a6e"
-        let link = ciemny ? "#f0b03a" : "#0a3a8c"
-        let ramka = ciemny ? "#22304a" : "#dde3ed"
+    static func strona(_ tresc: String, ciemny: Bool, rozmiar wielkosc: CGFloat = 17, kontrast: Bool = false, podkresl: Bool = false) -> String {
+        let rozmiar = Int(wielkosc.rounded())
+        let (tekst, slaby, link, ramka, linki) = Dostepnosc.css(ciemny: ciemny, kontrast: kontrast, podkresl: podkresl)
         return """
         <!doctype html><html lang="pl"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -446,7 +465,7 @@ struct HtmlWidok: UIViewRepresentable {
                font-size: \(rozmiar)px; line-height: 1.5; color: \(tekst); background: transparent; overflow-wrap: anywhere; }
         h2, h3, h4 { line-height: 1.25; margin: 1.2em 0 .5em; }
         p { margin: 0 0 .8em; }
-        a { color: \(link); }
+        a { color: \(link); \(linki) }
         img { max-width: 100%; height: auto; border-radius: 8px; }
         figure { margin: 1em 0; }
         table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
@@ -533,7 +552,7 @@ struct OgloszeniaWidok: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.classifieds", "Ogłoszenia drobne")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                Text(Napisy.t("app.classifieds", "Ogłoszenia drobne")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 if laduje { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if lista.isEmpty {
                     Text(Napisy.t("app.noClassifieds", "Na razie nie ma ogłoszeń.")).czcionka(15).foregroundStyle(Barwy.slaby).padding(.vertical, 12)
@@ -577,7 +596,7 @@ struct FotorelacjeWidok: View {
                     HStack(spacing: 2) { Image(systemName: "chevron.left"); Text(Napisy.t("app.back", "Wróć")) }
                         .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                 }
-                Text(Napisy.t("app.photoReports", "Fotorelacje")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                Text(Napisy.t("app.photoReports", "Fotorelacje")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 if laduje { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if lista.isEmpty { Text(Napisy.t("app.photoReportsEmpty", "Brak fotorelacji.")).czcionka(15).foregroundStyle(Barwy.slaby) }
                 ForEach(lista) { a in

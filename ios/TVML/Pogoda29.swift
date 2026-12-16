@@ -177,7 +177,7 @@ struct NajblizszeGodziny: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(NapisyPogody.t("app.wx29.nextHours", "Najbliższe godziny", "Next hours", "Найближчі години"))
-                        .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                        .czcionkaNaglowka(18).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     Button(action: wszystkie) {
                         Text(NapisyPogody.t("app.wx29.hours", "Godziny", "Hours", "Години") + " ›").czcionka(15, .semibold).foregroundStyle(Barwy.link)
@@ -593,7 +593,7 @@ struct OsCzasuMapy {
 /// (map.areas[].hourly48); bez nich mapa pokazuje „Teraz”, bez odtwarzania.
 struct MapaZywa: View {
     @EnvironmentObject private var m: Magazyn
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
     @Environment(\.colorScheme) private var schemat
     let mapa: SzczegolyPogody.Mapa
     let wygenerowano: Date?
@@ -783,7 +783,7 @@ struct MapaZywa: View {
         let f = os.noc(x)
         return HStack(alignment: .center, spacing: 8) {
             Text(godzinowa || warstwa != "tomorrow" ? os.etykiety[k] : NapisyPogody.t("app.wx29.tomorrow", "Jutro", "Tomorrow", "Завтра"))
-                .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).lineLimit(1).minimumScaleFactor(0.8)
+                .czcionkaNaglowka(18).foregroundStyle(Barwy.tekst).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 4)
             HStack(spacing: 5) {
                 Image(systemName: f < 0.5 ? "sun.max.fill" : "moon.fill").font(.system(size: 13))
@@ -1117,7 +1117,7 @@ struct MapaZywa: View {
         let opad = opisOpadu(o, v, k)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(o.nazwa).font(Czcionka.naglowek(20)).foregroundStyle(Barwy.tekst)
+                Text(o.nazwa).czcionkaNaglowka(20).foregroundStyle(Barwy.tekst)
                 Spacer(minLength: 6)
                 Text(os.etykiety[max(0, min(os.n - 1, k))]).czcionka(12).foregroundStyle(Barwy.slaby).lineLimit(1)
             }

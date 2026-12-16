@@ -13,7 +13,7 @@ struct WideoWidok: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(Napisy.t("app.video", "Wideo")).font(Czcionka.naglowek(26))
+                    Text(Napisy.t("app.video", "Wideo")).czcionkaNaglowka(26)
                     Spacer()
                     Label("YouTube @TVMLlive", systemImage: "play.rectangle").czcionka(12, .semibold).foregroundStyle(Color(hex: "#a8b3c8"))
                 }

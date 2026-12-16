@@ -43,7 +43,7 @@ final class StanFilmu: ObservableObject {
 /// więc nic nie otwiera aplikacji YouTube przypadkiem.
 struct Odtwarzacz: View {
     @Environment(\.dismiss) private var zamknij
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let adres: URL
     @StateObject private var s = StanFilmu()

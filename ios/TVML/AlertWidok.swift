@@ -1014,7 +1014,7 @@ struct AlertWidok: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 64)).foregroundStyle(Color(hex: "#1f9d55"))
                     .padding(.top, 40)
-                Text(Napisy.t("app.alertSentTitle", "Zgłoszenie wysłane")).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(Napisy.t("app.alertSentTitle", "Zgłoszenie wysłane")).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 Text(p.komunikat).czcionka(16).foregroundStyle(Barwy.tekst).multilineTextAlignment(.center)
                 if !p.numer.isEmpty {
                     VStack(spacing: 4) {

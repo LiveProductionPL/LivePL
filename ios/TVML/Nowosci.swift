@@ -80,7 +80,7 @@ struct KartaNowosci: View {
     var body: some View {
         let n = m.nowosciTejWersji(ipad: ipad)
         VStack(alignment: .leading, spacing: 16) {
-            Text(n.tytul).font(Czcionka.naglowek(24)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+            Text(n.tytul).czcionkaNaglowka(24).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(n.pozycje) { p in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

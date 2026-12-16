@@ -5,7 +5,7 @@ import SwiftUI
 struct PogodaWidok: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.dynamicTypeSize) private var rozmiarTekstu
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
 
     /// Scena prosto ze strony (ScenaZeStrony, tryb zakładki), pod nią wbudowana jako zapas.
     private func scena(_ p: Pogoda?) -> some View {
@@ -128,7 +128,7 @@ struct PogodaWidok: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(NapisyPogody.t("app.wx29.current", "Pomiar teraz", "Current readings", "Поточні вимірювання"))
-                    .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                    .czcionkaNaglowka(18).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 6)
                 if let st = sz.stacje.first(where: { $0.rodzaj == "tvml" && !$0.brakDanych }), let kiedy = st.pomiar {
                     Text(NapisyPogody.t("app.wx29.stationAt", "stacja TVML, {t}", "TVML station, {t}", "станція TVML, {t}", ["t": NapisyPogody.godzina(kiedy)]))
@@ -481,7 +481,7 @@ struct ScenaPogody: View {
     var scenaStrony: ScenaStrony? = nil
     /// Warunki sceny ze strony (noc, burza, deszcz, mgła, ustawienia z panelu); nil = z danych tej sceny.
     var warunki: WarunkiSceny? = nil
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
     @State private var start = Date().timeIntervalSinceReferenceDate
 
     var body: some View {

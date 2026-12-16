@@ -59,7 +59,7 @@ extension Magazyn {
 /// adres: tvml.pl i YouTube w aplikacji, inny (Facebook) przez system, czyli w aplikacji Facebook albo w przeglądarce.
 struct PasekTransmisji: View {
     @EnvironmentObject private var m: Magazyn
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
 
     var body: some View {
         if let t = m.transmisja {

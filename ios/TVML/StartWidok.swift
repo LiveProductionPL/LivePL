@@ -179,7 +179,7 @@ struct BlokWidok: View {
                     ForEach(Array(lista.enumerated()), id: \.element.id) { i, a in
                         NavigationLink(value: a) {
                             HStack(alignment: .top, spacing: 12) {
-                                Text("\(i + 1)").font(Czcionka.naglowek(22)).foregroundStyle(m.motyw.akcent).frame(width: 30)
+                                Text("\(i + 1)").czcionkaNaglowka(22).foregroundStyle(m.motyw.akcent).frame(width: 30)
                                 Text(a.tytul).czcionka(15, .semibold).foregroundStyle(Barwy.tekst).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.vertical, 10)
@@ -347,7 +347,7 @@ struct BanerStartu: View {
                 if tytul != nil || baner.tekst != nil || baner.przycisk != nil {
                     VStack(alignment: .leading, spacing: 6) {
                         if let tytul {
-                            Text(tytul).font(Czcionka.naglowek(19)).foregroundStyle(Barwy.tekst)
+                            Text(tytul).czcionkaNaglowka(19).foregroundStyle(Barwy.tekst)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
                         if let tekst = baner.tekst {
@@ -395,7 +395,7 @@ struct ListaGminy: View {
                 }
                 HStack(spacing: 10) {
                     AsyncImage(url: gmina.herb) { $0.resizable().scaledToFit() } placeholder: { Color.clear }.frame(width: 30, height: 36)
-                    Text(gmina.nazwa).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                    Text(gmina.nazwa).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 }
                 if laduje { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 else if lista.isEmpty { Text(Napisy.t("app.noNewsCommune", "Brak wiadomości z tej gminy.")).foregroundStyle(Barwy.slaby) }
@@ -433,7 +433,7 @@ struct ListaKategorii: View {
                             .font(.system(size: 15, weight: .bold)).foregroundStyle(Barwy.tekst).frame(height: 44)
                     }
                 }
-                Text(tytul).font(Czcionka.naglowek(26)).foregroundStyle(Barwy.tekst)
+                Text(tytul).czcionkaNaglowka(26).foregroundStyle(Barwy.tekst)
                 let lista = m.wKategorii[slug] ?? []
                 if lista.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
                 let szeroki = UkladIPada.szeroki(klasa, szerokosc)
@@ -456,7 +456,7 @@ struct Naglowek: View {
     let tytul: String
     var body: some View {
         Text(tytul)
-            .font(Czcionka.naglowek(21))
+            .czcionkaNaglowka(21)
             .foregroundStyle(Barwy.tekst)
             .padding(.top, 4)
             .accessibilityAddTraits(.isHeader)
@@ -553,7 +553,7 @@ struct KaruzelaPozioma<Tresc: View>: View {
 /// Szkielet karuzeli przy pierwszym wczytaniu zamiast kółka w pustym miejscu (Karol 24.11 przy zrzucie Androida:
 /// „czemu taki odstęp?”; tak samo na Androidzie): szara karta 300 pt i kropki, łagodny puls, przy „Ogranicz ruch” bez pulsu.
 struct SzkieletKaruzeli: View {
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
     @State private var przygaszony = false
 
     var body: some View {
@@ -594,7 +594,7 @@ struct KartaArtykulu: View {
             VStack(alignment: .leading, spacing: 8) {
                 EtykietaKategorii(artykul: artykul)
                 Text(artykul.tytul)
-                    .font(Czcionka.naglowek(24))
+                    .czcionkaNaglowka(24)
                     .foregroundStyle(.white)
                     .lineLimit(4)
                 Text([artykul.autor, artykul.kiedy].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -724,7 +724,7 @@ struct OgloszenieWidok: View {
                     if !ogloszenie.kategoria.isEmpty {
                         Text(ogloszenie.kategoria.uppercased()).czcionka(11, .heavy).kerning(1).foregroundStyle(Barwy.slaby)
                     }
-                    Text(ogloszenie.tytul).font(Czcionka.naglowek(22, 700)).foregroundStyle(Barwy.tekst)
+                    Text(ogloszenie.tytul).czcionkaNaglowka(22, 700).foregroundStyle(Barwy.tekst)
                     if !ogloszenie.cena.isEmpty { Text(ogloszenie.cena).czcionka(18, .bold).foregroundStyle(Barwy.tekst) }
                     if !ogloszenie.tekst.isEmpty { Text(ogloszenie.tekst).czcionka(16).foregroundStyle(Barwy.tekst) }
                     if !ogloszenie.kontakt.isEmpty {
@@ -792,7 +792,7 @@ struct KafelPogody: View {
         return Napisy.t("app.nameDays", "Imieniny") + ": " + imiona.joined(separator: ", ")
     }
 
-    @Environment(\.accessibilityReduceMotion) private var bezRuchu
+    @Environment(\.bezAnimacji) private var bezRuchu
 
     var body: some View {
         let scena = m.aktywnaScena
@@ -1108,7 +1108,7 @@ struct WierszWydarzenia: View {
             } else {
                 let k = kafelek
                 VStack(spacing: 0) {
-                    Text(k.dzien).font(Czcionka.naglowek(22)).foregroundStyle(m.motyw.napisNaAkcencie)
+                    Text(k.dzien).czcionkaNaglowka(22).foregroundStyle(m.motyw.napisNaAkcencie)
                     Text(k.miesiac).czcionka(11, .bold).foregroundStyle(m.motyw.napisNaAkcencie)
                 }
                 .frame(width: 52)
@@ -1162,7 +1162,7 @@ struct WidokSondy: View {
     var body: some View {
         if !blok.ukryjTytul { Naglowek(tytul: blok.tytul.isEmpty ? Napisy.t("app.poll", "Sonda") : blok.tytul) }
         VStack(alignment: .leading, spacing: 12) {
-            Text(sonda.pytanie).font(Czcionka.naglowek(19)).foregroundStyle(Barwy.tekst)
+            Text(sonda.pytanie).czcionkaNaglowka(19).foregroundStyle(Barwy.tekst)
             if let moj = m.glosy[sonda.id] {
                 wyniki(moj)
             } else if !sonda.otwarta {
@@ -1445,7 +1445,7 @@ struct WydarzenieWidok: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .accessibilityHidden(true)
                 }
-                Text(w.tytul).font(Czcionka.naglowek(24)).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                Text(w.tytul).czcionkaNaglowka(24).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 8) {
                     if !w.dataPelna.isEmpty { szczegol("calendar", w.dataPelna) }
                     if !w.miejsce.isEmpty { szczegol("mappin.and.ellipse", w.miejsce) }

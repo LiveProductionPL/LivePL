@@ -16,7 +16,11 @@ struct ArtykulWidok: View {
     let poczatkowy: Artykul
     @State private var pelny: Artykul?
     @StateObject private var lektor = Lektor()
-    @AppStorage("tvml-rozmiar") private var rozmiar = 1
+    @Environment(\.wiekszeOdstepy) private var odstepy
+    /// „Aa”: rozmiar tekstu całej aplikacji (Dostepnosc.swift); wcześniej trzy rozmiary tylko dla artykułów
+    @State private var panelTekstu = false
+    /// przeglądarka zdjęć: wszystkie zdjęcia artykułu, od stukniętego (PrzegladZdjec.swift)
+    @State private var zdjecie: WybraneZdjecie?
     @State private var postep: CGFloat = 0
     @State private var komentarze = false
     @State private var film: String?
@@ -29,7 +33,32 @@ struct ArtykulWidok: View {
     private var poPolsku: Bool { !Jezyk.polski && (oryginal != nil || zrodlo?.tlumaczenieWToku == true) }
     /// Serwer tłumaczy artykuł teraz (translationEta "now"): pobieramy go ponownie, póki ekran jest widoczny.
     private var czekaNaTlumaczenie: Bool { oryginal == nil && pelny?.tlumaczenieZaChwile == true }
-    private var wielkosc: CGFloat { [16, 18, 21][min(max(rozmiar, 0), 2)] }
+    /// tekst artykułu przy 100%; rośnie z rozmiarem tekstu aplikacji albo telefonu
+    private var wielkosc: CGFloat { 18 }
+
+    /// Adres zdjęcia artykułu (ten sam, co w treści, więc to samo zdjęcie nie pojawi się dwa razy).
+    private var idGlownego: String {
+        a.obraz.isEmpty ? "glowne" : (URL(string: a.obraz, relativeTo: Siec.baza)?.absoluteString ?? a.obraz)
+    }
+
+    /// Zdjęcia do przeglądarki: zdjęcie artykułu, potem zdjęcia i galerie z treści po kolei.
+    private var zdjeciaArtykulu: [ZdjeciePelne] {
+        var lista: [ZdjeciePelne] = []
+        if a.miniatura(1200) != nil {
+            let duze = a.obraz.isEmpty ? a.miniatura(1200) : Siec.obraz(idGlownego, szerokosc: 2000)
+            lista.append(ZdjeciePelne(id: idGlownego, adres: duze, podpis: a.zrodloZdjecia, opis: ""))
+        }
+        if let z = zrodlo, m.wlaczonaJawnie("articleBlocks"), !z.bloki.isEmpty {
+            lista += BlokTresci.zdjecia(z.bloki)
+        } else if let tresc = zrodlo?.tresc {
+            for blok in Html.bloki(tresc) {
+                if case .obraz(let u) = blok {
+                    lista.append(ZdjeciePelne(id: u.absoluteString, adres: Siec.obraz(u.absoluteString, szerokosc: 2000), podpis: "", opis: ""))
+                }
+            }
+        }
+        return ZdjeciePelne.bezPowtorzen(lista)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,10 +69,11 @@ struct ArtykulWidok: View {
                         .padding(.horizontal, 10).frame(height: 44)
                 }
                 Spacer()
-                Button { rozmiar = (rozmiar + 1) % 3 } label: {
+                Button { panelTekstu = true } label: {
                     Text("Aa").font(.system(size: 15, weight: .bold)).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(Napisy.t("app.textSize", "Rozmiar tekstu"))
+                .accessibilityValue(Dostepnosc.opisRozmiaru(Dostepnosc.stopien))
                 ShareLink(item: a.link, subject: Text(a.tytul)) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
                 }
@@ -62,7 +92,7 @@ struct ArtykulWidok: View {
                 VStack(alignment: .leading, spacing: 14) {
                     EtykietaKategorii(artykul: a)
                     Text(a.tytul)
-                        .font(Czcionka.naglowek(wielkosc + 10))
+                        .czcionkaNaglowka(wielkosc + 10)
                         .foregroundStyle(Barwy.tekst)
                         .environment(\.locale, poPolsku ? Locale(identifier: "pl_PL") : Jezyk.locale())
                     HStack(spacing: 10) {
@@ -119,6 +149,7 @@ struct ArtykulWidok: View {
                         Color.clear.frame(height: szeroki ? 420 : 220).frame(maxWidth: .infinity)
                             .overlay { Obraz(url: a.miniatura(1200)) }
                             .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .powiekszaZdjecie(idGlownego, opis: NapisyPogody.t("app.photo.article", "Zdjęcie artykułu", "Article photo", "Фото статті"))
                         if !a.zrodloZdjecia.isEmpty {
                             Text(a.zrodloZdjecia).czcionka(12).foregroundStyle(Barwy.slaby)
                         }
@@ -143,17 +174,19 @@ struct ArtykulWidok: View {
                             case .akapit(let t):
                                 Text(t)
                                     .czcionka(wielkosc, i == 0 ? .semibold : .regular)
-                                    .lineSpacing(wielkosc * 0.4)
+                                    .lineSpacing(wielkosc * (odstepy ? 0.8 : 0.4))
+                                    .tracking(odstepy ? wielkosc * 0.04 : 0)
                                     .foregroundStyle(Barwy.tekst)
                                     .textSelection(.enabled)
                                     .environment(\.locale, poPolsku ? Locale(identifier: "pl_PL") : Jezyk.locale())
                             case .srodtytul(let t):
-                                Text(t).font(Czcionka.naglowek(wielkosc + 4)).foregroundStyle(Barwy.tekst)
+                                Text(t).czcionkaNaglowka(wielkosc + 4).foregroundStyle(Barwy.tekst)
                                     .environment(\.locale, poPolsku ? Locale(identifier: "pl_PL") : Jezyk.locale())
                             case .obraz(let u):
                                 Color.clear.frame(height: 220).frame(maxWidth: .infinity)
                                     .overlay { Obraz(url: Siec.obraz(u.absoluteString, szerokosc: 1200)) }
                                     .clipShape(RoundedRectangle(cornerRadius: 14))
+                                    .powiekszaZdjecie(u.absoluteString)
                             case .film(let id):
                                 Button { film = id } label: {
                                     ZStack {
@@ -185,6 +218,16 @@ struct ArtykulWidok: View {
                 }
                 .padding(szeroki ? 24 : 18)
                 .frame(maxWidth: .infinity)
+            }
+            // zdjęcia artykułu i treści otwierają jedną przeglądarkę ze wszystkimi zdjęciami
+            .environment(\.otworzZdjecie, OtworzZdjecie { zdjecie = WybraneZdjecie(id: $0) })
+            .background {
+                ZStack {
+                    Color.clear
+                        .fullScreenCover(item: $zdjecie) { w in PrzegladZdjec(zdjecia: zdjeciaArtykulu, start: w.id).environmentObject(m) }
+                    Color.clear
+                        .sheet(isPresented: $panelTekstu) { PanelTekstu() }
+                }
             }
             .mierzSzerokosc($szerokosc)
             .onScrollGeometryChange(for: CGFloat.self) { g in

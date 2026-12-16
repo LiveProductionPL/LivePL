@@ -633,7 +633,7 @@ struct DrogaSlonca: View {
     let wschod: Int
     let zachod: Int
     let fazaKsiezyca: Double
-    @Environment(\.accessibilityReduceMotion) private var malyRuch
+    @Environment(\.bezAnimacji) private var malyRuch
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { kontekst in
@@ -935,7 +935,7 @@ struct KartaObszaru: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(obszar.nazwa).font(Czcionka.naglowek(20)).foregroundStyle(Barwy.tekst)
+            Text(obszar.nazwa).czcionkaNaglowka(20).foregroundStyle(Barwy.tekst)
             if obszar.brakDanych {
                 Text(NapisyPogody.brakDanych).czcionka(14).foregroundStyle(Barwy.slaby)
             } else {
@@ -1184,7 +1184,7 @@ struct PrognozyKasi: View {
             ForEach(teksty) { t in KartaTekstuPrognozy(tekst: t) }
             if !nagrania.isEmpty {
                 Text(NapisyPogody.t("app.wx.videos", "Nagrania prognoz", "Forecast videos", "Відео прогнозів"))
-                    .font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst).padding(.top, teksty.isEmpty ? 0 : 6)
+                    .czcionkaNaglowka(18).foregroundStyle(Barwy.tekst).padding(.top, teksty.isEmpty ? 0 : 6)
                 ListaNagran(nagrania: nagrania, szeroki: szeroki)
             }
             if teksty.isEmpty && nagrania.isEmpty {
@@ -1209,7 +1209,7 @@ struct KartaTekstuPrognozy: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(tekst.nazwaRodzaju.uppercased(with: Jezyk.locale())).czcionka(11, .bold).kerning(0.6).foregroundStyle(Barwy.slaby)
-            if !tekst.tytul.isEmpty { Text(tekst.tytul).font(Czcionka.naglowek(18)).foregroundStyle(Barwy.tekst) }
+            if !tekst.tytul.isEmpty { Text(tekst.tytul).czcionkaNaglowka(18).foregroundStyle(Barwy.tekst) }
             Text(tekst.tekst + (!tekst.przetlumaczony && !Jezyk.polski ? " (" + NapisyPogody.poPolsku + ")" : ""))
                 .czcionka(15).foregroundStyle(Barwy.tekst).lineSpacing(4)
                 .environment(\.locale, Locale(identifier: "pl_PL"))

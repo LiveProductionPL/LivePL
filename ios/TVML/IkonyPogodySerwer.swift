@@ -543,7 +543,7 @@ struct IkonaZSerwera: View {
     let rysunek: RysunekIkony
     let animacje: [String: AnimacjaIkony]
     var ruch = false
-    @Environment(\.accessibilityReduceMotion) private var ograniczRuch
+    @Environment(\.bezAnimacji) private var ograniczRuch
 
     var body: some View {
         if ruch && !ograniczRuch {
