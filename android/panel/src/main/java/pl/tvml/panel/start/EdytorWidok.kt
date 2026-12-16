@@ -114,6 +114,8 @@ internal class PoleTresci(k: Context, val blok: Blok.Tekst, private val widok: W
 
     private fun tekst(l: List<Akapit>): SpannableStringBuilder {
         val b = SpannableStringBuilder()
+        // Dopiero na gotowy tekst: znacznik „włącznie” z końcem rozciągałby się na wszystko, co dopisujemy po nim.
+        val znaczniki = ArrayList<() -> Unit>()
         var numer = 0
         l.forEachIndexed { i, a ->
             val od = b.length
@@ -125,12 +127,14 @@ internal class PoleTresci(k: Context, val blok: Blok.Tekst, private val widok: W
                 val p = b.length
                 b.append(x.t.replace(Tresc.BR, '\n'))
                 x.t.forEachIndexed { q, c -> if (c == Tresc.BR) b.setSpan(NowyWiersz(), p + q, p + q + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                x.g.forEachIndexed { q, g -> b.setSpan(Znacznik(g, q), p, b.length, if (Tresc.nazwa(g) == "a") Spanned.SPAN_EXCLUSIVE_EXCLUSIVE else Spanned.SPAN_EXCLUSIVE_INCLUSIVE) }
+                val kon = b.length
+                if (kon > p) x.g.forEachIndexed { q, g -> znaczniki += { b.setSpan(Znacznik(g, q), p, kon, if (Tresc.nazwa(g) == "a") Spanned.SPAN_EXCLUSIVE_EXCLUSIVE else Spanned.SPAN_EXCLUSIVE_INCLUSIVE) } }
             }
             if (i < l.lastIndex) b.append('\n')
             // początek „włącznie”, żeby litera dopisana przed nagłówkiem należała do nagłówka, a nie do akapitu nad nim
             if (b.length > od) b.setSpan(RodzajAkapitu(a.o), od, b.length, if (i < l.lastIndex) Spanned.SPAN_INCLUSIVE_EXCLUSIVE else Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         }
+        znaczniki.forEach { it() }
         return b
     }
 
