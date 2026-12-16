@@ -18,7 +18,7 @@ struct FragmentLektora: Identifiable, Equatable {
 }
 
 @MainActor
-final class NagrywanieLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
+final class SilnikLektora: NSObject, ObservableObject, AVAudioRecorderDelegate {
     enum Faza: Equatable { case start, tlo, glosno, odliczanie(Int), nagrywa, odsluch, wysyla, koniec, blad(String) }
 
     static let tloMax: Float = -45          // jak TLO_MAX w panelu
@@ -293,12 +293,12 @@ struct LektorLista: View {
 struct LektorNagrywanie: View {
     let tytul: String
     let zamknij: () -> Void
-    @StateObject private var m: NagrywanieLektora
+    @StateObject private var m: SilnikLektora
     @State private var pytanie: (() -> Void)?
 
     init(id: String, tytul: String, token: String, zamknij: @escaping () -> Void) {
         self.tytul = tytul; self.zamknij = zamknij
-        _m = StateObject(wrappedValue: NagrywanieLektora(id: id, token: token))
+        _m = StateObject(wrappedValue: SilnikLektora(id: id, token: token))
     }
 
     var body: some View {
