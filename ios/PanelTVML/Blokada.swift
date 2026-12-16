@@ -32,6 +32,9 @@ final class Blokada: ObservableObject {
     }
 
     func odblokuj() async {
+        #if DEBUG
+        if PrzykladDoZrzutow.wlaczony { zablokowany = false; return }
+        #endif
         guard zablokowany, !trwa else { return }
         trwa = true
         defer { trwa = false }

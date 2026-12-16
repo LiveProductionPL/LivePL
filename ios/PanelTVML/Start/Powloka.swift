@@ -478,6 +478,17 @@ struct EkranPowiadomien: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !dane.bladTodo.isEmpty { Text(dane.bladTodo).font(.subheadline).foregroundStyle(Kolory.czerwony) }
+                if !dane.schowane.isEmpty {
+                    HStack(spacing: 12) {
+                        Text(dane.schowane).font(.subheadline).foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                        Button("Cofnij") { Task { await dane.sprawdzone(nil, sesja) } }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Kolory.zloty).frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 14)
+                    .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
                 if dane.todo.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "checkmark.circle").font(.system(size: 44)).foregroundStyle(Kolory.zielony)
@@ -491,6 +502,12 @@ struct EkranPowiadomien: View {
                 ForEach(dane.todo) { s in
                     NaglowekSekcji(tytul: s.tytul + (s.ile > s.zadania.count ? " (\(s.ile))" : ""))
                     ListaZadan(zadania: s.zadania.map { (s, $0) })
+                    Button { Task { await dane.sprawdzone(s, sesja) } } label: {
+                        Label(dane.zapisTodo == s.id ? "Zapisuję…" : "Sprawdzone wszystkie", systemImage: "checkmark").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(Przycisk(tlo: Kolory.karta2, kolor: .white))
+                    .disabled(!dane.zapisTodo.isEmpty)
+                    .accessibilityHint("Chowa tę kategorię z Twojej listy. Niczego nie akceptuje ani nie publikuje.")
                 }
             }
             .padding(.horizontal, 16)

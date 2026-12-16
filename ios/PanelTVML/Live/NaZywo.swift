@@ -388,7 +388,7 @@ final class Nagrywarka: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         kam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
         kam.unlockForConfiguration()
         pilnujObrotu(kam)
-        aparat.wyzeruj(); aparat.podlacz(kam); obiektyw = "glowny"
+        aparat.kolejka = kolejka; aparat.wyzeruj(); aparat.podlacz(kam); obiektyw = "glowny"
         wideoWy.alwaysDiscardsLateVideoFrames = true
         wideoWy.setSampleBufferDelegate(self, queue: kolejka)
         audioWy.setSampleBufferDelegate(self, queue: kolejka)

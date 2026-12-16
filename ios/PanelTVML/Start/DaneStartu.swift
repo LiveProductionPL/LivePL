@@ -54,6 +54,11 @@ struct Pogoda {
 final class DaneStartu: ObservableObject {
     @Published var todo: [SekcjaTodo] = []
     @Published var todoRazem = 0
+    /// Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać.
+    @Published var schowane = ""
+    @Published var bladTodo = ""
+    /// Kategoria, która właśnie się zapisuje („cofnij” = cofanie).
+    @Published var zapisTodo = ""
     @Published var pogoda: Pogoda?
     @Published var odslonyDzis: Int?
     @Published var odslonyWczoraj: Int?
@@ -87,7 +92,7 @@ final class DaneStartu: ObservableObject {
         _ = await (a, b, c)
     }
 
-    private func pobierz(_ adres: String, _ s: Sesja?) async -> [String: Any]? {
+    private func pobierz(_ adres: String, _ s: Sesja?, wyslij: [String: String]? = nil) async -> [String: Any]? {
         guard let url = URL(string: adres) else { return nil }
         var r = URLRequest(url: url)
         r.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -96,6 +101,11 @@ final class DaneStartu: ObservableObject {
             r.setValue(s.id, forHTTPHeaderField: "X-TVML-User-ID")
         }
         r.timeoutInterval = 20
+        if let wyslij {
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: wyslij)
+        }
         guard let (data, resp) = try? await URLSession.shared.data(for: r),
               let kod = (resp as? HTTPURLResponse)?.statusCode, (200..<300).contains(kod),
               let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -104,7 +114,26 @@ final class DaneStartu: ObservableObject {
     }
 
     private func wczytajTodo(_ s: Sesja, wymus: Bool) async {
-        guard let j = await pobierz("https://tvml.pl/tvml-db.php?action=todo&scope=mine" + (wymus ? "&fresh=1" : ""), s) else { return }
+        guard let j = await pobierz("https://tvml.pl/tvml-db.php?action=todo&scope=mine" + (wymus ? "&fresh=1" : ""), s), zapisTodo.isEmpty else { return }
+        przyjmijTodo(j)
+    }
+
+    /// „Sprawdzone wszystkie”: chowa całą kategorię z mojej listy. Niczego nie akceptuje ani nie publikuje; nil = „Cofnij”.
+    func sprawdzone(_ sekcja: SekcjaTodo?, _ s: Sesja) async {
+        guard zapisTodo.isEmpty else { return }
+        zapisTodo = sekcja?.id ?? "cofnij"
+        defer { zapisTodo = "" }
+        let co = sekcja.map { ["op": "sprawdzone", "sekcja": $0.id] } ?? ["op": "cofnij"]
+        guard let j = await pobierz("https://tvml.pl/tvml-db.php?action=todo", s, wyslij: co) else {
+            bladTodo = "Nie udało się zapisać. Sprawdź internet i spróbuj jeszcze raz."
+            return
+        }
+        bladTodo = ""
+        schowane = sekcja.map { "Schowane: \($0.tytul) (\(j["ile"] as? Int ?? $0.ile))" } ?? ""
+        przyjmijTodo(j)
+    }
+
+    private func przyjmijTodo(_ j: [String: Any]) {
         let sekcje = (j["sections"] as? [[String: Any]] ?? []).map { d -> SekcjaTodo in
             let zad = (d["items"] as? [[String: Any]] ?? []).map { z in
                 ZadanieTodo(id: "\(z["id"] ?? UUID().uuidString)", tytul: z["title"] as? String ?? "",

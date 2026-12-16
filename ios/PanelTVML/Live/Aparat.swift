@@ -80,6 +80,10 @@ struct MiaraAparatu: Equatable {
     var ostrosc: Double?
     var mik: Double?
     var nieostro = false
+    /// Telefon sam szuka ostrości, więc jeszcze nie ma o co prosić operatora.
+    var lapie = false
+    /// Ten obiektyw potrafi szukać ostrości (starsze przednie aparaty mają ją stałą).
+    var umieOstrzyc = false
     var goracy = false
     var iso: Double?
     var mig: Double?
@@ -92,7 +96,7 @@ struct MiaraAparatu: Equatable {
         for (k, v) in [("jasn", jasn), ("ostrosc", ostrosc), ("mik", mik), ("iso", iso), ("mig", mig), ("kel", kel), ("zoom", zoom), ("ostr_v", ostrV)] {
             if let v, v.isFinite { j[k] = v }
         }
-        if nieostro { j["nieostro"] = true }
+        if nieostro, !lapie { j["nieostro"] = true }
         if goracy { j["temp"] = true }
         return j
     }
@@ -115,6 +119,11 @@ final class SterAparatu: @unchecked Sendable {
     private var wlasnyFormat = false
     private var ostFormat = ""
     private var ostStab = ""
+    /// Kolejka kamery: tylko na niej zmieniamy ustawienia aparatu.
+    var kolejka: DispatchQueue?
+    private var _skanuje = false
+    private var _skanOd = 0.0
+    private var _proby = 0
 
     private func pod<T>(_ f: () -> T) -> T { blokada.lock(); defer { blokada.unlock() }; return f() }
     var ust: UstAparatu { pod { _ust } }
@@ -138,9 +147,9 @@ final class SterAparatu: @unchecked Sendable {
     }
 
     /// Nowy obiektyw w sesji: ustawienia trzeba nałożyć od nowa.
-    func podlacz(_ k: AVCaptureDevice) { kam = k; ostFormat = ""; ostStab = ""; wlasnyFormat = false }
+    func podlacz(_ k: AVCaptureDevice) { pod { _skanuje = false; _proby = 0 }; kam = k; ostFormat = ""; ostStab = ""; wlasnyFormat = false }
 
-    func wyzeruj() { pod { _ust = UstAparatu(); _miara = MiaraAparatu() }; ostPn = 0; najO = 0; zlych = 0 }
+    func wyzeruj() { pod { _ust = UstAparatu(); _miara = MiaraAparatu(); _skanuje = false; _proby = 0 }; ostPn = 0; najO = 0; zlych = 0; dobrych = 0 }
 
     /// Nakłada ustawienia na aparat. Wołać na kolejce kamery.
     func ustaw(_ u: UstAparatu, sesja: AVCaptureSession, polaczenie: AVCaptureConnection?) {
@@ -160,7 +169,8 @@ final class SterAparatu: @unchecked Sendable {
         if u.pn != ostPn {
             ostPn = u.pn
             let p = u.pkt.map { SterAparatu.naMatryce($0, Int((polaczenie?.videoRotationAngle ?? 0).rounded())) } ?? CGPoint(x: 0.5, y: 0.5)
-            if kam.isFocusPointOfInterestSupported { kam.focusPointOfInterest = p; if kam.isFocusModeSupported(.continuousAutoFocus) { kam.focusMode = .continuousAutoFocus } }
+            pod { _proby = 0 }
+            if (u.s("ostr") ?? "auto") == "auto" { szukajOstrosci(kam, p) }
             if kam.isExposurePointOfInterestSupported { kam.exposurePointOfInterest = p; if kam.isExposureModeSupported(.continuousAutoExposure) { kam.exposureMode = .continuousAutoExposure } }
         }
 
@@ -168,7 +178,7 @@ final class SterAparatu: @unchecked Sendable {
         case "reczna" where kam.isLockingFocusWithCustomLensPositionSupported:
             kam.setFocusModeLocked(lensPosition: Float(max(0, min(1, u.l("ostr_v") ?? 0.5))), completionHandler: nil)
         case "stala": if kam.focusMode != .locked, kam.isFocusModeSupported(.locked) { kam.focusMode = .locked }
-        default: if kam.focusMode != .continuousAutoFocus, kam.isFocusModeSupported(.continuousAutoFocus) { kam.focusMode = .continuousAutoFocus }
+        default: if !pod({ _skanuje }), kam.focusMode != .continuousAutoFocus, kam.isFocusModeSupported(.continuousAutoFocus) { kam.focusMode = .continuousAutoFocus }
         }
 
         switch u.s("eksp") ?? "auto" {
@@ -202,6 +212,58 @@ final class SterAparatu: @unchecked Sendable {
             if l > 0 { try? kam.setTorchModeOn(level: min(l, AVCaptureDevice.maxAvailableTorchLevel)) } else if kam.torchMode != .off { kam.torchMode = .off }
         }
         odswiezMoze()
+    }
+
+    /// Pełne szukanie ostrości od nowa; po chwili wraca zwykły autofokus. Na kolejce kamery, z aparatem zablokowanym do zmian.
+    private func szukajOstrosci(_ kam: AVCaptureDevice, _ p: CGPoint?) {
+        if let p, kam.isFocusPointOfInterestSupported { kam.focusPointOfInterest = p }
+        guard kam.isFocusModeSupported(.autoFocus) else {
+            if kam.isFocusModeSupported(.continuousAutoFocus) { kam.focusMode = .continuousAutoFocus }
+            return
+        }
+        let od = ProcessInfo.processInfo.systemUptime
+        pod { _skanuje = true; _skanOd = od }
+        kam.focusMode = .autoFocus
+        kolejka?.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.koniecSzukania(od) }
+    }
+
+    private func koniecSzukania(_ od: Double) {
+        guard pod({ _skanuje && _skanOd == od }), let kam else { return }
+        if kam.isAdjustingFocus, ProcessInfo.processInfo.systemUptime - od < 3 {
+            kolejka?.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.koniecSzukania(od) }
+            return
+        }
+        pod { _skanuje = false }
+        guard (ust.s("ostr") ?? "auto") == "auto", kam.isFocusModeSupported(.continuousAutoFocus), (try? kam.lockForConfiguration()) != nil else { return }
+        kam.focusMode = .continuousAutoFocus
+        kam.unlockForConfiguration()
+    }
+
+    /// Nieostry obraz telefon poprawia sam (Karol 16.12). Najwyżej trzy próby, żeby obraz na antenie nie falował bez końca;
+    /// licznik wraca do zera, gdy przez 3 sekundy jest ostro. Zwraca, czy telefon jeszcze próbuje.
+    private func samOstrzy(umie: Bool) -> Bool {
+        dobrych = zlych == 0 ? dobrych + 1 : 0
+        let teraz = ProcessInfo.processInfo.systemUptime, dobrze = dobrych
+        let (rusz, proba, lapie): (Bool, Int, Bool) = pod {
+            guard umie, (_ust.s("ostr") ?? "auto") == "auto" else { return (false, 0, false) }
+            if dobrze >= 6, !_skanuje { _proby = 0 }
+            if _skanuje { return (false, 0, true) }
+            guard zlych >= 2 else { return (false, 0, false) }
+            if teraz - _skanOd < 2.5 { return (false, 0, true) }
+            guard _proby < 3 else { return (false, 0, false) }
+            _proby += 1
+            return (true, _proby, true)
+        }
+        if rusz {
+            kolejka?.async { [weak self] in
+                guard let self, let kam = self.kam, !self.pod({ self._skanuje }), (self.ust.s("ostr") ?? "auto") == "auto",
+                      (try? kam.lockForConfiguration()) != nil else { return }
+                // Najpierw w miejscu wybranym przez operatora, potem na środku kadru.
+                self.szukajOstrosci(kam, proba == 1 ? nil : CGPoint(x: 0.5, y: 0.5))
+                kam.unlockForConfiguration()
+            }
+        }
+        return lapie
     }
 
     /// Punkt z obrazu stojącego prosto na współrzędne matrycy (zawsze poziomej).
@@ -293,6 +355,7 @@ final class SterAparatu: @unchecked Sendable {
     private var ostEkran = 0.0
     private var najO = 0.0
     private var zlych = 0
+    private var dobrych = 0
 
     private func bufor(_ p: inout CVPixelBufferPool?, _ klucz: inout String, _ w: Int, _ h: Int, _ typ: OSType) -> CVPixelBuffer? {
         let k = "\(w)x\(h)-\(typ)"
@@ -435,9 +498,11 @@ final class SterAparatu: @unchecked Sendable {
         najO = max(o, najO * 0.996)
         // Gładka ściana albo ciemność to nie nieostrość, więc porównujemy tylko kadry, w których coś widać.
         if jasn > 0.08, mgla || (du > 8 && o < 0.14 && o < najO * 0.5) { zlych += 1 } else { zlych = 0 }
-        let k = kam
+        let k = kam, umie = k?.isFocusModeSupported(.autoFocus) ?? false
+        let lapie = samOstrzy(umie: umie)
         pod {
             _miara.jasn = jasn; _miara.ostrosc = min(1, o); _miara.nieostro = zlych >= 4
+            _miara.lapie = lapie; _miara.umieOstrzyc = umie
             _miara.goracy = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
             if let k {
                 _miara.iso = Double(k.iso); _miara.zoom = Double(k.videoZoomFactor); _miara.ostrV = Double(k.lensPosition)
@@ -606,7 +671,14 @@ extension LiveModel {
         func jasniej(_ d: Double) -> [String: Wartosc?] { ["eksp": nil, "iso": nil, "mig": nil, "jasn": .liczba(max(m.jasn.lowerBound, min(m.jasn.upperBound, j + d)))] }
         if let x = z.jasn, x < 0.17 { r.append(("Za ciemno", j < m.jasn.upperBound ? jasniej(1) : nil)) }
         else if let x = z.jasn, x > 0.84 { r.append(("Za jasno", j > m.jasn.lowerBound ? jasniej(-1) : nil)) }
-        if z.nieostro { r.append(("Brak ostrości", ["ostr": nil, "ostr_v": nil, "pkt": .lista([0.5, 0.5])])) }
+        if z.nieostro {
+            // Telefon najpierw poprawia sam; o pomoc prosi dopiero, gdy mu się nie uda.
+            if z.lapie { r.append(("Łapię ostrość…", nil)) }
+            else {
+                let blisko = z.umieOstrzyc && (apUst.s("ostr") ?? "auto") == "auto" && (z.ostrV ?? 1) < 0.12
+                r.append((blisko ? "Za blisko, odsuń telefon" : "Brak ostrości", z.umieOstrzyc ? ["ostr": nil, "ostr_v": nil, "pkt": .lista([0.5, 0.5])] : nil))
+            }
+        }
         if let x = z.mik, x < -42 { r.append(("Cicho", w < 24 ? ["wzm": .liczba(min(24, w + 6))] : nil)) }
         else if let x = z.mik, x > -1 { r.append(("Dźwięk za głośny", w > -24 ? ["wzm": .liczba(max(-24, w - 6))] : nil)) }
         if teren.mikrofonOdpadl { r.insert(("Mikrofon odłączony, nagrywa telefon", nil), at: 0) }
