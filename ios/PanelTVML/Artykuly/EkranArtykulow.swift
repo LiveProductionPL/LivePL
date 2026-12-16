@@ -243,7 +243,7 @@ struct EkranArtykulow: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Zamknij") { panel.artykuly = false } }
                 if sesja.widok("editor") != nil {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { edytor = EdytorArtykuluModel(id: 0, sesja: sesja) } label: { Image(systemName: "square.and.pencil") }
+                        Button { if panel.wolno("editor") { edytor = EdytorArtykuluModel(id: 0, sesja: sesja) } else { panel.zArtykulow { panel.otworz("editor", tytul: "Edytor") } } } label: { Image(systemName: "square.and.pencil") }
                             .accessibilityLabel("Nowy artykuł")
                     }
                 }
@@ -279,6 +279,10 @@ struct EkranArtykulow: View {
     }
 
     private func edytuj(_ a: Artykul) {
+        guard panel.wolno("editor") else {
+            panel.zArtykulow { panel.otworzGo(["view": "editor", "postId": a.id, "status": a.status, "web": true], tytul: "Artykuł") }
+            return
+        }
         edytor = EdytorArtykuluModel(id: a.id, sesja: sesja)
     }
 

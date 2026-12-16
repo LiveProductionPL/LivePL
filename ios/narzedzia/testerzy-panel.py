@@ -6,7 +6,7 @@ Lista osób przychodzi ze zmiennej repozytorium PANEL_TVML_TESTERZY (nie z kodu)
   * nie ma jej w zespole App Store Connect → zaproszenie (rola Developer, widzi tylko Panel TVML, bez certyfikatów);
   * jest w zespole → dopisanie do wewnętrznej grupy TestFlight „Redakcja” (dostęp do wszystkich wersji).
 Zaproszenie trzeba przyjąć z maila; następna wysyłka do TestFlight dopisze tę osobę do grupy.
-Błędy nie zatrzymują wysyłki aplikacji — tylko je wypisujemy.
+Błędy nie zatrzymują wysyłki aplikacji — tylko je wypisujemy. Dziennik jest publiczny: bez adresów i nazwisk.
 """
 import json
 import os
@@ -45,6 +45,11 @@ def api(metoda, sciezka, dane=None):
             return e.code, json.loads(tresc)
         except ValueError:
             return e.code, {"raw": tresc.decode(errors="replace")}
+
+
+def blad(d):
+    """Kody błędów Apple bez treści, w której bywa adres testera."""
+    return ", ".join(str(e.get("code")) for e in (d.get("errors") or [])) or "bez opisu"
 
 
 def q(v):
@@ -88,12 +93,25 @@ def main():
                    "attributes": {"name": GRUPA, "isInternalGroup": True, "hasAccessToAllBuilds": True},
                    "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})
         if s not in (200, 201):
-            print(f"::warning::Nie udało się założyć grupy {GRUPA}: {s} {d}")
+            print(f"::warning::Nie udało się założyć grupy {GRUPA}: {s} {blad(d)}")
             return
         grupa = d["data"]["id"]
         print(f"Założona wewnętrzna grupa TestFlight „{GRUPA}”.")
 
-    for email, imie, nazwisko in osoby:
+    # Kto już jest w którejś z grup, zostaje tam, gdzie go ustawił wydania-panel.py (próba albo wydane wersje).
+    wydane = next((g["id"] for g in (api("GET", f"/apps/{app}/betaGroups?limit=200")[1].get("data") or [])
+                   if g["attributes"].get("isInternalGroup") and g["attributes"].get("name") == "Redakcja — wydane"), None)
+    sa = set()
+    for g in filter(None, (grupa, wydane)):
+        sa |= {(t["attributes"].get("email") or "").lower() for t in (api("GET", f"/betaGroups/{g}/betaTesters?limit=200")[1].get("data") or [])}
+    if wydane and api("GET", f"/betaGroups/{wydane}/builds?limit=1")[1].get("data"):
+        grupa = wydane
+
+    for nr, (email, imie, nazwisko) in enumerate(osoby, 1):
+        kto = f"Osoba {nr}"
+        if email in sa:
+            print(f"{kto}: jest już w TestFlight.")
+            continue
         s, d = api("GET", "/users?filter[username]=" + q(email))
         if s == 200 and d.get("data"):
             uzyt = d["data"][0]
@@ -102,43 +120,43 @@ def main():
                 s2, d2 = api("GET", f"/users/{uzyt['id']}/visibleApps?limit=200")
                 if app not in [a["id"] for a in d2.get("data", [])]:
                     s2, d2 = api("POST", f"/users/{uzyt['id']}/relationships/visibleApps", {"data": [{"type": "apps", "id": app}]})
-                    print(f"{email}: nadany wgląd w Panel TVML ({s2})." if s2 in (200, 201, 204) else f"::warning::{email}: nie udało się nadać wglądu w Panel TVML: {s2} {d2}")
-            print(f"{email}: role {uzyt['attributes'].get('roles')}, wszystkie aplikacje: {uzyt['attributes'].get('allAppsVisible')}")
+                    print(f"{kto}: nadany wgląd w Panel TVML ({s2})." if s2 in (200, 201, 204) else f"::warning::{kto}: nie udało się nadać wglądu w Panel TVML: {s2} {blad(d2)}")
+            print(f"{kto}: role {uzyt['attributes'].get('roles')}, wszystkie aplikacje: {uzyt['attributes'].get('allAppsVisible')}")
             s, d = api("POST", "/betaTesters", {"data": {"type": "betaTesters",
                        "attributes": {"email": email, "firstName": imie, "lastName": nazwisko},
                        "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": grupa}]}}}})
             if s in (200, 201):
-                print(f"{email}: dopisany do TestFlight („{GRUPA}”).")
+                print(f"{kto}: dopisany do TestFlight (Panel TVML).")
             elif s == 409:
                 # Tester już istnieje (np. w innej aplikacji) — dopisz go do grupy tej aplikacji.
                 s, d = api("GET", "/betaTesters?filter[email]=" + q(email) + "&limit=5")
                 for t in (d.get("data") or []):
-                    print(f"{email}: rekord testera {t['id']} — {t['attributes'].get('inviteType')}, stan {t['attributes'].get('state')}")
+                    print(f"{kto}: rekord testera {t['id']} — {t['attributes'].get('inviteType')}, stan {t['attributes'].get('state')}")
                 ids = [t["id"] for t in (d.get("data") or [])] if s == 200 else []
                 if not ids:
-                    print(f"::warning::{email}: tester istnieje, ale nie udało się go znaleźć: {s}")
+                    print(f"::warning::{kto}: tester istnieje, ale nie udało się go znaleźć: {s}")
                     continue
                 s, d = api("POST", f"/betaGroups/{grupa}/relationships/betaTesters",
                            {"data": [{"type": "betaTesters", "id": ids[0]}]})
                 if s in (200, 201, 204):
-                    print(f"{email}: dopisany do grupy „{GRUPA}” (był już testerem).")
+                    print(f"{kto}: dopisany do grupy Panel TVML (był już testerem).")
                 else:
-                    print(f"::warning::{email}: nie udało się dopisać do grupy: {s} {d}")
+                    print(f"::warning::{kto}: nie udało się dopisać do grupy: {s} {blad(d)}")
             else:
-                print(f"::warning::{email}: nie udało się dopisać do TestFlight: {s} {d}")
+                print(f"::warning::{kto}: nie udało się dopisać do TestFlight: {s} {blad(d)}")
             continue
         s, d = api("GET", "/userInvitations?filter[email]=" + q(email))
         if s == 200 and d.get("data"):
-            print(f"{email}: zaproszenie do zespołu czeka na przyjęcie (z maila).")
+            print(f"{kto}: zaproszenie do zespołu czeka na przyjęcie (z maila).")
             continue
         s, d = api("POST", "/userInvitations", {"data": {"type": "userInvitations",
                    "attributes": {"email": email, "firstName": imie or email.split("@")[0], "lastName": nazwisko or "-",
                                   "roles": ["DEVELOPER"], "allAppsVisible": False, "provisioningAllowed": False},
                    "relationships": {"visibleApps": {"data": [{"type": "apps", "id": app}]}}}})
         if s in (200, 201):
-            print(f"{email}: wysłane zaproszenie do zespołu (widzi tylko Panel TVML). Po przyjęciu następna wysyłka doda do TestFlight.")
+            print(f"{kto}: wysłane zaproszenie do zespołu (widzi tylko Panel TVML). Po przyjęciu następna wysyłka doda do TestFlight.")
         else:
-            print(f"::warning::{email}: zaproszenie się nie udało: {s} {d}")
+            print(f"::warning::{kto}: zaproszenie się nie udało: {s} {blad(d)}")
 
 
 if __name__ == "__main__":

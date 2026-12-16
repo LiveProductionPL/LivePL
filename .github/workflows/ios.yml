@@ -179,6 +179,10 @@ jobs:
     needs: symulator
     if: contains(github.event.head_commit.message, '[testflight]') || contains(github.event.head_commit.message, '[testflight:') || (github.event_name == 'workflow_dispatch' && inputs.testflight)
     runs-on: macos-latest
+    # id-token: budowa przedstawia się panelowi tvml.pl podpisem GitHuba (ios/narzedzia/wydania-panel.py)
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 45
     env:
       APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
@@ -300,6 +304,11 @@ jobs:
           "$RUNNER_TEMP/testerzy/bin/pip" install --quiet pyjwt cryptography
           "$RUNNER_TEMP/testerzy/bin/python" ios/narzedzia/testerzy-panel.py
 
+      - name: Panel TVML — jest nowa wersja
+        if: contains(github.event.head_commit.message, 'testflight') && contains(github.event.head_commit.message, 'PanelTVML')
+        continue-on-error: true
+        run: python3 ios/narzedzia/wydania-panel.py nowa ${{ github.run_number }}
+
       - name: Sprzątanie
         if: always()
         run: |
@@ -308,3 +317,25 @@ jobs:
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             rm -f "$d/livepl-app-store.mobileprovision" "$d/poczta-app-store.mobileprovision" "$d/connect-app-store.mobileprovision" "$d/tvml-app-store.mobileprovision" "$d/tvml-widzety-app-store.mobileprovision" "$d/panel-tvml-app-store.mobileprovision"
           done
+
+  # Czeka, aż Apple przetworzy Panel TVML, i oznacza wersję w panelu jako gotową (strona „Aplikacja redakcji”).
+  panel-gotowy:
+    name: Panel TVML — wersja gotowa w TestFlight
+    needs: testflight
+    if: contains(github.event.head_commit.message, '[testflight:') && contains(github.event.head_commit.message, 'PanelTVML')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Czekaj na Apple i ustaw grupy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/w"
+          "$RUNNER_TEMP/w/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/w/bin/python" ios/narzedzia/wydania-panel.py czekaj

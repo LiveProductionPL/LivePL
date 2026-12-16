@@ -16,6 +16,13 @@ xcrun simctl terminate "$UDID" "$ID" || true
 SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=artykuly xcrun simctl launch "$UDID" "$ID"
 sleep 12
 xcrun simctl io "$UDID" screenshot "$2/panel-artykuly.png"
+# Okienko „Jest nowa wersja” i „Zgłoś problem”
+for EKRAN in wersja zglos; do
+  xcrun simctl terminate "$UDID" "$ID" || true
+  SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=$EKRAN xcrun simctl launch "$UDID" "$ID"
+  sleep 12
+  xcrun simctl io "$UDID" screenshot "$2/panel-$EKRAN.png"
+done
 # Edytor artykułu i kontrola, że nietknięta treść wraca co do znaku
 xcrun simctl terminate "$UDID" "$ID" || true
 SIMCTL_CHILD_PANEL_PODGLAD=1 SIMCTL_CHILD_PANEL_EKRAN=edytor xcrun simctl launch "$UDID" "$ID"

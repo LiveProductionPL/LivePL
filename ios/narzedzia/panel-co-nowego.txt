@@ -1,0 +1,3 @@
+Gdy wyjdzie poprawka, aplikacja sama o tym powie i otworzy aktualizację.
+Coś nie działa? Zrób zrzut ekranu i stuknij „Zgłoś problem”.
+Artykuły napiszesz i poprawisz bez otwierania przeglądarki.

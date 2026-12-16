@@ -6,6 +6,7 @@ enum PrzykladDoZrzutow {
     static let wlaczony = ProcessInfo.processInfo.environment["PANEL_PODGLAD"] == "1"
     static let artykuly = ProcessInfo.processInfo.environment["PANEL_EKRAN"] == "artykuly"
     static let edytor = ProcessInfo.processInfo.environment["PANEL_EKRAN"] == "edytor"
+    static let ekran = ProcessInfo.processInfo.environment["PANEL_EKRAN"] ?? ""
     static let artykul: [String: Any] = [
         "id": 1, "title": "Jarmark na Rynku w Lesznie potrwa do niedzieli", "status": "draft", "author": "redakcja", "authorDisplayName": "Redakcja",
         "tags": "Leszno, jarmark", "categories": ["Leszno"],

@@ -104,6 +104,8 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         #endif
         #if DEBUG
         if PrzykladDoZrzutow.wlaczony { sesja = PrzykladDoZrzutow.sesja; artykuly = PrzykladDoZrzutow.artykuly
+            if PrzykladDoZrzutow.ekran == "wersja" { StanAplikacji.wspolny.nowa = WersjaAplikacji(["build": 999, "wersja": "1.3", "opis": "Szybszy edytor.\nKomentarze akceptujesz jednym dotknięciem.\nPoprawiona ostrość kamery."]) }
+            if PrzykladDoZrzutow.ekran == "zglos" { Task { try? await Task.sleep(for: .seconds(4)); ZglosProblem.sesja = sesja; ZglosProblem.otworz() } }
             if PrzykladDoZrzutow.edytor, let s = sesja { edytor = EdytorArtykuluModel(id: 1, sesja: s) }
             return
         }
@@ -135,12 +137,12 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             return
         }
         if message.name == "studioRolek", let d = message.body as? [String: Any], (d["studio"] as? Bool) == true {
-            otwarty = nil
-            studio = true
+            if wolno("studio-rolek") { otwarty = nil; studio = true } else { studioWPanelu() }
             return
         }
         guard message.name == "studioRolek", let d = message.body as? [String: Any],
               let id = d["id"] as? String, let token = d["token"] as? String, !token.isEmpty else { return }
+        guard wolno("studio-rolek") else { poRolce(id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }, wPrzegladarce: true); return }
         rolka = OtwartaRolka(id: id, token: token, ai: (d["ai"] as? Bool) ?? false)
     }
 
@@ -186,11 +188,20 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Otwiera narzędzie panelu (klik w jego pozycję menu — te same uprawnienia i zachowanie co w przeglądarce).
     func otworz(_ widok: String, tytul: String) {
         let v = widok.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-        if v == "studio-rolek" { studio = true; return }
-        if v == "articles" { artykuly = true; return }
-        if v == "editor", let s = sesja { edytor = EdytorArtykuluModel(id: 0, sesja: s); return }
-        if let d = DzialSpraw(rawValue: v) { sprawaNaPoczatek = nil; sprawy = d; return }
+        if v == "studio-rolek" { if wolno(v) { studio = true } else { studioWPanelu() }; return }
+        if v == "articles", wolno(v) { artykuly = true; return }
+        if v == "editor", wolno(v), let s = sesja { edytor = EdytorArtykuluModel(id: 0, sesja: s); return }
+        if wolno(v), let d = DzialSpraw(rawValue: v) { sprawaNaPoczatek = nil; sprawy = d; return }
         otworzWWW(v, tytul: tytul)
+    }
+
+    /// Wyłącznik z panelu („Aplikacja redakcji”): wyłączona funkcja otwiera się jako zwykły panel.
+    func wolno(_ klucz: String) -> Bool { StanAplikacji.wspolny.wolno(klucz) }
+
+    /// Studio z panelu www zamiast natywnego (gdy jest wyłączone w panelu).
+    private func studioWPanelu() {
+        otwarty = "Studio"
+        webView.evaluateJavaScript("window.TVML_NATYWNE_STUDIO = false; window.Router && Router.go('studio-rolek');")
     }
 
     private func otworzWWW(_ v: String, tytul: String) {
@@ -224,12 +235,12 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func otworzGo(_ go: [String: Any], tytul: String) {
-        if (go["view"] as? String) == "studio-rolek" { studio = true; return }
-        if (go["view"] as? String) == "editor", go["web"] == nil, let s = sesja {
+        if (go["view"] as? String) == "studio-rolek" { otworz("studio-rolek", tytul: tytul); return }
+        if (go["view"] as? String) == "editor", go["web"] == nil, wolno("editor"), let s = sesja {
             edytor = EdytorArtykuluModel(id: Int(Sprawa.t(go["postId"])) ?? 0, sesja: s)
             return
         }
-        if let d = DzialSpraw(rawValue: go["view"] as? String ?? "") {
+        if let d = DzialSpraw(rawValue: go["view"] as? String ?? ""), wolno(d.rawValue) {
             sprawaNaPoczatek = go["event"].map { Sprawa.t($0) }
             sprawy = d
             return
@@ -407,6 +418,7 @@ final class PanelModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
 struct PanelWidok: View {
     @StateObject private var model = PanelModel()
+    @Environment(\.scenePhase) private var faza
 
     var body: some View {
         ZStack {
@@ -440,7 +452,10 @@ struct PanelWidok: View {
                         .padding(.bottom, 24)
                 }
             }
+            if model.sesja != nil { OkienkaAplikacji() }
         }
+        .task(id: model.sesja?.token) { await stanAplikacji() }
+        .onChange(of: faza) { _, f in if f == .active { Task { await stanAplikacji() } } }
         .onOpenURL { model.otworzLink($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in if let u = a.webpageURL { model.otworzLink(u) } }
         .overlay(alignment: .bottom) { PasekNagran() }
@@ -473,6 +488,14 @@ struct PanelWidok: View {
                         wPrzegladarce: { model.poRolce(r.id, wPrzegladarce: true) })
         }
     }
+
+    /// Nowa wersja, „Co nowego” i wyłączniki funkcji (StanAplikacji.swift); przy starcie i po powrocie do aplikacji.
+    private func stanAplikacji() async {
+        ZglosProblem.sesja = model.sesja
+        guard let s = model.sesja, s.token != "podglad" else { return }
+        ZglosProblem.nasluchuj()
+        await StanAplikacji.wspolny.odswiez(s)
+    }
 }
 
 /// Pasek nad panelem otwartym z natywnego startu: „‹ Panel” wraca do kafli.
@@ -493,6 +516,10 @@ struct PasekPanelu: View {
                 }
                 .accessibilityLabel("Wróć do startu")
                 Spacer()
+                Button { ZglosProblem.otworz() } label: {
+                    Image(systemName: "exclamationmark.bubble").font(.system(size: 18)).foregroundStyle(Kolory.zloty).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Zgłoś problem")
             }
             .padding(.horizontal, 10)
         }

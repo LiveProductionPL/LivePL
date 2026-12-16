@@ -103,6 +103,7 @@ struct EkranStart: View {
                     Button { panel.otworz("settings", tytul: "Ustawienia") } label: { Label("Ustawienia", systemImage: "gearshape") }
                 }
                 Button { Task { await dane.odswiez(sesja, wymus: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }
+                Button { Task { try? await Task.sleep(for: .milliseconds(400)); ZglosProblem.otworz() } } label: { Label("Zgłoś problem", systemImage: "exclamationmark.bubble") }
             } label: {
                 Text(sesja.inicjaly)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Kolory.zloty)
