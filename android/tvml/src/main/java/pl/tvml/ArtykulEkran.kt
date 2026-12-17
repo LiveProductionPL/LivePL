@@ -321,7 +321,7 @@ private fun opisDaty(a: Artykul, pelny: Artykul?): String {
     a.data?.let { czesci += Daty.dzien(it) }
     val slowa = (pelny?.tresc?.let { Html.tekst(it) } ?: a.lead).split(' ').count { it.isNotBlank() }
     czesci += tl("app.readingMinutes", "czytanie ok. {n} min", maxOf(1, slowa / 200))
-    if (a.odslony > 0) czesci += Jezyk.liczba("app.views", a.odslony.toLong(), Triple("odsłona", "odsłony", "odsłon"))
+    // bez liczby odsłon (Karol 17.12.2026: „Ilość odsłon na telefonach nie pokazujemy”, jak iOS)
     return czesci.joinToString(" · ")
 }
 

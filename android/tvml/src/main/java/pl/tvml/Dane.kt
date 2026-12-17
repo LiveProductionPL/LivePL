@@ -32,7 +32,6 @@ class Artykul(j: JSONObject) {
     val autor: String
     val data: ZonedDateTime?
     val komentarze: Int = if (j.ma("commentsCount")) j.i("commentsCount") else j.i("comments")
-    val odslony: Int = j.i("views")
     val tagi: List<String>
     val tresc: String?
     /** TVML 2.5 (API 1.12.0): ta sama treść w blokach (pole blocks obok contentHtml); puste u starszego serwera i na listach. */
