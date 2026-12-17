@@ -54,7 +54,7 @@ struct WzLogo: View {
     @Environment(\.wzOpcje) private var o
 
     var body: some View {
-        Image("LogoWidzetu").widgetAccentedRenderingMode(.desaturated).resizable().scaledToFit().frame(height: wysokosc)
+        Image("LogoWidzetu").resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit().frame(height: wysokosc)
             .saturation(o.przezroczysty ? 0 : 1)
             .accessibilityLabel("TVML")
     }
@@ -67,7 +67,7 @@ struct WzIkona: View {
 
     var body: some View {
         // TVML 2.9: widżet nie może się stale ruszać (WidgetKit), ale przy nowej pogodzie ikona płynnie przechodzi w nową
-        Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).widgetAccentedRenderingMode(.desaturated).resizable().scaledToFit()
+        Image(IkonyPogodyStrony.nazwa(stan, noc: noc)).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit()
             .saturation(o.przezroczysty ? 0 : 1)
             .accessibilityHidden(true)
             .id(stan + (noc ? "-noc" : "-dzien"))
@@ -605,7 +605,8 @@ struct WzDuzy: View {
                     WzPasmo(s: s, b: b, prognoza: .godziny, ile: 6).padding(.top, 10)
                 }
                 Rectangle().fill(b.ramka).frame(height: 1).padding(.top, 8)
-                ForEach(0..<min(o.prognoza == .dni ? 7 : 5, s.dni.count), id: \.self) { i in
+                // z ostrzeżeniem o jeden dzień mniej, żeby wiersze się nie ścisnęły
+                ForEach(0..<min(o.prognoza == .dni ? 7 : (ostrz == nil ? 5 : 4), s.dni.count), id: \.self) { i in
                     WzWierszDnia(s: s, b: b, i: i)
                     Rectangle().fill(b.ramka).frame(height: 1)
                 }
