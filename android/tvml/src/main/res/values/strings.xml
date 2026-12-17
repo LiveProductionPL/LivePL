@@ -4,5 +4,5 @@
     <string name="app_name">TVML</string>
     <!-- TVML 2.8: widżet pogody w galerii widżetów (jak na iPhonie; en i uk w values-en, values-uk) -->
     <string name="widzet_nazwa">Pogoda TVML</string>
-    <string name="widzet_opis">Temperatura, kolejne godziny i ostrzeżenia IMGW dla Leszna i gmin powiatu.</string>
+    <string name="widzet_opis">Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Tło (także przezroczyste), układ i prognozę wybierzesz w ustawieniach widżetu.</string>
 </resources>

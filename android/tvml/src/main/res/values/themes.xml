@@ -7,6 +7,12 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
+    <!-- TVML 2.13: ustawienia widżetu pogody (WidzetMiejsce.kt): podgląd widżetu na prawdziwej tapecie telefonu -->
+    <style name="Theme.TVML.UstawieniaWidzetu">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <!-- ekran startowy: granat z logo, jak na iPhonie -->
     <style name="Theme.TVML.Start">
         <item name="android:windowBackground">@drawable/start</item>

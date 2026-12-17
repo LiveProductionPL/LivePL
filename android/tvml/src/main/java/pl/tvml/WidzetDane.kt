@@ -19,7 +19,9 @@ import java.util.Locale
  * TVML 2.8: widżety pogody na ekranie głównym (Karol 12.12.2026: „wdrażamy wszędzie”; 1:1 z TVML 2.8 na iPhonie,
  * ios/WidzetPogody/WidzetDane.swift; projekt: Figma 0ySo08t1v0k4LcHXCXitIe). Wygląd w [WidzetWidoki.kt].
  * Dane z /api/v1/weather/details: teraz i 5 dni z map.areas (Leszno: stacja TVML, gminy: Meteo TVML), godziny
- * z areas[].hourly, gdy serwer je poda, inaczej z hourly48; ostrzeżenia IMGW dla powiatu wybranego miejsca.
+ * gminy z areas[].hourly48 (zapas: areas[].hourly, a bez nich hourly48 powiatu); ostrzeżenia IMGW dla powiatu.
+ * TVML 2.13: także szczegóły pomiaru (odczuwalna, wiatr z kierunkiem, wilgotność, ciśnienie, opad dziś) do układu
+ * „Ze szczegółami” — tylko te, które serwer podał (ciśnienie ma tylko Leszno).
  */
 object WzJezyk {
     fun t(j: String, pl: String, en: String, uk: String): String = if (j == "uk") uk else if (j == "en") en else pl
@@ -54,7 +56,17 @@ data class WzMiejsceOpis(val terc: String, val nazwa: String, val rodzaj: Int) {
     }
 }
 
-data class WzGodzina(val czas: ZonedDateTime, val temp: Double?, val stan: String, val szansa: Int)
+data class WzGodzina(
+    val czas: ZonedDateTime,
+    val temp: Double?,
+    val stan: String,
+    val szansa: Int,
+    /** TVML 2.13: szczegóły godziny (zapas, gdy pomiar jest starszy) */
+    val odczuwalna: Double? = null,
+    val wiatr: Double? = null,
+    /** skąd wieje, w stopniach (windDir) */
+    val kierunek: Double? = null,
+)
 
 /** [data] „2026-12-12” */
 data class WzDzien(val data: String, val stan: String, val min: Double?, val max: Double?, val szansa: Int, val wschod: String, val zachod: String)
@@ -79,6 +91,15 @@ data class WzPogoda(
     val dni: List<WzDzien>,
     val ostrzezenia: List<WzOstrzezenie>,
     val pobrano: ZonedDateTime,
+    /** TVML 2.13: szczegóły pomiaru (tylko te, które serwer podał) */
+    val odczuwalna: Double? = null,
+    val wiatr: Double? = null,
+    val porywy: Double? = null,
+    /** „WNW” — skąd wieje */
+    val kierunek: String? = null,
+    val wilgotnosc: Double? = null,
+    val cisnienie: Double? = null,
+    val opadDzis: Double? = null,
 ) {
     /** Stan na daną chwilę: w pierwszych 45 minutach od pobrania pomiar, później prognoza na tę godzinę. */
     fun stan(chwila: ZonedDateTime, jezyk: String): WzStan {
@@ -96,7 +117,7 @@ data class WzPogoda(
             // stacja podaje np. „Mgła - Noc”
             opisTeraz = opis.split(" - ").first()
         }
-        val kolejne = godziny.filter { it.czas.isAfter(chwila) }.take(5)
+        val kolejne = godziny.filter { it.czas.isAfter(chwila) }.take(8)
         val za12 = chwila.plusHours(12)
         val aktywne = ostrzezenia.filter { it.doKiedy.isAfter(chwila) && (it.od == null || !it.od.isAfter(za12)) }
             .sortedByDescending { it.stopien }
@@ -109,10 +130,21 @@ data class WzPogoda(
             }
         }
         val dzis = dzisiaj.firstOrNull()
+        // szczegóły: z pomiaru, a później z prognozy na tę godzinę (wilgotność i ciśnienie tylko z pomiaru, przez 3 godziny)
+        val swiezy = Duration.between(pobrano, chwila).toMinutes() < 180
+        val dzienPobrania = pobrano.withZoneSameInstant(Daty.strefa).toLocalDate().toString()
         return WzStan(
             jezyk = jezyk, nazwa = nazwa, temp = tempTeraz, stan = stanTeraz, noc = noc, opis = opisTeraz,
-            min = dzis?.min ?: min, max = dzis?.max ?: max, godziny = kolejne, dni = dzisiaj.take(5),
+            min = dzis?.min ?: min, max = dzis?.max ?: max, godziny = kolejne, dni = dzisiaj.take(7),
             ostrzezenie = aktywne.firstOrNull(), ileOstrzezen = aktywne.size, opadOd = opadOd,
+            odczuwalna = if (zPomiaru) odczuwalna ?: biezacaGodzina?.odczuwalna else biezacaGodzina?.odczuwalna ?: odczuwalna,
+            wiatr = if (zPomiaru) wiatr ?: biezacaGodzina?.wiatr else biezacaGodzina?.wiatr ?: wiatr,
+            porywy = if (zPomiaru) porywy else null,
+            // gminy nie mają windDirText: wtedy kierunek z prognozy na bieżącą godzinę
+            kierunek = (if (zPomiaru) kierunek?.let { WzKierunek.stopnie(it) } else null) ?: biezacaGodzina?.kierunek,
+            wilgotnosc = if (swiezy) wilgotnosc else null, cisnienie = if (swiezy) cisnienie else null,
+            opadDzis = if (dzis?.data == dzienPobrania) opadDzis else null,
+            wschod = WzCzas.krotko(wschod), zachod = WzCzas.krotko(zachod),
         )
     }
 
@@ -140,7 +172,8 @@ data class WzPogoda(
             for (a in obiekty(obszary)) {
                 val terc = a.optString("terc")
                 if (terc.isEmpty() || a.optBoolean("noData", false)) continue
-                val wlasne = godziny(a.optJSONArray("hourly"))
+                // godziny gminy („hourly48” w obszarze), a gdy ich nie ma — powiatu
+                val wlasne = godziny(a.optJSONArray("hourly48") ?: a.optJSONArray("hourly"))
                 val g = wlasne.ifEmpty { godzinyPowiatu }
                 val dzis = a.optJSONObject("today") ?: JSONObject()
                 val dni = obiekty(a.optJSONArray("days")).take(7).map { d ->
@@ -165,6 +198,9 @@ data class WzPogoda(
                     min = liczba(dzis, "min"), max = liczba(dzis, "max"), godziny = g, dni = dni,
                     ostrzezenia = ostrzezenia.filter { it.powiaty.isEmpty() || powiat in it.powiaty },
                     pobrano = teraz,
+                    odczuwalna = liczba(a, "feelsLike"), wiatr = liczba(a, "windKmh"), porywy = liczba(a, "gustKmh"),
+                    kierunek = tekst(a, "windDirText").ifEmpty { null }, wilgotnosc = liczba(a, "humidity"),
+                    cisnienie = liczba(a, "pressure"), opadDzis = liczba(a, "precipTodayMm"),
                 )
             }
             return wynik
@@ -174,7 +210,10 @@ data class WzPogoda(
 
         private fun godziny(a: JSONArray?): List<WzGodzina> = obiekty(a).mapNotNull { h ->
             val t = WzCzas.iso(h.optString("time")) ?: return@mapNotNull null
-            WzGodzina(t, liczba(h, "temperature"), tekst(h, "state"), liczba(h, "precipChance")?.toInt() ?: 0)
+            WzGodzina(
+                t, liczba(h, "temperature"), tekst(h, "state"), liczba(h, "precipChance")?.toInt() ?: 0,
+                odczuwalna = liczba(h, "feelsLike"), wiatr = liczba(h, "windKmh"), kierunek = liczba(h, "windDir"),
+            )
         }
 
         /** null w JSON (optString dałby „null”) */
@@ -200,6 +239,18 @@ data class WzStan(
     val ileOstrzezen: Int,
     /** „Śnieg od ok. 10:00”: pierwszy opad w ciągu 12 godzin, gdy teraz nie pada */
     val opadOd: String?,
+    /** TVML 2.13: szczegóły (odczuwalna, wiatr, wilgotność, ciśnienie, opad dziś, wschód i zachód słońca) */
+    val odczuwalna: Double? = null,
+    val wiatr: Double? = null,
+    val porywy: Double? = null,
+    /** skąd wieje, w stopniach */
+    val kierunek: Double? = null,
+    val wilgotnosc: Double? = null,
+    val cisnienie: Double? = null,
+    val opadDzis: Double? = null,
+    /** „7:54” */
+    val wschod: String = "",
+    val zachod: String = "",
 ) {
     val tempTekst: String get() = WzLiczba.temp(temp, jezyk)
     val minMax: String get() = "${WzLiczba.temp(min, jezyk)} / ${WzLiczba.temp(max, jezyk)}"
@@ -211,6 +262,29 @@ data class WzStan(
         val m = c.hour * 60 + c.minute
         return m < (WzCzas.minuty(dni.firstOrNull()?.wschod.orEmpty()) ?: 450) || m >= (WzCzas.minuty(dni.firstOrNull()?.zachod.orEmpty()) ?: 960)
     }
+
+    /** Szczegóły do układu „Ze szczegółami”, w tej kolejności (tylko te, które serwer podał), jak na iPhonie. */
+    fun szczegoly(ile: Int): List<WzSzczegol> {
+        val l = mutableListOf<WzSzczegol>()
+        odczuwalna?.let { l += WzSzczegol("odczuwalna", WzLiczba.stopnie(it), WzJezyk.t(jezyk, "Odczuwalna", "Feels like", "Відчувається")) }
+        wiatr?.let { l += WzSzczegol("wiatr", WzLiczba.wiatr(it), WzJezyk.t(jezyk, "Wiatr", "Wind", "Вітер"), kierunek) }
+        wilgotnosc?.let { l += WzSzczegol("wilgotnosc", WzLiczba.procent(it), WzJezyk.t(jezyk, "Wilgotność", "Humidity", "Вологість")) }
+        cisnienie?.let { l += WzSzczegol("cisnienie", WzLiczba.cisnienie(it), WzJezyk.t(jezyk, "Ciśnienie", "Pressure", "Тиск")) }
+        opadDzis?.let { l += WzSzczegol("opad", WzLiczba.mm(it, jezyk), WzJezyk.t(jezyk, "Opad dziś", "Rain today", "Опади сьогодні")) }
+        if (wschod.isNotEmpty() && zachod.isNotEmpty()) {
+            l += WzSzczegol("slonce", "$wschod–$zachod", WzJezyk.t(jezyk, "Wschód i zachód", "Sunrise and sunset", "Схід і захід"))
+        }
+        return l.take(ile)
+    }
+}
+
+/** Jeden szczegół: [ikona] to nazwa ikony w [WzObrazki], [kierunek] — skąd wieje (strzałka pokazuje, dokąd). */
+data class WzSzczegol(val ikona: String, val wartosc: String, val nazwa: String, val kierunek: Double? = null)
+
+/** „WNW” z serwera → stopnie (strzałka zamiast liter, bo litery są angielskie). */
+object WzKierunek {
+    private val nazwy = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+    fun stopnie(tekst: String): Double? = nazwy.indexOf(tekst.trim().uppercase()).takeIf { it >= 0 }?.let { it * 22.5 }
 }
 
 object WzCzas {
@@ -233,6 +307,12 @@ object WzCzas {
         val m = p[1].take(2).toIntOrNull() ?: return null
         return h * 60 + m
     }
+
+    /** „07:54” → „7:54” */
+    fun krotko(s: String): String = minuty(s)?.let { "${it / 60}:${String.format(Locale.US, "%02d", it % 60)}" } ?: s
+
+    /** „Dziś”, „Pt”, „Sb” (prognoza dzienna w pasku) */
+    fun dzienKrotki(data: String, indeks: Int, jezyk: String): String = dzienTygodnia(data, indeks, jezyk).substringBefore(' ')
 
     fun dzienTygodnia(data: String, indeks: Int, jezyk: String): String {
         if (indeks == 0) return WzJezyk.t(jezyk, "Dziś", "Today", "Сьогодні")
@@ -260,6 +340,20 @@ object WzLiczba {
         s = s.replace("-", "−")
         return s + if (stopien) "°" else ""
     }
+
+    /** „−4°” — pełne stopnie (odczuwalna) */
+    fun stopnie(v: Double?): String {
+        v ?: return "–"
+        val r = Math.round(v).toInt()
+        return (if (r < 0) "−" else "") + "${kotlin.math.abs(r)}°"
+    }
+
+    fun wiatr(v: Double?): String = v?.let { "${Math.round(it)} km/h" } ?: "–"
+    fun procent(v: Double?): String = v?.let { "${Math.round(it)}%" } ?: "–"
+    fun cisnienie(v: Double?): String = v?.let { "${Math.round(it)} hPa" } ?: "–"
+
+    /** „0,4 mm” */
+    fun mm(v: Double?, jezyk: String): String = v?.let { temp(it, jezyk, stopien = false) + " mm" } ?: "–"
 }
 
 object WzOpis {
@@ -406,13 +500,13 @@ object WzPrzyklad {
     fun stan(jezyk: String, ostrzezenie: Boolean = true): WzStan {
         val teraz = ZonedDateTime.now(Daty.strefa)
         val pelna = teraz.withMinute(0).withSecond(0).withNano(0)
-        val stany = listOf("cloudy", "cloudy", "snowy", "cloudy", "snowy")
-        val temps = listOf(-0.7, -0.6, -0.5, -0.1, 0.2)
-        val szanse = listOf(0, 0, 0, 25, 75)
-        val godziny = (0 until 5).map { i -> WzGodzina(pelna.plusHours(i + 1L), temps[i], stany[i], szanse[i]) }
+        val stany = listOf("cloudy", "cloudy", "snowy", "cloudy", "snowy", "snowy", "cloudy", "cloudy")
+        val temps = listOf(-0.7, -0.6, -0.5, -0.1, 0.2, 0.1, -0.4, -0.9)
+        val szanse = listOf(0, 0, 0, 25, 75, 60, 20, 0)
+        val godziny = (0 until 8).map { i -> WzGodzina(pelna.plusHours(i + 1L), temps[i], stany[i], szanse[i]) }
         val dni = listOf(
             listOf(100, -1.0, 1.2, "snowy"), listOf(100, -2.3, 0.1, "snowy"), listOf(67, -3.3, -0.4, "snowy"),
-            listOf(67, -4.9, 2.1, "freezing-rain"), listOf(33, 1.5, 4.2, "foggy"),
+            listOf(67, -4.9, 2.1, "freezing-rain"), listOf(33, 1.5, 4.2, "foggy"), listOf(10, 0.8, 3.9, "cloudy"), listOf(0, -1.6, 2.4, "sunny"),
         ).mapIndexed { i, d ->
             WzDzien(teraz.toLocalDate().plusDays(i.toLong()).toString(), d[3] as String, d[1] as Double, d[2] as Double, d[0] as Int, "7:51", "15:42")
         }
@@ -421,6 +515,8 @@ object WzPrzyklad {
             jezyk = jezyk, nazwa = "Leszno", temp = -0.7, stan = "cloudy", noc = false, opis = WzOpis.nazwa("cloudy", jezyk),
             min = -1.0, max = 1.2, godziny = godziny, dni = dni, ostrzezenie = if (ostrzezenie) o else null, ileOstrzezen = if (ostrzezenie) 1 else 0,
             opadOd = WzJezyk.t(jezyk, "Śnieg od ok. 10:00", "Snow from about 10:00", "Сніг приблизно з 10:00"),
+            odczuwalna = -4.2, wiatr = 14.0, porywy = 27.0, kierunek = 270.0, wilgotnosc = 92.0, cisnienie = 1016.0, opadDzis = 0.4,
+            wschod = "7:51", zachod = "15:42",
         )
     }
 }

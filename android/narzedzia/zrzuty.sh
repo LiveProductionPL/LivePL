@@ -89,7 +89,8 @@ if [ -n "$APK_TVML" ]; then
     # zrzuty po polsku niezależnie od języka emulatora (TVML ma wybór PL/UK/EN, domyślnie jak w systemie),
     # bez okna zgody na powiadomienia i bez rejestracji urządzenia na serwerze
     # scena wbudowana: animowana scena ze strony w WebView wyłączała emulator GitHuba (budowy 31 i 32, Andrzejki)
-    adb shell am start -W -n "$ID_TVML/pl.tvml.MainActivity" --es jezyk pl --ez bezPowiadomien true --ez scenaWbudowana true "$@" > /dev/null
+    # TVML 2.13: AKTYWNOSC=pl.tvml.WidzetMiejsce — ustawienia widżetu pogody (wersja debug: --ez podglad true)
+    adb shell am start -W -n "$ID_TVML/${AKTYWNOSC:-pl.tvml.MainActivity}" --es jezyk pl --ez bezPowiadomien true --ez scenaWbudowana true "$@" > /dev/null
     sleep "$CZEKAJ"
     adb exec-out screencap -p > "$WYJSCIE/$nazwa.png"
     echo "zrzut: $nazwa"
@@ -100,9 +101,16 @@ if [ -n "$APK_TVML" ]; then
   export -f zrzutTvml
   export ID_TVML WYJSCIE CZEKAJ
   # TVML 2.12 (jak zrzuty 63–71 na iPhonie): przeglądarka zdjęć i Wygląd i dostępność (WCAG 2.1) zaraz po starcie
-  # i artykule, żeby były, nawet gdy emulator padnie przy dalszych; limit wyższy o 9 zrzutów
-  timeout 1100 bash -c '
+  # i artykule, żeby były, nawet gdy emulator padnie przy dalszych; limit wyższy o 9 zrzutów.
+  # TVML 2.13 (Karol 17.12: „pokaż przed”): widżet pogody — rozmiary, tła, układy i ekran ustawień — zaraz po starcie
+  timeout 1300 bash -c '
     zrzutTvml 11-tvml-start no &&
+    zrzutTvml 35-tvml-widzety no --es ekran widzety &&
+    zrzutTvml 36-tvml-widzety-tla no --es ekran widzety --es galeria tla &&
+    zrzutTvml 37-tvml-widzety-uklady no --es ekran widzety --es galeria uklady &&
+    zrzutTvml 38-tvml-widzety-duzy no --es ekran widzety --es galeria duzy &&
+    AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 39-tvml-widzet-ustawienia no --ez podglad true --es rozmiar sredni &&
+    AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 40-tvml-widzet-ustawienia-dol yes --ez podglad true --es rozmiar sredni --es tlo przezroczyste --ez przewin true &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 26-tvml-zdjecia no --es ekran zdjecia &&
     zrzutTvml 27-tvml-wiecej no --es ekran wiecej &&

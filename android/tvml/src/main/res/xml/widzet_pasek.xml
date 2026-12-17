@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TVML 2.13: widżet pogody jako pasek 4 × 1 (WidzetWidoki.kt): ikona, temperatura, miejsce i opis albo ostrzeżenie -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="pl.tvml.WidzetMiejsce"
+    android:description="@string/widzet_opis"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/podglad_widzet_sredni"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

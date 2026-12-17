@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -68,10 +70,15 @@ object WidzetyPogody {
     const val KLUCZ_NIE_TERAZ = "tvml-widzet-nie-teraz"
     private var kontekst: Context? = null
     @Volatile private var ostatnio = 0L
-    private val odbiorniki = listOf(WidzetMalyOdbiornik::class.java, WidzetSredniOdbiornik::class.java, WidzetDuzyOdbiornik::class.java)
+    private val odbiorniki = listOf(
+        WidzetMalyOdbiornik::class.java, WidzetSredniOdbiornik::class.java, WidzetDuzyOdbiornik::class.java, WidzetPasekOdbiornik::class.java,
+    )
 
     /** Galeria do zrzutów w wersji debug (--es ekran widzety, jak -ekran na iPhonie). */
     var galeria by mutableStateOf(false)
+
+    /** TVML 2.13: strona galerii (--es galeria rozmiary|tla|uklady|duzy). */
+    var galeriaStrona by mutableStateOf("rozmiary")
 
     /** Arkusz „Widżet pogody” (Glowny.kt): z karty na Pogodzie, z Więcej i do zrzutów (--es ekran jak-dodac); link z widżetu go zamyka. */
     var instrukcja by mutableStateOf(false)
@@ -99,6 +106,8 @@ object WidzetyPogody {
             val teraz = System.currentTimeMillis()
             if (teraz - ostatnio < 600_000 || !dodany(k)) return@launch
             ostatnio = teraz
+            // otwarte sesje Glance wczytują pogodę od nowa, pozostałe widżety rysują się z nowych danych
+            WzZmiany.zglos()
             runCatching { WidzetPogody().updateAll(k) }
         }
     }
@@ -112,7 +121,7 @@ object WidzetyPogody {
     /** Czy ekran główny pozwala aplikacji dodać widżet (okno „Dodać do ekranu głównego?”). */
     fun moznaDodac(k: Context): Boolean = runCatching { AppWidgetManager.getInstance(k).isRequestPinAppWidgetSupported }.getOrDefault(false)
 
-    /** [rozmiar]: 0 mały (2 × 2), 1 średni (4 × 2), 2 duży (4 × 4). */
+    /** [rozmiar]: 0 mały (2 × 2), 1 średni (4 × 2), 2 duży (4 × 4), 3 pasek (4 × 1). */
     fun dodaj(k: Context, rozmiar: Int): Boolean = runCatching {
         AppWidgetManager.getInstance(k).requestPinAppWidget(ComponentName(k, odbiorniki[rozmiar]), null, null)
     }.getOrDefault(false)
@@ -124,21 +133,25 @@ object WidzetyPogody {
     }
 }
 
-/** Rozmiary podglądu jak na iPhonie (mały, średni, duży). */
-private val PODGLAD_MALY = DpSize(158.dp, 158.dp)
-private val PODGLAD_SREDNI = DpSize(338.dp, 158.dp)
-private val PODGLAD_DUZY = DpSize(338.dp, 354.dp)
+/** Rozmiary podglądu jak na iPhonie (mały, średni, duży) i pasek 4 × 1 (tylko Android). */
+val PODGLAD_MALY = DpSize(158.dp, 158.dp)
+val PODGLAD_SREDNI = DpSize(338.dp, 158.dp)
+val PODGLAD_DUZY = DpSize(338.dp, 354.dp)
+val PODGLAD_PASEK = DpSize(338.dp, 64.dp)
+
+/** Jasny widżet na granatowym tle w aplikacji (karta na Pogodzie, „Widżet pogody”), jak na iPhonie. */
+private val OPCJE_W_APLIKACJI = WzOpcje(tlo = WzTlo.JASNE)
 
 /**
- * Widżet w aplikacji: ten sam układ Glance co na ekranie głównym (RemoteViews), w skali [skala].
- * [jasne] = true: jak na iPhonie jasny widżet na granatowym tle; null: jak w telefonie (galeria do zrzutów).
+ * Widżet w aplikacji: ten sam układ Glance co na ekranie głównym (RemoteViews), w skali [skala], z ustawieniami [opcje]
+ * (TVML 2.13: tło, układ, prognoza, ostrzeżenia, logo).
  */
 @Composable
-fun PodgladWidzetu(s: WzStan, rozmiar: DpSize, skala: Float = 1f, jasne: Boolean? = true) {
+fun PodgladWidzetu(s: WzStan, rozmiar: DpSize, skala: Float = 1f, opcje: WzOpcje = OPCJE_W_APLIKACJI) {
     val k = LocalContext.current
     var widoki by remember { mutableStateOf<RemoteViews?>(null) }
-    LaunchedEffect(s, rozmiar, jasne) {
-        widoki = runCatching { withContext(Dispatchers.Default) { WidzetPodglad(s, jasne).compose(k, size = rozmiar) } }.getOrNull()
+    LaunchedEffect(s, rozmiar, opcje) {
+        widoki = runCatching { withContext(Dispatchers.Default) { WidzetPodglad(s, opcje).compose(k, size = rozmiar) } }.getOrNull()
     }
     val opis = "${s.nazwa} ${s.tempTekst}, ${s.opis}"
     Box(Modifier.size(rozmiar.width * skala, rozmiar.height * skala).clearAndSetSemantics { contentDescription = opis }) {
@@ -234,9 +247,9 @@ fun JakDodacWidzet(zamknij: () -> Unit) {
             "Find TVML, touch and hold a size and drag it to the screen.", "Знайдіть TVML, утримуйте вибраний розмір і перетягніть його на екран.",
         ),
         NapisyPogody.t(
-            "app.widget.android.step4", "Miejsce zmienisz później: przytrzymaj widżet i stuknij ołówek albo „Ustawienia widżetu”.",
-            "To change the place later, touch and hold the widget and tap the pencil or “Widget settings”.",
-            "Щоб змінити місце, утримуйте віджет і торкніться олівця або «Налаштування віджета».",
+            "app.widget.android.step4b", "Wygląd i miejsce zmienisz później: przytrzymaj widżet i stuknij ołówek albo „Ustawienia widżetu”.",
+            "To change the look and place later, touch and hold the widget and tap the pencil or “Widget settings”.",
+            "Щоб змінити вигляд і місце, утримуйте віджет і торкніться олівця або «Налаштування віджета».",
         ),
     )
     Arkusz(NapisyPogody.t("app.widget.sheetTitle", "Widżet pogody", "Weather widget", "Віджет погоди"), zamknij) {
@@ -269,6 +282,7 @@ fun JakDodacWidzet(zamknij: () -> Unit) {
                         NapisyPogody.t("app.widget.small", "Mały", "Small", "Малий"),
                         NapisyPogody.t("app.widget.medium", "Średni", "Medium", "Середній"),
                         NapisyPogody.t("app.widget.large", "Duży", "Large", "Великий"),
+                        NapisyPogody.t("app.widget.strip", "Pasek", "Strip", "Смуга"),
                     ).forEachIndexed { i, nazwa ->
                         Box(
                             Modifier.weight(1f).heightIn(min = 46.dp).clip(CircleShape).border(1.dp, b.ramka, CircleShape).background(b.karta)
@@ -304,22 +318,98 @@ private fun Podpis(tekst: String) {
     Text(tekst, Modifier.padding(top = 4.dp), color = LocalBarwy.current.slaby, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 }
 
-/** Zrzuty w CI (--es ekran widzety): wszystkie rozmiary widżetu z prawdziwą pogodą Leszna, na tle jak ekran główny. */
+/** Tapeta pod podglądem (zrzuty i ustawienia widżetu bez tapety telefonu): miękkie kolory jak zdjęcie nieba. */
+val TapetaPodgladu = Brush.linearGradient(listOf(Color(0xff27466f), Color(0xff4f78a8), Color(0xff9bb8d6), Color(0xffd9c7b4)))
+
+/**
+ * Zrzuty w CI (--es ekran widzety, TVML 2.13 także --es galeria tla|uklady|duzy): widżet z prawdziwą pogodą Leszna
+ * we wszystkich rozmiarach, tłach i układach, na tapecie.
+ */
 @Composable
 fun GaleriaWidzetow() {
     val k = LocalContext.current
     val s by produceState<WzStan?>(null, Jezyk.biezacy) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
     Column(
-        Modifier.fillMaxSize().background(Barwy.granat).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 40.dp),
+        Modifier.fillMaxSize().background(TapetaPodgladu).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val st = s ?: return@Column
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PodgladWidzetu(st, PODGLAD_MALY, jasne = null)
-            PodgladWidzetu(WzPrzyklad.stan(Jezyk.biezacy), PODGLAD_MALY, jasne = null)
+        val przyklad = WzPrzyklad.stan(Jezyk.biezacy)
+        when (WidzetyPogody.galeriaStrona) {
+            "tla" -> {
+                val l = listOf(
+                    Triple("Automatyczne", WzOpcje(), null),
+                    Triple("Jasne", WzOpcje(tlo = WzTlo.JASNE), null),
+                    Triple("Ciemne", WzOpcje(tlo = WzTlo.CIEMNE), null),
+                    Triple("Granat TVML", WzOpcje(tlo = WzTlo.GRANAT), null),
+                    Triple("Kolor pogody", WzOpcje(tlo = WzTlo.POGODA), null),
+                    Triple("Granat, krycie 75%", WzOpcje(tlo = WzTlo.GRANAT, krycie = 75), null),
+                    Triple("Przezroczyste, jasny tekst", WzOpcje(tlo = WzTlo.PRZEZROCZYSTE), false),
+                    Triple("Przezroczyste, ciemny tekst", WzOpcje(tlo = WzTlo.PRZEZROCZYSTE, jasnyTekst = false), true),
+                )
+                l.chunked(2).forEach { para ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        para.forEach { (nazwa, o, jasnaTapeta) ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                val tlo = when (jasnaTapeta) {
+                                    true -> Modifier.clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xffeef2f7), Color(0xffd3dfec)))).padding(4.dp)
+                                    false -> Modifier.clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xff1d3557), Color(0xff2f4d74)))).padding(4.dp)
+                                    null -> Modifier.padding(4.dp)
+                                }
+                                Box(tlo) { PodgladWidzetu(st, PODGLAD_MALY, 0.98f, o) }
+                                PodpisGalerii(nazwa)
+                            }
+                        }
+                    }
+                }
+            }
+            "uklady" -> {
+                listOf(
+                    "Standardowy · kolejne godziny" to WzOpcje(),
+                    "Standardowy · kolejne dni · Granat TVML" to WzOpcje(tlo = WzTlo.GRANAT, prognoza = WzPrognoza.DNI),
+                    "Ze szczegółami · Kolor pogody" to WzOpcje(tlo = WzTlo.POGODA, uklad = WzUklad.SZCZEGOLY),
+                    "Duża temperatura · Ciemne" to WzOpcje(tlo = WzTlo.CIEMNE, uklad = WzUklad.DUZA_TEMPERATURA),
+                ).forEach { (nazwa, o) ->
+                    PodgladWidzetu(st, PODGLAD_SREDNI, opcje = o)
+                    PodpisGalerii(nazwa)
+                }
+            }
+            "duzy" -> {
+                PodgladWidzetu(st, PODGLAD_DUZY, opcje = WzOpcje(tlo = WzTlo.POGODA, uklad = WzUklad.SZCZEGOLY))
+                PodpisGalerii("Duży · ze szczegółami · Kolor pogody")
+                PodgladWidzetu(st, PODGLAD_PASEK, opcje = WzOpcje(tlo = WzTlo.GRANAT, uklad = WzUklad.SZCZEGOLY))
+                PodpisGalerii("Pasek 4 × 1 · ze szczegółami · Granat TVML")
+                PodgladWidzetu(przyklad, PODGLAD_PASEK, opcje = WzOpcje(tlo = WzTlo.PRZEZROCZYSTE))
+                PodpisGalerii("Pasek 4 × 1 · przezroczysty · ostrzeżenie IMGW")
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PodgladWidzetu(st, PODGLAD_MALY, 0.98f, WzOpcje(uklad = WzUklad.SZCZEGOLY))
+                        PodpisGalerii("Mały · ze szczegółami")
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PodgladWidzetu(st, PODGLAD_MALY, 0.98f, WzOpcje(tlo = WzTlo.POGODA, uklad = WzUklad.DUZA_TEMPERATURA))
+                        PodpisGalerii("Mały · duża temperatura")
+                    }
+                }
+            }
+            else -> {
+                PodgladWidzetu(st, PODGLAD_PASEK, opcje = WzOpcje())
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PodgladWidzetu(st, PODGLAD_MALY, opcje = WzOpcje())
+                    PodgladWidzetu(przyklad, PODGLAD_MALY, opcje = WzOpcje())
+                }
+                PodgladWidzetu(st, PODGLAD_SREDNI, opcje = WzOpcje())
+                PodgladWidzetu(st, PODGLAD_DUZY, opcje = WzOpcje())
+            }
         }
-        PodgladWidzetu(st, PODGLAD_SREDNI, jasne = null)
-        PodgladWidzetu(st, PODGLAD_DUZY, jasne = null)
     }
+}
+
+@Composable
+private fun PodpisGalerii(tekst: String) {
+    Text(
+        tekst, Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 3.dp),
+        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+    )
 }

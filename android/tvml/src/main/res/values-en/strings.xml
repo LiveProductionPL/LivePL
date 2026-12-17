@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widzet_nazwa">TVML Weather</string>
-    <string name="widzet_opis">Temperature, the next hours and IMGW warnings for Leszno and the county’s municipalities.</string>
+    <string name="widzet_opis">Temperature, forecast and IMGW warnings for Leszno and the county’s municipalities. Choose the background (also transparent), layout and forecast in the widget settings.</string>
 </resources>

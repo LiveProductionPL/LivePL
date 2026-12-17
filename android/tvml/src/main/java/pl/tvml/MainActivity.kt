@@ -296,8 +296,11 @@ class MainActivity : ComponentActivity() {
                 // TVML 2.8 (jak -ekran widzety / jak-dodac na iPhonie): pogoda do podglądu, potem galeria albo instrukcja
                 "widzety", "jak-dodac" -> {
                     WzMagazyn.pobierz()?.let { WzMagazyn.zapamietaj(this@MainActivity, it) }
-                    if (ekran == "widzety") WidzetyPogody.galeria = BuildConfig.DEBUG
-                    else {
+                    if (ekran == "widzety") {
+                        WidzetyPogody.galeria = BuildConfig.DEBUG
+                        // TVML 2.13: --es galeria tla|uklady|duzy (domyślnie wszystkie rozmiary)
+                        if (BuildConfig.DEBUG) i.getStringExtra("galeria")?.let { WidzetyPogody.galeriaStrona = it }
+                    } else {
                         m.pokaz(ZakladkaApp.Cel.Wiecej)
                         WidzetyPogody.instrukcja = true
                     }
