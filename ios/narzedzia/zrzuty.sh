@@ -163,6 +163,13 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 48-tvml-widzety-noc dark -ekran widzety -tvml-jezyk en
   zrzut 49-tvml-pogoda-widzet light -ekran pogoda -pogoda-zakladki YES -pogoda-przewin widzet -tvml-jezyk pl
   zrzut 50-tvml-jak-dodac light -ekran jak-dodac -tvml-jezyk uk
+  # TVML 2.13: warianty z „Edytuj widżet” (tło, układ, prognoza), przezroczysty iOS, ekran blokady i StandBy (Karol 17.12.2026)
+  zrzut 74-tvml-widzet-tla light -ekran widzety -widzet-wariant tla -tvml-jezyk pl
+  zrzut 75-tvml-widzet-uklady light -ekran widzety -widzet-wariant uklady -tvml-jezyk pl
+  zrzut 76-tvml-widzet-duzy dark -ekran widzety -widzet-wariant duzy -tvml-jezyk pl
+  zrzut 77-tvml-widzet-przezroczysty light -ekran widzety -widzet-wariant przezroczysty -tvml-jezyk pl
+  zrzut 78-tvml-widzet-blokada dark -ekran widzety -widzet-wariant blokada -tvml-jezyk pl
+  zrzut 79-tvml-widzet-uklady-uk dark -ekran widzety -widzet-wariant uklady -tvml-jezyk uk
   # TVML 2.4: ikony pogody z pliku serwera (config.weatherIcons, format 1) obok wbudowanych; plik testowy z Panel-TVML#270
   DANE_IKON=$(xcrun simctl get_app_container "$UDID" "$ID" data 2>/dev/null || true)
   if [ -n "$DANE_IKON" ]; then

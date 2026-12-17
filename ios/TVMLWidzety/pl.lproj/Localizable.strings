@@ -1,2 +1,24 @@
 /* TVML 2.8: widżety pogody — teksty galerii i „Edytuj widżet” (po polsku jak w kodzie) */
 "Miejsce" = "Miejsce";
+
+/* TVML 2.13: ustawienia wyglądu widżetu (Karol 17.12.2026) */
+"Każdy widżet może mieć inne miejsce i wygląd, np. dom i praca." = "Każdy widżet może mieć inne miejsce i wygląd, np. dom i praca.";
+"Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Wygląd zmienisz w „Edytuj widżet”." = "Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Wygląd zmienisz w „Edytuj widżet”.";
+"Tło" = "Tło";
+"Jak w telefonie" = "Jak w telefonie";
+"jasne w dzień, ciemne w nocy" = "jasne w dzień, ciemne w nocy";
+"Jasne" = "Jasne";
+"Ciemne" = "Ciemne";
+"Granat TVML" = "Granat TVML";
+"Kolor pogody" = "Kolor pogody";
+"niebo według pogody i pory dnia" = "niebo według pogody i pory dnia";
+"Układ" = "Układ";
+"Standardowy" = "Standardowy";
+"Ze szczegółami" = "Ze szczegółami";
+"odczuwalna, wiatr, wilgotność, ciśnienie" = "odczuwalna, wiatr, wilgotność, ciśnienie";
+"Duża temperatura" = "Duża temperatura";
+"Prognoza" = "Prognoza";
+"Na kolejne godziny" = "Na kolejne godziny";
+"Na kolejne dni" = "Na kolejne dni";
+"Ostrzeżenia IMGW" = "Ostrzeżenia IMGW";
+"Logo TVML" = "Logo TVML";

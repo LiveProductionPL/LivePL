@@ -45,6 +45,9 @@ struct WzGodzina: Codable, Hashable {
     let temp: Double?
     let stan: String
     let szansa: Int
+    /// TVML 2.13: szczegóły godziny (stare zapisy w pamięci ich nie mają)
+    var odczuwalna: Double? = nil
+    var wiatr: Double? = nil
 }
 
 struct WzDzien: Codable, Hashable {
@@ -82,6 +85,15 @@ struct WzPogoda: Codable, Hashable {
     let dni: [WzDzien]
     let ostrzezenia: [WzOstrzezenie]
     let pobrano: Date
+    /// TVML 2.13: szczegóły pomiaru do układu „Ze szczegółami” (stare zapisy w pamięci ich nie mają)
+    var odczuwalna: Double? = nil
+    var wiatr: Double? = nil
+    var porywy: Double? = nil
+    /// „SW”, „N” — kierunek wiatru z serwera
+    var kierunek: String? = nil
+    var wilgotnosc: Double? = nil
+    var cisnienie: Double? = nil
+    var opadDzis: Double? = nil
 }
 
 /// To, co widżet pokazuje o danej godzinie (wpis osi czasu): „teraz” z pomiaru, a w kolejnych godzinach z prognozy.
@@ -100,6 +112,18 @@ struct WzStan: Hashable {
     let ileOstrzezen: Int
     /// „Śnieg od ok. 10:00” — pierwszy opad w ciągu 12 godzin, gdy teraz nie pada
     let opadOd: String?
+    /// TVML 2.13: szczegóły (odczuwalna, wiatr, wilgotność, ciśnienie, opad dziś, wschód i zachód słońca)
+    var odczuwalna: Double? = nil
+    var wiatr: Double? = nil
+    var porywy: Double? = nil
+    var kierunek: String? = nil
+    var wilgotnosc: Double? = nil
+    var cisnienie: Double? = nil
+    var opadDzis: Double? = nil
+    var wschod: String = ""
+    var zachod: String = ""
+    /// godzina pomiaru (albo prognozy), z której jest „teraz”
+    var zChwili: Date? = nil
 }
 
 enum WzCzas {
@@ -119,6 +143,21 @@ enum WzCzas {
     }
 
     static func godzina(_ d: Date) -> Int { kalendarz.component(.hour, from: d) }
+
+    /// „2026-12-17” w strefie Warszawy
+    static func dzien(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.timeZone = strefa
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+
+    /// „11:10”
+    static func gg(_ d: Date) -> String {
+        let k = kalendarz
+        return String(format: "%d:%02d", k.component(.hour, from: d), k.component(.minute, from: d))
+    }
 
     /// „8:00”, a gdy nie dziś: „13.12, 8:00”
     static func doKiedy(_ d: Date, teraz: Date) -> String {
@@ -163,6 +202,23 @@ enum WzLiczba {
         f.minusSign = "−"
         f.usesGroupingSeparator = false
         return (f.string(from: NSNumber(value: r)) ?? "\(r)") + (stopien ? "°" : "")
+    }
+
+    /// „−4°” — pełne stopnie (odczuwalna)
+    static func stopnie(_ v: Double?) -> String {
+        guard let v else { return "–" }
+        let r = Int(v.rounded())
+        return (r < 0 ? "−" : "") + "\(abs(r))°"
+    }
+
+    static func wiatr(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) km/h" } ?? "–" }
+    static func procent(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "–" }
+    static func cisnienie(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) hPa" } ?? "–" }
+
+    /// „0,4 mm”
+    static func mm(_ v: Double?, _ jezyk: String) -> String {
+        guard let v else { return "–" }
+        return temp(v, jezyk, stopien: false) + " mm"
     }
 }
 
@@ -216,7 +272,8 @@ extension WzPogoda {
         var wynik: [String: WzPogoda] = [:]
         for a in obszary {
             guard let terc = a["terc"] as? String, !terc.isEmpty, (a["noData"] as? Bool) != true else { continue }
-            let wlasne = godziny(a["hourly"] as? [[String: Any]] ?? [])
+            // godziny gminy („hourly48” w obszarze), a gdy ich nie ma — powiatu
+            let wlasne = godziny(a["hourly48"] as? [[String: Any]] ?? a["hourly"] as? [[String: Any]] ?? [])
             let g = wlasne.isEmpty ? godzinyPowiatu : wlasne
             let dzis = a["today"] as? [String: Any] ?? [:]
             let dni: [WzDzien] = (a["days"] as? [[String: Any]] ?? []).prefix(7).map { d in
@@ -236,7 +293,10 @@ extension WzPogoda {
                                    pomiar: WzCzas.iso(a["observedAt"] as? String ?? ""),
                                    min: liczba(dzis["min"]), max: liczba(dzis["max"]), godziny: g, dni: dni,
                                    ostrzezenia: ostrzezenia.filter { $0.powiaty.isEmpty || $0.powiaty.contains(powiat) },
-                                   pobrano: teraz)
+                                   pobrano: teraz,
+                                   odczuwalna: liczba(a["feelsLike"]), wiatr: liczba(a["windKmh"]), porywy: liczba(a["gustKmh"]),
+                                   kierunek: (a["windDirText"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                                   wilgotnosc: liczba(a["humidity"]), cisnienie: liczba(a["pressure"]), opadDzis: liczba(a["precipTodayMm"]))
         }
         return wynik
     }
@@ -244,7 +304,8 @@ extension WzPogoda {
     private static func godziny(_ l: [[String: Any]]) -> [WzGodzina] {
         l.compactMap { h in
             guard let t = WzCzas.iso(h["time"] as? String ?? "") else { return nil }
-            return WzGodzina(czas: t, temp: liczba(h["temperature"]), stan: h["state"] as? String ?? "", szansa: Int(liczba(h["precipChance"]) ?? 0))
+            return WzGodzina(czas: t, temp: liczba(h["temperature"]), stan: h["state"] as? String ?? "", szansa: Int(liczba(h["precipChance"]) ?? 0),
+                             odczuwalna: liczba(h["feelsLike"]), wiatr: liczba(h["windKmh"]))
         }
     }
 
@@ -271,7 +332,7 @@ extension WzPogoda {
             // stacja podaje np. „Mgła - Noc”
             opisTeraz = opis.components(separatedBy: " - ").first ?? opis
         }
-        let kolejne = Array(godziny.filter { $0.czas > chwila }.prefix(5))
+        let kolejne = Array(godziny.filter { $0.czas > chwila }.prefix(8))
         let aktywne = ostrzezenia.filter { $0.doKiedy > chwila && ($0.od ?? .distantPast) <= chwila.addingTimeInterval(12 * 3600) }
             .sorted { $0.stopien > $1.stopien }
         var opadOd: String?
@@ -282,9 +343,17 @@ extension WzPogoda {
                                "\(WzOpis.nazwa(o.stan, jezyk)) приблизно з \(WzCzas.godzina(o.czas)):00")
         }
         let dzis = dzisiaj.first
+        // szczegóły: z pomiaru, a później z prognozy na tę godzinę (wilgotność i ciśnienie tylko z pomiaru, przez 3 godziny)
+        let swiezy = chwila.timeIntervalSince(pobrano) < 3 * 3600
         return WzStan(jezyk: jezyk, nazwa: nazwa, temp: tempTeraz, stan: stanTeraz, noc: noc, opis: opisTeraz,
-                      min: dzis?.min ?? min, max: dzis?.max ?? max, godziny: kolejne, dni: Array(dzisiaj.prefix(5)),
-                      ostrzezenie: aktywne.first, ileOstrzezen: aktywne.count, opadOd: opadOd)
+                      min: dzis?.min ?? min, max: dzis?.max ?? max, godziny: kolejne, dni: Array(dzisiaj.prefix(7)),
+                      ostrzezenie: aktywne.first, ileOstrzezen: aktywne.count, opadOd: opadOd,
+                      odczuwalna: zPomiaru ? (odczuwalna ?? biezacaGodzina?.odczuwalna) : (biezacaGodzina?.odczuwalna ?? odczuwalna),
+                      wiatr: zPomiaru ? (wiatr ?? biezacaGodzina?.wiatr) : (biezacaGodzina?.wiatr ?? wiatr),
+                      porywy: zPomiaru ? porywy : nil, kierunek: zPomiaru ? kierunek : nil,
+                      wilgotnosc: swiezy ? wilgotnosc : nil, cisnienie: swiezy ? cisnienie : nil,
+                      opadDzis: dzis?.data == WzCzas.dzien(pobrano) ? opadDzis : nil,
+                      wschod: wschod, zachod: zachod, zChwili: zPomiaru ? (pomiar ?? pobrano) : biezacaGodzina?.czas)
     }
 
     /// Dni od dnia podanej chwili (po północy wczorajszy dzień znika z listy).
@@ -346,16 +415,17 @@ enum WzPrzyklad {
         let teraz = Date()
         let k = WzCzas.kalendarz
         let pelna = k.date(bySetting: .minute, value: 0, of: teraz) ?? teraz
-        let stany = ["cloudy", "cloudy", "snowy", "cloudy", "snowy"]
-        let temps = [-0.7, -0.6, -0.5, -0.1, 0.2]
-        let szanse = [0, 0, 0, 25, 75]
-        let godziny = (0..<5).map { i in
+        let stany = ["cloudy", "cloudy", "snowy", "cloudy", "snowy", "snowy", "cloudy", "cloudy"]
+        let temps = [-0.7, -0.6, -0.5, -0.1, 0.2, 0.1, -0.4, -0.9]
+        let szanse = [0, 0, 0, 25, 75, 60, 20, 0]
+        let godziny = (0..<8).map { i in
             WzGodzina(czas: pelna.addingTimeInterval(Double(i + 1) * 3600), temp: temps[i], stan: stany[i], szansa: szanse[i])
         }
         let f = DateFormatter()
         f.timeZone = WzCzas.strefa
         f.dateFormat = "yyyy-MM-dd"
-        let dni = [(100, -1.0, 1.2, "snowy"), (100, -2.3, 0.1, "snowy"), (67, -3.3, -0.4, "snowy"), (67, -4.9, 2.1, "freezing-rain"), (33, 1.5, 4.2, "foggy")]
+        let dni = [(100, -1.0, 1.2, "snowy"), (100, -2.3, 0.1, "snowy"), (67, -3.3, -0.4, "snowy"), (67, -4.9, 2.1, "freezing-rain"), (33, 1.5, 4.2, "foggy"),
+                   (10, 0.8, 3.9, "cloudy"), (0, -1.6, 2.4, "sunny")]
             .enumerated().map { i, d in
                 WzDzien(data: f.string(from: teraz.addingTimeInterval(Double(i) * 86400)), stan: d.3, min: d.1, max: d.2, szansa: d.0, wschod: "7:51", zachod: "15:42")
             }
@@ -363,6 +433,8 @@ enum WzPrzyklad {
                               doKiedy: teraz.addingTimeInterval(3 * 3600), powiaty: ["3063", "3013"])
         return WzStan(jezyk: jezyk, nazwa: "Leszno", temp: -0.7, stan: "cloudy", noc: false, opis: WzOpis.nazwa("cloudy", jezyk),
                       min: -1, max: 1.2, godziny: godziny, dni: dni, ostrzezenie: ostrzezenie ? o : nil, ileOstrzezen: ostrzezenie ? 1 : 0,
-                      opadOd: WzJezyk.t(jezyk, "Śnieg od ok. 10:00", "Snow from about 10:00", "Сніг приблизно з 10:00"))
+                      opadOd: WzJezyk.t(jezyk, "Śnieg od ok. 10:00", "Snow from about 10:00", "Сніг приблизно з 10:00"),
+                      odczuwalna: -4.2, wiatr: 14, porywy: 27, kierunek: "W", wilgotnosc: 92, cisnienie: 1016, opadDzis: 0.4,
+                      wschod: "7:51", zachod: "15:42", zChwili: teraz.addingTimeInterval(-600))
     }
 }

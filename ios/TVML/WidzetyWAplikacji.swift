@@ -98,9 +98,9 @@ struct JakDodacWidzet: View {
                            "Tap “Edit” in the top-left corner, then “Add Widget”.", "Торкніться «Редагувати» у лівому верхньому куті, потім «Додати віджет»."),
             NapisyPogody.t("app.widget.step3", "Wpisz „TVML”, wybierz rozmiar i stuknij „Dodaj widżet”.",
                            "Type “TVML”, choose a size and tap “Add Widget”.", "Введіть «TVML», виберіть розмір і торкніться «Додати віджет»."),
-            NapisyPogody.t("app.widget.step4", "Miejsce zmienisz później: przytrzymaj widżet i wybierz „Edytuj widżet”.",
-                           "To change the place later, touch and hold the widget and choose “Edit Widget”.",
-                           "Щоб змінити місце, натисніть і утримуйте віджет і виберіть «Редагувати віджет».")
+            NapisyPogody.t("app.widget.step4b", "Wygląd zmienisz później: przytrzymaj widżet i wybierz „Edytuj widżet”. Są tam miejsce, tło, układ, prognoza na godziny albo dni i ostrzeżenia IMGW.",
+                           "To change it later, touch and hold the widget and choose “Edit Widget”: place, background, layout, hourly or daily forecast and IMGW warnings.",
+                           "Щоб змінити вигляд, натисніть і утримуйте віджет і виберіть «Редагувати віджет»: місце, тло, макет, прогноз на години або дні та попередження IMGW.")
         ]
     }
 
@@ -147,11 +147,19 @@ struct JakDodacWidzet: View {
                 .background(Barwy.karta, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Barwy.ramka))
                 if !WidzetyPogody.naIPadzie {
-                    Text(NapisyPogody.t("app.widget.lockScreen", "Ekran blokady: przytrzymaj go, stuknij „Dostosuj”, potem pole pod godziną i wybierz TVML.",
-                                        "Lock Screen: touch and hold it, tap “Customize”, then the area below the time and choose TVML.",
-                                        "Екран блокування: натисніть і утримуйте його, торкніться «Налаштувати», потім поле під часом і виберіть TVML."))
+                    Text(NapisyPogody.t("app.widget.lockScreen2", "Ekran blokady: przytrzymaj go, stuknij „Dostosuj”, potem pole nad godziną albo pod nią i wybierz TVML.",
+                                        "Lock Screen: touch and hold it, tap “Customize”, then the area above or below the time and choose TVML.",
+                                        "Екран блокування: натисніть і утримуйте його, торкніться «Налаштувати», потім поле над часом або під ним і виберіть TVML."))
+                        .czcionka(13).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
+                    Text(NapisyPogody.t("app.widget.standBy", "Ładowarka nocą: połóż iPhone’a poziomo na ładowarce (StandBy). Mały widżet TVML z dużą temperaturą stanie obok zegara.",
+                                        "Charging at night: put the iPhone on its side on the charger (StandBy). A small TVML widget with a large temperature sits next to the clock.",
+                                        "Заряджання вночі: покладіть iPhone горизонтально на зарядку (StandBy). Малий віджет TVML з великою температурою стане поруч із годинником."))
                         .czcionka(13).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
                 }
+                Text(NapisyPogody.t("app.widget.clear", "Przezroczysty wygląd ustawia iPhone: przytrzymaj ekran główny, stuknij „Edytuj”, potem „Dostosuj” i wybierz styl przezroczysty albo zabarwiony.",
+                                    "The clear look is set by the iPhone: touch and hold the Home Screen, tap “Edit”, then “Customize” and choose the clear or tinted style.",
+                                    "Прозорий вигляд налаштовує iPhone: натисніть і утримуйте початковий екран, торкніться «Редагувати», потім «Налаштувати» і виберіть прозорий або тонований стиль."))
+                    .czcionka(13).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
             .frame(maxWidth: 620)
@@ -162,32 +170,150 @@ struct JakDodacWidzet: View {
     }
 }
 
-/// Zrzuty w CI (-ekran widzety): wszystkie rozmiary widżetu z prawdziwą pogodą Leszna, na tle jak ekran główny.
+/// Zrzuty w CI (-ekran widzety): rozmiary widżetu z prawdziwą pogodą Leszna, na tle jak ekran główny.
+/// TVML 2.13: -widzet-wariant tla | uklady | duzy | przezroczysty | blokada — warianty z „Edytuj widżet” do pokazania Karolowi.
 struct GaleriaWidzetow: View {
     @EnvironmentObject private var m: Magazyn
     @Environment(\.colorScheme) private var schemat
+    private let wariant = UserDefaults.standard.string(forKey: "widzet-wariant") ?? ""
+
+    private func t(_ pl: String, _ en: String, _ uk: String) -> String { WzJezyk.t(Jezyk.biezacy, pl, en, uk) }
+
+    private func podpis(_ tekst: String) -> some View {
+        Text(tekst).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func opcje(_ tlo: WzTlo = .automatyczne, _ uklad: WzUklad = .standardowy, _ prognoza: WzPrognoza = .godziny,
+                       przezroczysty: Bool = false, bezTla: Bool = false) -> WzOpcje {
+        WzOpcje(tlo: tlo, uklad: uklad, prognoza: prognoza, przezroczysty: przezroczysty, bezTla: bezTla)
+    }
 
     var body: some View {
         let s = m.stanWidzetu
         ScrollView {
-            VStack(spacing: 16) {
-                HStack(spacing: 16) {
-                    WzPodglad(s: s, rodzina: .systemSmall)
-                    WzPodglad(s: WzPrzyklad.stan(Jezyk.biezacy), rodzina: .systemSmall)
+            VStack(spacing: 10) {
+                switch wariant {
+                case "tla": tla(s)
+                case "uklady": uklady(s)
+                case "duzy": duzy(s)
+                case "przezroczysty": przezroczyste(s)
+                case "blokada": blokada(s)
+                default: wszystkie(s)
                 }
-                WzPodglad(s: s, rodzina: .systemMedium)
-                WzPodglad(s: s, rodzina: .systemLarge)
-                HStack(spacing: 12) {
-                    WzOkragly(s: s).foregroundStyle(.white).frame(width: 72, height: 72)
-                        .background(Color.white.opacity(0.18), in: Circle())
-                    WzProstokatny(s: s, teraz: Date()).foregroundStyle(.white).padding(8).frame(width: 172, height: 72)
-                        .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-                }
-                WzWidzet(s: s, rodzina: .accessoryInline, teraz: Date()).foregroundStyle(.white).font(.system(size: 15, weight: .semibold))
             }
-            .padding(.vertical, 60)
+            .padding(.vertical, wariant == "blokada" ? 20 : 54)
+            .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
         }
-        .background(Barwy.granat.ignoresSafeArea())
+        .scrollDisabled(true)
+        .background(tloEkranu.ignoresSafeArea())
+    }
+
+    /// tapeta: granat jak dotąd; przy wyborze tła szara (żeby granat i biel były widoczne), przy przezroczystym morska
+    private var tloEkranu: Color {
+        switch wariant {
+        case "tla", "uklady", "duzy": return .wz(0x5d6f86)
+        case "przezroczysty": return .wz(0x2f5f6b)
+        case "blokada": return .wz(0x1b2a40)
+        default: return Barwy.granat
+        }
+    }
+
+    @ViewBuilder private func wszystkie(_ s: WzStan) -> some View {
+        HStack(spacing: 16) {
+            WzPodglad(s: s, rodzina: .systemSmall)
+            WzPodglad(s: WzPrzyklad.stan(Jezyk.biezacy), rodzina: .systemSmall)
+        }
+        WzPodglad(s: s, rodzina: .systemMedium)
+        WzPodglad(s: s, rodzina: .systemLarge)
+        HStack(spacing: 12) {
+            WzOkragly(s: s).foregroundStyle(.white).frame(width: 72, height: 72)
+                .background(Color.white.opacity(0.18), in: Circle())
+            WzProstokatny(s: s, teraz: Date()).foregroundStyle(.white).padding(8).frame(width: 172, height: 72)
+                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+        }
+        WzWidzet(s: s, rodzina: .accessoryInline, teraz: Date()).foregroundStyle(.white).font(.system(size: 15, weight: .semibold))
+    }
+
+    @ViewBuilder private func tla(_ s: WzStan) -> some View {
+        let lista: [(WzTlo, String)] = [
+            (.automatyczne, t("Tło: jak w telefonie", "Background: like the phone", "Тло: як у телефоні")),
+            (.jasne, t("Tło: jasne", "Background: light", "Тло: світле")),
+            (.ciemne, t("Tło: ciemne", "Background: dark", "Тло: темне")),
+            (.granat, t("Tło: granat TVML", "Background: TVML navy", "Тло: темно-синє TVML")),
+            (.pogoda, t("Tło: kolor pogody", "Background: weather colour", "Тло: колір погоди"))
+        ]
+        ForEach(lista.indices, id: \.self) { i in
+            podpis(lista[i].1)
+            WzPodglad(s: s, rodzina: .systemMedium, skala: 0.74, opcje: opcje(lista[i].0))
+        }
+    }
+
+    @ViewBuilder private func uklady(_ s: WzStan) -> some View {
+        podpis(t("Układ: standardowy", "Layout: standard", "Макет: стандартний"))
+        WzPodglad(s: s, rodzina: .systemMedium, skala: 0.9, opcje: opcje())
+        podpis(t("Układ: ze szczegółami, prognoza na dni", "Layout: with details, daily forecast", "Макет: з деталями, прогноз на дні"))
+        WzPodglad(s: s, rodzina: .systemMedium, skala: 0.9, opcje: opcje(.automatyczne, .szczegoly, .dni))
+        podpis(t("Układ: duża temperatura, tło kolor pogody", "Layout: large temperature, weather colour", "Макет: велика температура, колір погоди"))
+        WzPodglad(s: s, rodzina: .systemMedium, skala: 0.9, opcje: opcje(.pogoda, .duzaTemperatura))
+        podpis(t("Mały: ze szczegółami i z ostrzeżeniem IMGW (przykład)", "Small: details and an IMGW warning (example)", "Малий: деталі та попередження IMGW (приклад)"))
+        HStack(spacing: 14) {
+            WzPodglad(s: s, rodzina: .systemSmall, skala: 0.9, opcje: opcje(.automatyczne, .szczegoly))
+            WzPodglad(s: WzPrzyklad.stan(Jezyk.biezacy), rodzina: .systemSmall, skala: 0.9, opcje: opcje(.granat, .duzaTemperatura))
+        }
+    }
+
+    @ViewBuilder private func duzy(_ s: WzStan) -> some View {
+        podpis(t("Duży: ze szczegółami, tło granat TVML", "Large: with details, TVML navy", "Великий: з деталями, темно-синє TVML"))
+        WzPodglad(s: s, rodzina: .systemLarge, skala: 0.95, opcje: opcje(.granat, .szczegoly))
+        podpis(t("Duży: prognoza na 7 dni, z ostrzeżeniem (przykład)", "Large: 7-day forecast, with a warning (example)", "Великий: прогноз на 7 днів, з попередженням (приклад)"))
+        WzPodglad(s: WzPrzyklad.stan(Jezyk.biezacy), rodzina: .systemLarge, skala: 0.95, opcje: opcje(.automatyczne, .standardowy, .dni))
+    }
+
+    @ViewBuilder private func przezroczyste(_ s: WzStan) -> some View {
+        podpis(t("Przezroczysty (iPhone: Edytuj → Dostosuj)", "Clear (iPhone: Edit → Customize)", "Прозорий (iPhone: Редагувати → Налаштувати)"))
+        HStack(spacing: 16) {
+            WzPodglad(s: s, rodzina: .systemSmall, opcje: opcje(przezroczysty: true))
+            WzPodglad(s: s, rodzina: .systemSmall, opcje: opcje(.automatyczne, .duzaTemperatura, przezroczysty: true))
+        }
+        WzPodglad(s: s, rodzina: .systemMedium, opcje: opcje(przezroczysty: true))
+        WzPodglad(s: s, rodzina: .systemLarge, skala: 0.85, opcje: opcje(.automatyczne, .szczegoly, przezroczysty: true))
+    }
+
+    /// ekran blokady (zegar, widżet w linii i pod godziną) oraz StandBy przy ładowaniu (zegar i widżet obok)
+    @ViewBuilder private func blokada(_ s: WzStan) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 8) {
+                Text(WzCzas.dzienTygodnia(WzCzas.dzien(Date()), indeks: 1, jezyk: s.jezyk))
+                WzWLinii(s: s)
+            }
+            .font(.system(size: 17, weight: .semibold))
+            Text("9:41").font(.system(size: 96, weight: .bold, design: .rounded)).monospacedDigit()
+            HStack(spacing: 10) {
+                WzOkragly(s: s).frame(width: 64, height: 64)
+                WzOkragly(s: s).environment(\.wzOpcje, opcje(.automatyczne, .szczegoly)).frame(width: 64, height: 64)
+                WzProstokatny(s: s, teraz: Date()).frame(width: 158, height: 64)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.top, 30)
+        podpis(t("Inne układy pod godziną", "Other layouts below the time", "Інші макети під часом")).padding(.top, 14)
+        HStack(spacing: 10) {
+            WzProstokatny(s: s, teraz: Date()).environment(\.wzOpcje, opcje(.automatyczne, .duzaTemperatura))
+                .frame(width: 168, height: 64)
+            WzProstokatny(s: s, teraz: Date()).environment(\.wzOpcje, opcje(.automatyczne, .szczegoly))
+                .frame(width: 168, height: 64)
+        }
+        .foregroundStyle(.white)
+        podpis(t("StandBy: iPhone poziomo na ładowarce", "StandBy: iPhone on its side while charging", "StandBy: iPhone горизонтально на зарядці")).padding(.top, 18)
+        HStack(spacing: 0) {
+            Text("9:41").font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+            WzPodglad(s: s, rodzina: .systemSmall, opcje: opcje(.automatyczne, .duzaTemperatura, bezTla: true))
+                .frame(maxWidth: .infinity)
+        }
+        .frame(height: 166)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

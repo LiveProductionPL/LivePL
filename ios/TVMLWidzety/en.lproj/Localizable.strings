@@ -6,3 +6,25 @@
 "miasto na prawach powiatu" = "city with county rights";
 "gmina wiejska" = "rural municipality";
 "gmina miejsko-wiejska" = "urban-rural municipality";
+
+/* TVML 2.13: widget look settings, 1:1 with Polish */
+"Każdy widżet może mieć inne miejsce i wygląd, np. dom i praca." = "Each widget can have its own place and look, e.g. home and work.";
+"Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Wygląd zmienisz w „Edytuj widżet”." = "Temperature, forecast and IMGW warnings for Leszno and the county's municipalities. Change the look in “Edit Widget”.";
+"Tło" = "Background";
+"Jak w telefonie" = "Like the phone";
+"jasne w dzień, ciemne w nocy" = "light by day, dark at night";
+"Jasne" = "Light";
+"Ciemne" = "Dark";
+"Granat TVML" = "TVML navy";
+"Kolor pogody" = "Weather colour";
+"niebo według pogody i pory dnia" = "sky colour by weather and time of day";
+"Układ" = "Layout";
+"Standardowy" = "Standard";
+"Ze szczegółami" = "With details";
+"odczuwalna, wiatr, wilgotność, ciśnienie" = "feels like, wind, humidity, pressure";
+"Duża temperatura" = "Large temperature";
+"Prognoza" = "Forecast";
+"Na kolejne godziny" = "Next hours";
+"Na kolejne dni" = "Next days";
+"Ostrzeżenia IMGW" = "IMGW warnings";
+"Logo TVML" = "TVML logo";

@@ -6,3 +6,25 @@
 "miasto na prawach powiatu" = "місто на правах повіту";
 "gmina wiejska" = "сільська гміна";
 "gmina miejsko-wiejska" = "місько-сільська гміна";
+
+/* TVML 2.13: налаштування вигляду віджета, 1:1 з польською */
+"Każdy widżet może mieć inne miejsce i wygląd, np. dom i praca." = "Кожен віджет може мати своє місце і вигляд, напр. дім і робота.";
+"Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Wygląd zmienisz w „Edytuj widżet”." = "Температура, прогноз і попередження IMGW для Лешна і гмін повіту. Вигляд змінюється в «Редагувати віджет».";
+"Tło" = "Тло";
+"Jak w telefonie" = "Як у телефоні";
+"jasne w dzień, ciemne w nocy" = "світле вдень, темне вночі";
+"Jasne" = "Світле";
+"Ciemne" = "Темне";
+"Granat TVML" = "Темно-синє TVML";
+"Kolor pogody" = "Колір погоди";
+"niebo według pogody i pory dnia" = "небо за погодою і порою дня";
+"Układ" = "Макет";
+"Standardowy" = "Стандартний";
+"Ze szczegółami" = "З деталями";
+"odczuwalna, wiatr, wilgotność, ciśnienie" = "відчувається, вітер, вологість, тиск";
+"Duża temperatura" = "Велика температура";
+"Prognoza" = "Прогноз";
+"Na kolejne godziny" = "На найближчі години";
+"Na kolejne dni" = "На найближчі дні";
+"Ostrzeżenia IMGW" = "Попередження IMGW";
+"Logo TVML" = "Логотип TVML";
