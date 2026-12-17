@@ -613,7 +613,7 @@ struct WzDuzy: View {
                 }
                 Rectangle().fill(b.ramka).frame(height: 1).padding(.top, 8)
                 // z ostrzeżeniem o jeden dzień mniej, żeby wiersze się nie ścisnęły
-                ForEach(0..<min(o.prognoza == .dni ? 7 : (ostrz == nil ? 5 : 4), s.dni.count), id: \.self) { i in
+                ForEach(0..<min(o.prognoza == .dni ? (ostrz == nil ? 7 : 6) : (ostrz == nil ? 5 : 4), s.dni.count), id: \.self) { i in
                     WzWierszDnia(s: s, b: b, i: i)
                     Rectangle().fill(b.ramka).frame(height: 1)
                 }
