@@ -251,7 +251,6 @@ struct ArtykulWidok: View {
         if let d = a.data { czesci.append(d.formatted(.dateTime.day().month(.wide).year().locale(Jezyk.locale()))) }
         let slowa = (zrodlo?.tresc.map { Html.tekst($0) } ?? a.lead).split(separator: " ").count
         czesci.append(Napisy.t("app.readingMinutes", "czytanie ok. {n} min", n: max(1, slowa / 200)))
-        if a.odslony > 0 { czesci.append(Napisy.liczba("app.views", a.odslony, ["one": "{n} odsłona", "few": "{n} odsłony", "many": "{n} odsłon"])) }
         return czesci.joined(separator: " · ")
     }
 

@@ -410,6 +410,7 @@ struct Artykul: Identifiable, Hashable {
     let autor: String
     let data: Date?
     let komentarze: Int
+    /// liczba odsłon z API; aplikacja jej nie pokazuje (Karol 17.12.2026: „Ilość odsłon na telefonach nie pokazujemy”)
     let odslony: Int
     let tagi: [String]
     let zrodloZdjecia: String
