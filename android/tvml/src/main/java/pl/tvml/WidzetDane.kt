@@ -114,8 +114,10 @@ data class WzPogoda(
         val noc = WzOpis.nocWymuszona(stanTeraz) ?: (m < (WzCzas.minuty(wschod) ?: 450) || m >= (WzCzas.minuty(zachod) ?: 960))
         var opisTeraz = WzOpis.nazwa(stanTeraz, jezyk)
         if (jezyk == "pl" && zPomiaru && opis.isNotEmpty()) {
-            // stacja podaje np. „Mgła - Noc”
-            opisTeraz = opis.split(" - ").first()
+            // stacja podaje np. „Mgła - Noc”; serwer czasem podaje opis innej pogody niż stan (17.12.2026: „sunny”
+            // i „Pochmurno”), wtedy zostaje opis ze stanu, żeby tekst zgadzał się z ikoną (jak iOS dd57293)
+            val zSerwera = opis.split(" - ").first()
+            if (zSerwera !in WzOpis.nazwyPl || zSerwera == opisTeraz) opisTeraz = zSerwera
         }
         val kolejne = godziny.filter { it.czas.isAfter(chwila) }.take(8)
         val za12 = chwila.plusHours(12)
@@ -369,6 +371,9 @@ object WzOpis {
         IkonyPogodyStrony.alias(k)?.let { return it.first }
         return if (k in stany) k else "overcast"
     }
+
+    /** Polskie nazwy wszystkich stanów: opis z serwera spoza tej listy jest brany wprost (np. „Zamglenia”). */
+    val nazwyPl: Set<String> by lazy { (stany + "overcast").map { nazwa(it, "pl") }.toSet() }
 
     fun nocWymuszona(stan: String): Boolean? = IkonyPogodyStrony.alias(stan.trim().lowercase())?.second
 

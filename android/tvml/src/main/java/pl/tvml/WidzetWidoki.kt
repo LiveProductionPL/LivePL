@@ -664,11 +664,14 @@ private fun WzDuzy(s: WzStan, o: WzOpcje, b: WzBarwy, teraz: ZonedDateTime, klik
                 WzGora(s, o, b, teraz, klik, null, 38)
                 if (ostrz != null) Box(GlanceModifier.padding(top = 8.dp)) { WzPasekOstrzezenia(ostrz, s.jezyk, teraz, dwaWiersze = false) }
                 Box(GlanceModifier.padding(top = 12.dp)) { WzSiatka(s.szczegoly(6), b, 3) }
-                Box(GlanceModifier.padding(top = 12.dp)) { WzLinia(b) }
-                Spacer(GlanceModifier.defaultWeight())
-                WzPasmo(s, b, o.prognoza, ile, zwarte = false)
-                Spacer(GlanceModifier.defaultWeight())
-                WzLinia(b)
+                Box(GlanceModifier.padding(top = 10.dp)) { WzLinia(b) }
+                if (o.prognoza == WzPrognoza.GODZINY) {
+                    Box(GlanceModifier.padding(top = 8.dp)) { WzPasmo(s, b, WzPrognoza.GODZINY, ile, zwarte = false) }
+                    Box(GlanceModifier.padding(top = 6.dp)) { WzLinia(b) }
+                }
+                // bez pustych pasów (jak iOS dd57293): pod godzinami 2 dni (z ostrzeżeniem 1), przy prognozie na dni 4 (z ostrzeżeniem 3)
+                val ileDni = if (o.prognoza == WzPrognoza.GODZINY) (if (ostrz == null) 2 else 1) else (if (ostrz == null) 4 else 3)
+                WzDni(s, b, ileDni, GlanceModifier.defaultWeight())
             }
             WzUklad.STANDARDOWY -> {
                 WzGora(s, o, b, teraz, klik, null, 38)
