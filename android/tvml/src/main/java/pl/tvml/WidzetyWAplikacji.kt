@@ -422,6 +422,22 @@ fun GaleriaWidzetow() {
                     }
                 }
             }
+            // obrazki do systemowej galerii widżetów (podglad_widzet_*.png): przykład bez ostrzeżenia na jednolitym tle,
+            // wycinane ze zrzutów 43–45 (pl, en, uk)
+            "podglady" -> {
+                val p = WzPrzyklad.stan(Jezyk.biezacy, ostrzezenie = false)
+                val o = WzOpcje(tlo = WzTlo.JASNE)
+                Column(
+                    Modifier.fillMaxWidth().background(Color(0xff3d5f8c)).padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    PodgladWidzetu(p, PODGLAD_PASEK, opcje = o)
+                    PodgladWidzetu(p, PODGLAD_MALY, opcje = o)
+                    PodgladWidzetu(p, PODGLAD_SREDNI, opcje = o)
+                    PodgladWidzetu(p, PODGLAD_DUZY, opcje = o)
+                }
+            }
             else -> {
                 PodgladWidzetu(st, PODGLAD_PASEK, opcje = WzOpcje())
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

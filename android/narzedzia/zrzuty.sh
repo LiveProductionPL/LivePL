@@ -116,6 +116,9 @@ if [ -n "$APK_TVML" ]; then
     AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 40-tvml-widzet-ustawienia-dol yes --ez podglad true --es rozmiar sredni --es tlo przezroczyste --ez przewin true &&
     zrzutTvml 41-tvml-wygaszacz yes --es ekran widzety --es galeria wygaszacz &&
     OBROT=1 zrzutTvml 42-tvml-wygaszacz-poziomo yes --es ekran widzety --es galeria wygaszacz &&
+    zrzutTvml 43-tvml-widzety-podglady no --es ekran widzety --es galeria podglady &&
+    zrzutTvml 44-tvml-widzety-podglady-en no --es ekran widzety --es galeria podglady --es jezyk en &&
+    zrzutTvml 45-tvml-widzety-podglady-uk no --es ekran widzety --es galeria podglady --es jezyk uk &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 26-tvml-zdjecia no --es ekran zdjecia &&
     zrzutTvml 27-tvml-wiecej no --es ekran wiecej &&
