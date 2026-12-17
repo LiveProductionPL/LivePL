@@ -329,8 +329,11 @@ extension WzPogoda {
         let noc = WzOpis.nocWymuszona(stanTeraz) ?? (m < (WzCzas.minuty(wschod) ?? 450) || m >= (WzCzas.minuty(zachod) ?? 960))
         var opisTeraz = WzOpis.nazwa(stanTeraz, jezyk)
         if jezyk == "pl", zPomiaru, !opis.isEmpty {
-            // stacja podaje np. „Mgła - Noc”
-            opisTeraz = opis.components(separatedBy: " - ").first ?? opis
+            // stacja podaje np. „Mgła - Noc”; serwer czasem podaje opis innej pogody niż stan (17.12.2026: „sunny” i „Pochmurno”),
+            // wtedy zostaje opis ze stanu, żeby tekst zgadzał się z ikoną
+            let zSerwera = opis.components(separatedBy: " - ").first ?? opis
+            let znane = Set(IkonyPogodyStrony.stany.map { WzOpis.nazwa($0, "pl") })
+            if !znane.contains(zSerwera) || zSerwera == opisTeraz { opisTeraz = zSerwera }
         }
         let kolejne = Array(godziny.filter { $0.czas > chwila }.prefix(8))
         let aktywne = ostrzezenia.filter { $0.doKiedy > chwila && ($0.od ?? .distantPast) <= chwila.addingTimeInterval(12 * 3600) }
@@ -429,7 +432,7 @@ enum WzPrzyklad {
             .enumerated().map { i, d in
                 WzDzien(data: f.string(from: teraz.addingTimeInterval(Double(i) * 86400)), stan: d.3, min: d.1, max: d.2, szansa: d.0, wschod: "7:51", zachod: "15:42")
             }
-        let o = WzOstrzezenie(zdarzenie: "Oblodzenie", stopien: 1, kolor: "#ffd84d", od: teraz.addingTimeInterval(-3600),
+        let o = WzOstrzezenie(zdarzenie: WzJezyk.t(jezyk, "Oblodzenie", "Icing", "Ожеледь"), stopien: 1, kolor: "#ffd84d", od: teraz.addingTimeInterval(-3600),
                               doKiedy: teraz.addingTimeInterval(3 * 3600), powiaty: ["3063", "3013"])
         return WzStan(jezyk: jezyk, nazwa: "Leszno", temp: -0.7, stan: "cloudy", noc: false, opis: WzOpis.nazwa("cloudy", jezyk),
                       min: -1, max: 1.2, godziny: godziny, dni: dni, ostrzezenie: ostrzezenie ? o : nil, ileOstrzezen: ostrzezenie ? 1 : 0,

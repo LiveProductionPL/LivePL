@@ -393,6 +393,7 @@ struct WzGora: View {
                 WzNaglowek(s: s, b: b, logoDoStartu: true)
                 WzTemperatura(s: s, b: b, rozmiar: rozmiar)
             }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
                 WzIkona(stan: s.stan, noc: s.noc).frame(width: 28, height: 26)
@@ -593,11 +594,17 @@ struct WzDuzy: View {
                 WzGora(s: s, b: b, teraz: teraz)
                 if let ostrz { WzPasekOstrzezenia(o: ostrz, jezyk: s.jezyk, teraz: teraz).padding(.top, 8) }
                 WzSiatka(lista: s.szczegoly(6), b: b, kolumny: 3).padding(.top, 12)
-                Rectangle().fill(b.ramka).frame(height: 1).padding(.top, 12)
-                Spacer(minLength: 8)
-                WzPasmo(s: s, b: b, prognoza: o.prognoza, ile: 6)
-                Spacer(minLength: 8)
-                Rectangle().fill(b.ramka).frame(height: 1)
+                Rectangle().fill(b.ramka).frame(height: 1).padding(.top, 10)
+                if o.prognoza == .godziny {
+                    WzPasmo(s: s, b: b, prognoza: .godziny, ile: 6).padding(.top, 8)
+                    Rectangle().fill(b.ramka).frame(height: 1).padding(.top, 6)
+                }
+                // bez pustych pasów: pod godzinami 2 dni (z ostrzeżeniem 1), przy prognozie na dni 4 (z ostrzeżeniem 3)
+                let ileDni = o.prognoza == .godziny ? (ostrz == nil ? 2 : 1) : (ostrz == nil ? 4 : 3)
+                ForEach(0..<min(ileDni, s.dni.count), id: \.self) { i in
+                    WzWierszDnia(s: s, b: b, i: i)
+                    Rectangle().fill(b.ramka).frame(height: 1)
+                }
             case .standardowy:
                 WzGora(s: s, b: b, teraz: teraz)
                 if let ostrz { WzPasekOstrzezenia(o: ostrz, jezyk: s.jezyk, teraz: teraz).padding(.top, 8) }
@@ -693,9 +700,9 @@ struct WzOkragly: View {
             } currentValueLabel: {
                 Text(WzLiczba.temp(s.temp, s.jezyk, stopien: false)).wzLicznik(s.temp)
             } minimumValueLabel: {
-                Text(WzLiczba.temp(s.min, s.jezyk, stopien: false))
+                Text(WzLiczba.stopnie(s.min).replacingOccurrences(of: "°", with: ""))
             } maximumValueLabel: {
-                Text(WzLiczba.temp(s.max, s.jezyk, stopien: false))
+                Text(WzLiczba.stopnie(s.max).replacingOccurrences(of: "°", with: ""))
             }
             .gaugeStyle(.accessoryCircular)
             .widgetAccentable()
