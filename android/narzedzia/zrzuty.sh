@@ -84,6 +84,9 @@ if [ -n "$APK_TVML" ]; then
     local nazwa="$1" noc="$2"
     shift 2
     adb shell cmd uimode night "$noc" > /dev/null
+    # TVML 2.13: OBROT=1 — zrzut w poziomie (wygaszacz ekranu w stacji ładującej)
+    adb shell settings put system accelerometer_rotation 0
+    adb shell settings put system user_rotation "${OBROT:-0}"
     adb shell am force-stop "$ID_TVML"
     adb shell pm clear "$ID_TVML" > /dev/null
     # zrzuty po polsku niezależnie od języka emulatora (TVML ma wybór PL/UK/EN, domyślnie jak w systemie),
@@ -111,6 +114,8 @@ if [ -n "$APK_TVML" ]; then
     zrzutTvml 38-tvml-widzety-duzy no --es ekran widzety --es galeria duzy &&
     AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 39-tvml-widzet-ustawienia no --ez podglad true --es rozmiar sredni &&
     AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 40-tvml-widzet-ustawienia-dol yes --ez podglad true --es rozmiar sredni --es tlo przezroczyste --ez przewin true &&
+    zrzutTvml 41-tvml-wygaszacz yes --es ekran widzety --es galeria wygaszacz &&
+    OBROT=1 zrzutTvml 42-tvml-wygaszacz-poziomo yes --es ekran widzety --es galeria wygaszacz &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 26-tvml-zdjecia no --es ekran zdjecia &&
     zrzutTvml 27-tvml-wiecej no --es ekran wiecej &&

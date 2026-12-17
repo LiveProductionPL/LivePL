@@ -2,4 +2,5 @@
 <resources>
     <string name="widzet_nazwa">Погода TVML</string>
     <string name="widzet_opis">Температура, прогноз і попередження IMGW для Лешна та гмін повіту. Тло (також прозоре), макет і прогноз оберете в налаштуваннях віджета.</string>
+    <string name="wygaszacz_nazwa">Годинник і погода TVML</string>
 </resources>

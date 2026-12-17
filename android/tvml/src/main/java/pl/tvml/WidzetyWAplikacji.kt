@@ -118,6 +118,12 @@ object WidzetyPogody {
         odbiorniki.any { m.getAppWidgetIds(ComponentName(k, it)).isNotEmpty() }
     }.getOrDefault(false)
 
+    /** TVML 2.13: miejsce wygaszacza ekranu — z pierwszego widżetu na telefonie, inaczej Leszno. */
+    fun miejsceWygaszacza(k: Context): String = runCatching {
+        val m = AppWidgetManager.getInstance(k)
+        odbiorniki.asSequence().flatMap { m.getAppWidgetIds(ComponentName(k, it)).asSequence() }.firstOrNull()?.let { WzMagazyn.miejsce(k, it) }
+    }.getOrNull() ?: WzMiejsceOpis.LESZNO
+
     /** Czy ekran główny pozwala aplikacji dodać widżet (okno „Dodać do ekranu głównego?”). */
     fun moznaDodac(k: Context): Boolean = runCatching { AppWidgetManager.getInstance(k).isRequestPinAppWidgetSupported }.getOrDefault(false)
 
@@ -309,6 +315,28 @@ fun JakDodacWidzet(zamknij: () -> Unit) {
                     if (i < kroki.size - 1) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(b.ramka))
                 }
             }
+            // TVML 2.13 (Karol 17.12: „na wygaszaczu też … tak jak zegar”): własny wygaszacz ekranu przy ładowaniu
+            Podpis(NapisyPogody.t("app.screensaver.title", "WYGASZACZ EKRANU", "SCREEN SAVER", "ЗАСТАВКА"))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.karta).border(1.dp, b.ramka, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    NapisyPogody.t(
+                        "app.screensaver.text",
+                        "Gdy telefon się ładuje, TVML może pokazywać duży zegar i pogodę. W ustawieniach wygaszacza wybierz „Zegar i pogoda TVML”.",
+                        "While the phone is charging, TVML can show a large clock and the weather. In the screen saver settings choose “TVML clock and weather”.",
+                        "Коли телефон заряджається, TVML може показувати великий годинник і погоду. У налаштуваннях заставки виберіть «Годинник і погода TVML».",
+                    ),
+                    color = b.tekst, fontSize = 16.sp, lineHeight = 21.sp,
+                )
+                Text(
+                    NapisyPogody.t("app.screensaver.open", "Otwórz ustawienia wygaszacza", "Open screen saver settings", "Відкрити налаштування заставки"),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { Wygaszacz.otworzUstawienia(k) }.padding(vertical = 6.dp),
+                    color = b.link, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
@@ -327,6 +355,11 @@ val TapetaPodgladu = Brush.linearGradient(listOf(Color(0xff27466f), Color(0xff4f
  */
 @Composable
 fun GaleriaWidzetow() {
+    // TVML 2.13: wygaszacz ekranu „Zegar i pogoda TVML” (--es galeria wygaszacz), ten sam widok co w WygaszaczPogody
+    if (WidzetyPogody.galeriaStrona == "wygaszacz") {
+        EkranWygaszacza(WzMiejsceOpis.LESZNO, przesuwaj = false)
+        return
+    }
     val k = LocalContext.current
     val s by produceState<WzStan?>(null, Jezyk.biezacy) { value = WidzetyPogody.stanPodgladu(k, Jezyk.biezacy) }
     Column(
@@ -338,26 +371,22 @@ fun GaleriaWidzetow() {
         val przyklad = WzPrzyklad.stan(Jezyk.biezacy)
         when (WidzetyPogody.galeriaStrona) {
             "tla" -> {
+                // przezroczyste leżą wprost na tapecie: z jasnym tekstem u góry (ciemna część), z ciemnym na dole (jasna)
                 val l = listOf(
-                    Triple("Automatyczne", WzOpcje(), null),
-                    Triple("Jasne", WzOpcje(tlo = WzTlo.JASNE), null),
-                    Triple("Ciemne", WzOpcje(tlo = WzTlo.CIEMNE), null),
-                    Triple("Granat TVML", WzOpcje(tlo = WzTlo.GRANAT), null),
-                    Triple("Kolor pogody", WzOpcje(tlo = WzTlo.POGODA), null),
-                    Triple("Granat, krycie 75%", WzOpcje(tlo = WzTlo.GRANAT, krycie = 75), null),
-                    Triple("Przezroczyste, jasny tekst", WzOpcje(tlo = WzTlo.PRZEZROCZYSTE), false),
-                    Triple("Przezroczyste, ciemny tekst", WzOpcje(tlo = WzTlo.PRZEZROCZYSTE, jasnyTekst = false), true),
+                    "Automatyczne" to WzOpcje(),
+                    "Przezroczyste, jasny tekst" to WzOpcje(tlo = WzTlo.PRZEZROCZYSTE),
+                    "Jasne" to WzOpcje(tlo = WzTlo.JASNE),
+                    "Ciemne" to WzOpcje(tlo = WzTlo.CIEMNE),
+                    "Granat TVML" to WzOpcje(tlo = WzTlo.GRANAT),
+                    "Kolor pogody" to WzOpcje(tlo = WzTlo.POGODA),
+                    "Granat, krycie 75%" to WzOpcje(tlo = WzTlo.GRANAT, krycie = 75),
+                    "Przezroczyste, ciemny tekst" to WzOpcje(tlo = WzTlo.PRZEZROCZYSTE, jasnyTekst = false),
                 )
                 l.chunked(2).forEach { para ->
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        para.forEach { (nazwa, o, jasnaTapeta) ->
+                        para.forEach { (nazwa, o) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                val tlo = when (jasnaTapeta) {
-                                    true -> Modifier.clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xffeef2f7), Color(0xffd3dfec)))).padding(4.dp)
-                                    false -> Modifier.clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xff1d3557), Color(0xff2f4d74)))).padding(4.dp)
-                                    null -> Modifier.padding(4.dp)
-                                }
-                                Box(tlo) { PodgladWidzetu(st, PODGLAD_MALY, 0.98f, o) }
+                                Box(Modifier.padding(4.dp)) { PodgladWidzetu(st, PODGLAD_MALY, 0.98f, o) }
                                 PodpisGalerii(nazwa)
                             }
                         }

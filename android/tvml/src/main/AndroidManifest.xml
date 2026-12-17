@@ -117,6 +117,18 @@
             </intent-filter>
         </activity>
 
+        <!-- TVML 2.13: wygaszacz ekranu „Zegar i pogoda TVML” (WygaszaczPogody.kt), Ustawienia → Wyświetlacz → Wygaszacz ekranu -->
+        <service
+            android:name=".WygaszaczPogody"
+            android:exported="true"
+            android:label="@string/wygaszacz_nazwa"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- „Odsłuchaj” (Lektor.kt): pauza, wznowienie i stop z powiadomienia lektora, tylko z wnętrza aplikacji -->
         <receiver
             android:name=".OdbiornikLektora"

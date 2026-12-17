@@ -108,9 +108,9 @@ class WidzetMiejsce : ComponentActivity() {
             val ciemny = isSystemInDarkTheme()
             val barwy = if (ciemny) Barwy.noc else Barwy.dzien
             val schemat = if (ciemny) {
-                darkColorScheme(surface = barwy.karta, background = barwy.tlo, primary = barwy.link)
+                darkColorScheme(surface = barwy.karta, background = barwy.tlo, primary = barwy.link, onPrimary = Color(0xff0b1830))
             } else {
-                lightColorScheme(surface = barwy.karta, background = barwy.tlo, primary = barwy.link)
+                lightColorScheme(surface = barwy.karta, background = barwy.tlo, primary = barwy.link, onPrimary = Color.White)
             }
             MaterialTheme(colorScheme = schemat) {
                 CompositionLocalProvider(LocalBarwy provides barwy, LocalCiemny provides ciemny) {
@@ -354,17 +354,20 @@ private fun Przelacznik(tekst: String, wlaczony: Boolean, zmien: (Boolean) -> Un
 @Composable
 private fun Przycisk(tekst: String, glowny: Boolean, modifier: Modifier, klik: () -> Unit) {
     val b = LocalBarwy.current
+    val ciemny = LocalCiemny.current
     val ksztalt = RoundedCornerShape(14.dp)
+    // główny: granat w dzień, w nocy kolor akcentu (granat zlewał się z ciemnym panelem)
+    val tlo = if (glowny) (if (ciemny) b.link else Barwy.granat) else b.karta
     Box(
         modifier.heightIn(min = 50.dp).clip(ksztalt)
-            .background(if (glowny) Barwy.granat else b.karta)
-            .border(1.dp, if (glowny) Barwy.granat else b.ramka, ksztalt)
+            .background(tlo)
+            .border(1.dp, if (glowny) tlo else b.ramka, ksztalt)
             .clickable(role = Role.Button, onClick = klik)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            tekst, color = if (glowny) Color.White else b.tekst, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            tekst, color = if (glowny) (if (ciemny) Color(0xff0b1830) else Color.White) else b.tekst, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, maxLines = 1,
         )
     }
