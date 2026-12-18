@@ -155,7 +155,9 @@ extension WzMagazyn {
         guard let (dane, odp) = try? await URLSession.shared.data(for: z), (odp as? HTTPURLResponse)?.statusCode == 200,
               let j = (try? JSONSerialization.jsonObject(with: dane)) as? [String: Any] else { return nil }
         let tresc = (j["data"] as? [String: Any]) ?? j
-        guard var obszar = tresc["area"] as? [String: Any] else { return nil }
+        // „area” jak w specyfikacji; zapasowo płaski obiekt (pola obszaru na górze, jak czyta też Android)
+        var obszar = tresc["area"] as? [String: Any] ?? tresc
+        guard obszar["temperature"] != nil || obszar["hourly48"] != nil || obszar["days"] != nil else { return nil }
         // w 8 gminach z mapy serwer podaje ich TERC (dane TVML, w Lesznie ze stacji), poza nimi — null
         let terc = (tresc["terc"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "polozenie"
         obszar["terc"] = terc
