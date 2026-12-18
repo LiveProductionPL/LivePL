@@ -357,22 +357,22 @@ private fun KartaPolozenia(jezyk: String, zgoda: Boolean, szukam: Boolean, punkt
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Ikony.polozenie, null, tint = b.link, modifier = Modifier.size(18.dp))
             Text(
-                t("Pogoda tam, gdzie jesteś", "Weather where you are", "Погода там, де ви є"), Modifier.semantics { heading() },
+                WzPunkt.nazwaZapasowa(jezyk), Modifier.semantics { heading() },
                 color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             )
         }
         Text(
             if (zgoda) {
                 t(
-                    "Widżet pokazuje pogodę dla miejscowości, w której jest telefon. Położenie odświeża się, gdy otwierasz TVML albo stukasz w widżet.",
-                    "The widget shows the weather for the place where your phone is. The location updates when you open TVML or tap the widget.",
-                    "Віджет показує погоду для місцевості, де є телефон. Місцезнаходження оновлюється, коли ви відкриваєте TVML або торкаєтеся віджета.",
+                    "Gdy pojedziesz np. do Wrocławia, widżet pokaże temperaturę i ostrzeżenia IMGW dla Wrocławia. Położenie odświeża się, gdy otwierasz TVML albo stukasz w widżet.",
+                    "When you travel to e.g. Wrocław, the widget will show the temperature and IMGW warnings for Wrocław. The location updates when you open TVML or tap the widget.",
+                    "Коли ви поїдете, напр., до Вроцлава, віджет покаже температуру й попередження IMGW для Вроцлава. Місцезнаходження оновлюється, коли ви відкриваєте TVML або торкаєтеся віджета.",
                 )
             } else {
                 t(
-                    "Pokażemy pogodę dla miejscowości, w której jesteś. TVML potrzebuje do tego przybliżonego położenia telefonu. Bez zgody widżet pokazuje Leszno.",
-                    "We will show the weather for the place where you are. TVML needs your phone's approximate location for this. Without permission, the widget shows Leszno.",
-                    "Ми покажемо погоду для місцевості, де ви є. Для цього TVML потрібне приблизне місцезнаходження телефону. Без дозволу віджет показує Лешно.",
+                    "Gdy pojedziesz np. do Wrocławia, widżet pokaże temperaturę i ostrzeżenia IMGW dla Wrocławia. TVML potrzebuje do tego przybliżonego położenia telefonu. Bez zgody widżet pokazuje Leszno.",
+                    "When you travel to e.g. Wrocław, the widget will show the temperature and IMGW warnings for Wrocław. TVML needs your phone's approximate location for this. Without permission, the widget shows Leszno.",
+                    "Коли ви поїдете, напр., до Вроцлава, віджет покаже температуру й попередження IMGW для Вроцлава. Для цього TVML потрібне приблизне місцезнаходження телефону. Без дозволу віджет показує Лешно.",
                 )
             },
             color = b.tekst, fontSize = 15.sp, lineHeight = 21.sp,
