@@ -8,6 +8,7 @@ enum Karta: Hashable { case start, artykuly, studio, powiadomienia, skroty }
 struct Powloka: View {
     @EnvironmentObject var panel: PanelModel
     @StateObject private var dane = DaneStartu()
+    @ObservedObject private var wiadomosci = WiadomosciModel.wspolny
     @State private var karta: Karta = .start
     let sesja: Sesja
 
@@ -25,7 +26,7 @@ struct Powloka: View {
             }
             NavigationStack { EkranPowiadomien(sesja: sesja) }
                 .tabItem { Label("Powiadomienia", systemImage: "bell") }.tag(Karta.powiadomienia)
-                .badge(dane.todoRazem)
+                .badge(dane.dzwonek(wiadomosci))
             NavigationStack { EkranSkrotow(sesja: sesja) }
                 .tabItem { Label("Skróty", systemImage: "square.grid.2x2") }.tag(Karta.skroty)
         }
@@ -39,7 +40,36 @@ struct Powloka: View {
             #endif
         }
         .onChange(of: sesja.id) { _, _ in dane.ustawSesje(sesja) }
-        .task(id: sesja.token) { await dane.odswiez(sesja, wymus: true) }
+        .task(id: sesja.token) {
+            await dane.odswiez(sesja, wymus: true)
+            // dzwonek: zadania i uwagi co minutę, póki aplikacja jest otwarta (odswiez sam pilnuje minuty)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await dane.odswiez(sesja)
+            }
+        }
+    }
+}
+
+/// Dzwonek na ekranie startowym (Karol 18.12.2026): co czeka na Ciebie — prowadzi do karty „Powiadomienia”.
+struct PrzyciskDzwonka: View {
+    @EnvironmentObject var dane: DaneStartu
+    @ObservedObject private var w = WiadomosciModel.wspolny
+    let otworz: () -> Void
+    var body: some View {
+        let n = dane.dzwonek(w)
+        Button(action: otworz) {
+            Image(systemName: "bell.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(Kolory.zloty)
+                .frame(width: 40, height: 40)
+                .background(Kolory.karta2, in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    if n > 0 {
+                        Text(n > 99 ? "99+" : "\(n)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Kolory.czerwony, in: Capsule()).offset(x: 5, y: -4)
+                    }
+                }
+        }
+        .accessibilityLabel(n > 0 ? "Do zrobienia i do przeczytania: \(n)" : "Do zrobienia i do przeczytania")
     }
 }
 
@@ -99,6 +129,7 @@ struct EkranStart: View {
                 Text("Panel").font(.largeTitle.weight(.bold)).foregroundStyle(.white)
             }
             Spacer()
+            PrzyciskDzwonka { karta = .powiadomienia }
             if sesja.widok("wiadomosci") != nil { PrzyciskWiadomosci { panel.otworz("wiadomosci", tytul: "Wiadomości") } }
             Menu {
                 Button { panel.otworz("dashboard", tytul: "Pulpit") } label: { Label("Pulpit w pełnej wersji", systemImage: "rectangle.on.rectangle") }
@@ -480,7 +511,35 @@ struct ListaZadan: View {
 
 struct EkranPowiadomien: View {
     @EnvironmentObject var dane: DaneStartu
+    @EnvironmentObject var panel: PanelModel
+    @ObservedObject private var wiadomosci = WiadomosciModel.wspolny
     let sesja: Sesja
+
+    /// „1 nieprzeczytana uwaga”, „3 nieprzeczytane uwagi”, „5 nieprzeczytanych uwag”.
+    static func odmiana(_ n: Int, _ jeden: String, _ kilka: String, _ wiele: String) -> String {
+        let j = n % 10, d = n % 100
+        return "\(n) " + (n == 1 ? jeden : (2...4).contains(j) && !(12...14).contains(d) ? kilka : wiele)
+    }
+
+    private func wiersz(ikona: String, kolor: Color, tytul: String, opis: String?, ile: Int, pilne: Bool, akcja: @escaping () -> Void) -> some View {
+        Button(action: akcja) {
+            HStack(spacing: 12) {
+                IkonaKwadrat(ikona: ikona, kolor: kolor, rozmiar: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tytul).font(.subheadline.weight(.medium)).foregroundStyle(.white).lineLimit(1)
+                    if let opis { Text(opis).font(.caption).foregroundStyle(Kolory.tekst2).lineLimit(1) }
+                }
+                Spacer(minLength: 4)
+                Text(ile > 99 ? "99+" : "\(ile)").font(.footnote.weight(.semibold)).foregroundStyle(pilne ? .white : Kolory.tekst2)
+                    .padding(.horizontal, 8).frame(minWidth: 24, minHeight: 22)
+                    .background(pilne ? Kolory.czerwony : Kolory.karta2, in: Capsule())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StylKafla())
+    }
 
     var body: some View {
         ScrollView {
@@ -496,7 +555,29 @@ struct EkranPowiadomien: View {
                     .padding(.horizontal, 14)
                     .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                if dane.todo.isEmpty {
+                let noweOd = dane.noweOd(wiadomosci)
+                if !noweOd.isEmpty {
+                    NaglowekSekcji(tytul: "Wiadomości")
+                    VStack(spacing: 0) {
+                        ForEach(Array(noweOd.enumerated()), id: \.offset) { i, w in
+                            wiersz(ikona: Katalog.ikona("wiadomosci"), kolor: Katalog.kolor("wiadomosci"), tytul: w.kto, opis: nil, ile: w.ile, pilne: true) {
+                                if panel.wolno("wiadomosci") { WiadomosciModel.wspolny.pokaz(w.z) } else { panel.otworz("wiadomosci", tytul: "Wiadomości") }
+                            }
+                            .accessibilityLabel("\(w.kto), nowe wiadomości: \(w.ile)")
+                            if i < noweOd.count - 1 { Divider().padding(.leading, 58) }
+                        }
+                    }
+                    .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                if dane.dzUwagi > 0 {
+                    NaglowekSekcji(tytul: "Uwagi dla redakcji")
+                    wiersz(ikona: Katalog.ikona("uwagi"), kolor: Katalog.kolor("uwagi"),
+                           tytul: Self.odmiana(dane.dzUwagi, "nieprzeczytana uwaga", "nieprzeczytane uwagi", "nieprzeczytanych uwag"),
+                           opis: dane.dzUwagiWazne > 0 ? "w tym ważne: \(dane.dzUwagiWazne) · na Pulpicie" : "na Pulpicie",
+                           ile: dane.dzUwagi, pilne: dane.dzUwagiWazne > 0) { panel.otworz("dashboard", tytul: "Pulpit") }
+                    .background(Kolory.karta, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                if dane.todo.isEmpty && noweOd.isEmpty && dane.dzUwagi == 0 {
                     VStack(spacing: 10) {
                         Image(systemName: "checkmark.circle").font(.system(size: 44)).foregroundStyle(Kolory.zielony)
                         Text("Wszystko zrobione").font(.headline).foregroundStyle(.white)

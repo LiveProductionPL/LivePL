@@ -43,6 +43,14 @@ struct SekcjaTodo: Identifiable {
     let wiecej: [String: Any]?
 }
 
+/// Dzwonek (Karol 18.12.2026): nowe wiadomości od jednej osoby albo w „Całej redakcji” (z = 0).
+struct NoweOd: Identifiable, Equatable {
+    let z: Int
+    let kto: String
+    let ile: Int
+    var id: Int { z }
+}
+
 struct Pogoda {
     let temp: Double
     let opis: String
@@ -54,6 +62,10 @@ struct Pogoda {
 final class DaneStartu: ObservableObject {
     @Published var todo: [SekcjaTodo] = []
     @Published var todoRazem = 0
+    /// Dzwonek: pole „dzwonek” z tej samej odpowiedzi action=todo — nowe wiadomości i nieprzeczytane „Uwagi dla redakcji”.
+    @Published var dzWiadomosci: [NoweOd] = []
+    @Published var dzUwagi = 0
+    @Published var dzUwagiWazne = 0
     /// Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać.
     @Published var schowane = ""
     @Published var bladTodo = ""
@@ -145,7 +157,23 @@ final class DaneStartu: ObservableObject {
         }.filter { $0.ile > 0 }
         todo = sekcje
         todoRazem = j["total"] as? Int ?? sekcje.reduce(0) { $0 + $1.ile }
+        if let d = j["dzwonek"] as? [String: Any] {
+            dzWiadomosci = (d["wiadomosci"] as? [[String: Any]] ?? []).map {
+                NoweOd(z: $0["z"] as? Int ?? 0, kto: $0["kto"] as? String ?? "", ile: $0["ile"] as? Int ?? 0)
+            }.filter { $0.ile > 0 }
+            dzUwagi = d["uwagi"] as? Int ?? 0
+            dzUwagiWazne = d["uwagiWazne"] as? Int ?? 0
+        }
     }
+
+    /// Nowe wiadomości do dzwonka: z Wiadomości, gdy już wczytane (licznik idzie za czytaniem), inaczej z action=todo.
+    func noweOd(_ w: WiadomosciModel) -> [NoweOd] {
+        guard w.wczytane else { return dzWiadomosci }
+        return w.rozmowy.filter { $0.nowe > 0 }.map { NoweOd(z: $0.z, kto: $0.nazwa, ile: $0.nowe) }.sorted { $0.ile > $1.ile }
+    }
+
+    /// Liczba w dzwonku i na karcie „Powiadomienia”: zadania + nowe wiadomości + nieprzeczytane uwagi.
+    func dzwonek(_ w: WiadomosciModel) -> Int { todoRazem + noweOd(w).reduce(0) { $0 + $1.ile } + dzUwagi }
 
     private func wczytajPogode() async {
         guard let j = await pobierz("https://tvml.pl/tvml-portal.php?action=weather", nil),
