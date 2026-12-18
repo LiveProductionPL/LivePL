@@ -217,8 +217,21 @@ struct WzNaglowek: View {
     @Environment(\.wzOpcje) private var o
 
     var body: some View {
+        if s.skad == .miejsce {
+            rzad(zLogo: o.logo)
+        } else {
+            // TVML 2.14: przy „Moim położeniu” nazwa z telefonu bywa dłuższa niż „Leszno” — gdy się nie mieści
+            // (mały widżet: „Wroc…”), ustępuje jej logo
+            ViewThatFits(in: .horizontal) {
+                rzad(zLogo: o.logo)
+                rzad(zLogo: false)
+            }
+        }
+    }
+
+    private func rzad(zLogo: Bool) -> some View {
         HStack(alignment: .center, spacing: 5) {
-            if o.logo {
+            if zLogo {
                 if logoDoStartu {
                     Link(destination: WzAdres.start) { WzLogo() }
                 } else {
