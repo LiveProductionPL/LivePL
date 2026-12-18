@@ -45,6 +45,8 @@ data class Zadanie(val tytul: String, val opis: String, val go: JSONObject) {
     val widok get() = go.optString("view")
 }
 data class SekcjaTodo(val id: String, val tytul: String, val ile: Int, val zadania: List<Zadanie>)
+/** Dzwonek (Karol 18.12.2026): nowe wiadomości od jednej osoby albo w „Całej redakcji” (z = 0). */
+data class NoweOd(val z: Int, val kto: String, val ile: Int)
 data class Pogoda(val temp: Double, val opis: String, val ikona: String, val max: Double?)
 
 class StartStan(private val kontekst: Context) {
@@ -113,6 +115,15 @@ class StartStan(private val kontekst: Context) {
     fun zamknijNatywne() { artykuly = false; sprawy = null; edytor = null; wiadomosciOtwarte = false; wiadomosci.zamknij() }
     var todo by mutableStateOf<List<SekcjaTodo>>(emptyList())
     var todoRazem by mutableIntStateOf(0)
+    /** Dzwonek: pole „dzwonek” z tej samej odpowiedzi action=todo — nowe wiadomości i nieprzeczytane „Uwagi dla redakcji”. */
+    var dzWiadomosci by mutableStateOf<List<NoweOd>>(emptyList())
+    var dzUwagi by mutableIntStateOf(0)
+    var dzUwagiWazne by mutableIntStateOf(0)
+    /** Nowe wiadomości do dzwonka: z Wiadomości, gdy już wczytane (licznik idzie za czytaniem), inaczej z action=todo. */
+    val noweOd: List<NoweOd> get() = if (wiadomosci.wczytane) wiadomosci.rozmowy.filter { it.nowe > 0 }.map { NoweOd(it.z, it.nazwa, it.nowe) }.sortedByDescending { it.ile }
+        else dzWiadomosci
+    /** Liczba w dzwonku i na karcie „Powiadomienia”: zadania + nowe wiadomości + nieprzeczytane uwagi. */
+    val dzwonek: Int get() = todoRazem + noweOd.sumOf { it.ile } + dzUwagi
     /** Napis przy „Cofnij” po „Sprawdzone wszystkie”; pusty = nie ma czego cofać. */
     var schowane by mutableStateOf("")
     var bladTodo by mutableStateOf("")
@@ -206,6 +217,12 @@ class StartStan(private val kontekst: Context) {
         }.filter { it.ile > 0 }
         todo = lista
         todoRazem = j.optInt("total", lista.sumOf { it.ile })
+        j.optJSONObject("dzwonek")?.let { d ->
+            val w = d.optJSONArray("wiadomosci") ?: JSONArray()
+            dzWiadomosci = List(w.length()) { i -> w.getJSONObject(i).let { NoweOd(it.optInt("z"), it.optString("kto"), it.optInt("ile")) } }.filter { it.ile > 0 }
+            dzUwagi = d.optInt("uwagi")
+            dzUwagiWazne = d.optInt("uwagiWazne")
+        }
     }
 
     private fun czytajPogode(j: JSONObject) {

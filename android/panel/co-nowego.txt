@@ -1,2 +1,2 @@
-Nowe: lektor z kodu QR. W Montażu na komputerze kliknij „Nagraj telefonem”, zeskanuj kod i mów.
-Tekst nie jest potrzebny: możesz nagrać głos własnymi słowami, a on sam trafi do montażu.
+Nowe: dzwonek na górze ekranu startowego. Pokazuje, co czeka na Ciebie: nowe wiadomości (od kogo), nieprzeczytane uwagi dla redakcji i zadania.
+Stuknij dzwonek, a zobaczysz całą listę i od razu przejdziesz do rozmowy albo zadania.

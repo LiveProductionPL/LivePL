@@ -73,6 +73,10 @@ fun Powloka(stan: StartStan) {
         // licznik przy ikonie; otwarte Wiadomości odświeżają się same
         while (czynne && s.widok("wiadomosci") != null) { if (!stan.wiadomosciOtwarte) stan.wiadomosci.odswiez(s); delay(60_000) }
     }
+    LaunchedEffect(s.token, czynne) {
+        // dzwonek: zadania i uwagi co minutę, gdy aplikacja jest na wierzchu (odswiez sam pilnuje minuty)
+        while (czynne) { delay(60_000); stan.odswiez() }
+    }
     BackHandler(enabled = stan.edytor != null || stan.artykuly || stan.sprawy != null || stan.wiadomosciOtwarte || dzial != null || edycja || karta != Karta.START) {
         when {
             stan.edytor != null -> stan.zostawEdytor()
@@ -107,7 +111,7 @@ fun Powloka(stan: StartStan) {
             }
         }
         // W edytorze miejsce na dole zajmuje pasek pisania.
-        if (stan.edytor == null && !(stan.wiadomosciOtwarte && stan.wiadomosci.otwarta != null)) PasekKart(karta, stan.todoRazem, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
+        if (stan.edytor == null && !(stan.wiadomosciOtwarte && stan.wiadomosci.otwarta != null)) PasekKart(karta, stan.dzwonek, maRedakcje = s.widoki("redakcja").isNotEmpty(), maWideo = s.widoki("wideo").isNotEmpty()) {
             if (!stan.zostawEdytor()) return@PasekKart
             if (it == karta && it == Karta.START) dzial = null
             karta = it
@@ -227,6 +231,16 @@ private fun EkranStart(stan: StartStan, s: Sesja, otworzDzial: (String) -> Unit,
                 Text("Panel", color = Kolory.tekst, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             }
             IkonaZglos { stan.zglosProblem() }
+            // Dzwonek (Karol 18.12.2026): co czeka na Ciebie — prowadzi do karty „Powiadomienia”.
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = doListy), contentAlignment = Alignment.Center) {
+                val n = stan.dzwonek
+                Icon(Katalog.wektor("bell"), if (n > 0) "Do zrobienia i do przeczytania: $n" else "Do zrobienia i do przeczytania",
+                    tint = Kolory.zloty, modifier = Modifier.size(24.dp))
+                if (n > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
+                    .background(Kolory.czerwony, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    Text(if (n > 99) "99+" else "$n", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             if (s.widok("wiadomosci") != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { stan.otworz("wiadomosci", "Wiadomości") },
                 contentAlignment = Alignment.Center) {
                 val n = stan.wiadomosci.nowe
@@ -479,6 +493,12 @@ private fun ListaZadan(stan: StartStan, zadania: List<Pair<SekcjaTodo, Zadanie>>
 
 // MARK: Powiadomienia i Skróty
 
+/** „1 nieprzeczytana uwaga”, „3 nieprzeczytane uwagi”, „5 nieprzeczytanych uwag”. */
+internal fun odmiana(n: Int, jeden: String, kilka: String, wiele: String): String {
+    val j = n % 10; val d = n % 100
+    return "$n " + if (n == 1) jeden else if (j in 2..4 && d !in 12..14) kilka else wiele
+}
+
 @Composable
 private fun EkranPowiadomien(stan: StartStan) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -494,7 +514,38 @@ private fun EkranPowiadomien(stan: StartStan) {
                     }
                 }
             }
-            if (stan.todo.isEmpty()) {
+            val noweOd = stan.noweOd
+            if (noweOd.isNotEmpty()) {
+                Naglowek("Wiadomości")
+                Plytka(Modifier.fillMaxWidth(), promien = 16.dp) {
+                    Column {
+                        noweOd.forEachIndexed { i, w ->
+                            Row(Modifier.fillMaxWidth().clickable { stan.pokazWiadomosci(w.z) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                IkonaKwadrat("chat", Color(0xFF30D158), 34.dp)
+                                Text(w.kto, color = Kolory.tekst, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                Licznik(w.ile, pilny = true)
+                            }
+                            if (i < noweOd.lastIndex) HorizontalDivider(Modifier.padding(start = 58.dp), color = Kolory.linia, thickness = 0.5.dp)
+                        }
+                    }
+                }
+            }
+            if (stan.dzUwagi > 0) {
+                Naglowek("Uwagi dla redakcji")
+                Plytka(Modifier.fillMaxWidth(), promien = 16.dp, onClick = { stan.otworz("dashboard", "Pulpit") }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IkonaKwadrat("msg", Color(0xFFFF453A), 34.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(odmiana(stan.dzUwagi, "nieprzeczytana uwaga", "nieprzeczytane uwagi", "nieprzeczytanych uwag"), color = Kolory.tekst, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(if (stan.dzUwagiWazne > 0) "w tym ważne: ${stan.dzUwagiWazne} · na Pulpicie" else "na Pulpicie", color = Kolory.tekst2, fontSize = 12.sp)
+                        }
+                        Licznik(stan.dzUwagi, pilny = stan.dzUwagiWazne > 0)
+                    }
+                }
+            }
+            if (stan.todo.isEmpty() && noweOd.isEmpty() && stan.dzUwagi == 0) {
                 Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     IkonaKwadrat("check", Kolory.zielony, 48.dp)
                     Text("Wszystko zrobione", color = Kolory.tekst, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
