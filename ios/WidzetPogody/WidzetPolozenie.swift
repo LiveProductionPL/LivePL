@@ -3,7 +3,7 @@ import CoreLocation
 
 /// TVML 2.14: widżet „Moje położenie” (Karol 18.12.2026: „jak ktos jedzie np. do wroclawia to pokazuje mu wroclawksa
 /// temp”, plan: „Tak, zaczynaj”). Ten sam sposób co na Androidzie:
-///  - na tvml.pl idą tylko współrzędne zaokrąglone do 0,05° (ok. 5 km), serwer ich nie zapisuje (/api/v1/weather/point);
+///  - na tvml.pl idą tylko współrzędne zaokrąglone do 0,05° (ok. 5 km), w nagłówku X-TVML-Polozenie, serwer ich nie zapisuje (/api/v1/weather/point);
 ///  - nazwa miejsca z geokodera telefonu, a gdy jej nie ma — „Moje położenie”;
 ///  - bez zgody na lokalizację: Leszno z dopiskiem „Włącz lokalizację”, stuknięcie otwiera w aplikacji okno ze zgodą.
 /// Widżet sam pobiera przybliżone położenie (NSWidgetWantsLocation), gdy aplikacja ma zgodę „Podczas używania”.
@@ -146,12 +146,17 @@ extension WzMagazyn {
     }
 
     /// GET /api/v1/weather/point: {terc|null, area (jak element map.areas), warnings (tylko powiat punktu)}.
+    /// Położenie idzie w nagłówku X-TVML-Polozenie („51.10,17.05”), nie w adresie: log dostępu serwera WWW zapisuje
+    /// adres z zapytaniem, a nagłówków nie (TVML Connect 18.12, Panel-TVML docs/aplikacje-2-14-pogoda-punkt.md).
     static func pobierz(punkt p: WzPunkt) async -> WzPogoda? {
         let wersja = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        guard let url = URL(string: adresPunktu + "&lat=" + WzPolozenie.tekst(p.lat) + "&lon=" + WzPolozenie.tekst(p.lon) + "&version=" + wersja) else { return nil }
+        guard let url = URL(string: adresPunktu + "&version=" + wersja) else { return nil }
         var z = URLRequest(url: url, timeoutInterval: 15)
         z.setValue("TVML-Widzet/\(wersja) (iOS)", forHTTPHeaderField: "User-Agent")
         z.setValue("application/json", forHTTPHeaderField: "Accept")
+        z.setValue(p.klucz, forHTTPHeaderField: "X-TVML-Polozenie")
+        // odpowiedź zależy od nagłówka — bez pamięci podręcznej systemu (własny bufor jest w pogoda(punkt:))
+        z.cachePolicy = .reloadIgnoringLocalCacheData
         guard let (dane, odp) = try? await URLSession.shared.data(for: z), (odp as? HTTPURLResponse)?.statusCode == 200,
               let j = (try? JSONSerialization.jsonObject(with: dane)) as? [String: Any] else { return nil }
         let tresc = (j["data"] as? [String: Any]) ?? j
