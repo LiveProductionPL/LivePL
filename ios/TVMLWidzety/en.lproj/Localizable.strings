@@ -29,7 +29,7 @@
 "Ostrzeżenia IMGW" = "IMGW warnings";
 "Logo TVML" = "TVML logo";
 
-/* TVML 2.14: "My location" — weather where the phone is, 1:1 with Polish */
+/* TVML 2.14: "My location" — place from the phone's location, 1:1 with Polish */
 "Moje położenie" = "My location";
-"pogoda tam, gdzie jest telefon" = "weather where your phone is";
+"według lokalizacji telefonu" = "from your phone's location";
 "Temperatura, prognoza i ostrzeżenia IMGW dla Leszna, gmin powiatu albo Twojego położenia. Wygląd zmienisz w „Edytuj widżet”." = "Temperature, forecast and IMGW warnings for Leszno, the county's municipalities or your location. Change the look in “Edit Widget”.";

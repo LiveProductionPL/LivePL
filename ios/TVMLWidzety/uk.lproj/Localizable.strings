@@ -29,7 +29,7 @@
 "Ostrzeżenia IMGW" = "Попередження IMGW";
 "Logo TVML" = "Логотип TVML";
 
-/* TVML 2.14: «Моє місцезнаходження» — погода там, де телефон, 1:1 з польською */
+/* TVML 2.14: «Моє місцезнаходження» — місце за геолокацією телефона, 1:1 з польською */
 "Moje położenie" = "Моє місцезнаходження";
-"pogoda tam, gdzie jest telefon" = "погода там, де телефон";
+"według lokalizacji telefonu" = "за геолокацією телефона";
 "Temperatura, prognoza i ostrzeżenia IMGW dla Leszna, gmin powiatu albo Twojego położenia. Wygląd zmienisz w „Edytuj widżet”." = "Температура, прогноз і попередження IMGW для Лешна, гмін повіту або вашого місцезнаходження. Вигляд змінюється в «Редагувати віджет».";

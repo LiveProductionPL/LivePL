@@ -9,7 +9,7 @@ import AppIntents
 /// aplikacja przeładowuje widżety, gdy sama pobierze pogodę.
 
 enum MiejsceWidzetu: String, AppEnum {
-    /// TVML 2.14: pogoda tam, gdzie jest telefon (WidzetPolozenie.swift); na liście pierwsze
+    /// TVML 2.14: miejsce według lokalizacji telefonu (WidzetPolozenie.swift); na liście pierwsze
     case mojePolozenie = "polozenie"
     case leszno = "3063011"
     case krzemieniewo = "3013012"
@@ -22,7 +22,7 @@ enum MiejsceWidzetu: String, AppEnum {
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Miejsce"
     static var caseDisplayRepresentations: [MiejsceWidzetu: DisplayRepresentation] = [
-        .mojePolozenie: DisplayRepresentation(title: "Moje położenie", subtitle: "pogoda tam, gdzie jest telefon"),
+        .mojePolozenie: DisplayRepresentation(title: "Moje położenie", subtitle: "według lokalizacji telefonu"),
         .leszno: DisplayRepresentation(title: "Leszno", subtitle: "miasto na prawach powiatu"),
         .krzemieniewo: DisplayRepresentation(title: "Krzemieniewo", subtitle: "gmina wiejska"),
         .lipno: DisplayRepresentation(title: "Lipno", subtitle: "gmina wiejska"),

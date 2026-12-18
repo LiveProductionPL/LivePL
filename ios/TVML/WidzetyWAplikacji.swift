@@ -410,7 +410,7 @@ struct ZgodaPolozeniaWidok: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(NapisyPogody.t("app.widget.loc.title", "Pogoda tam, gdzie jesteś", "Weather where you are", "Погода там, де ви є"))
+                    Text(NapisyPogody.t("app.widget.loc.title2", "Moje położenie", "My location", "Моє місцезнаходження"))
                         .czcionkaNaglowka(28).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { zamknij() } label: {
@@ -418,9 +418,9 @@ struct ZgodaPolozeniaWidok: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text(NapisyPogody.t("app.widget.loc.text", "Widżet z miejscem „Moje położenie” pokazuje pogodę i ostrzeżenia IMGW tam, gdzie jest telefon, np. gdy jedziesz do Wrocławia.",
-                                    "A widget set to “My location” shows the weather and IMGW warnings where your phone is, e.g. when you travel to Wrocław.",
-                                    "Віджет із місцем «Моє місцезнаходження» показує погоду й попередження IMGW там, де телефон, напр. коли ви їдете до Вроцлава."))
+                Text(NapisyPogody.t("app.widget.loc.text2", "Wybierz w widżecie miejsce „Moje położenie”. Gdy pojedziesz np. do Wrocławia, widżet pokaże temperaturę i ostrzeżenia IMGW dla Wrocławia.",
+                                    "Choose “My location” as the widget’s place. When you travel to e.g. Wrocław, the widget will show the temperature and IMGW warnings for Wrocław.",
+                                    "Виберіть у віджеті місце «Моє місцезнаходження». Коли ви поїдете, напр., до Вроцлава, віджет покаже температуру й попередження IMGW для Вроцлава."))
                     .czcionka(15).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     WzPodglad(s: przyklad, rodzina: .systemSmall, skala: 0.62)
