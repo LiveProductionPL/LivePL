@@ -159,10 +159,10 @@ extension WzMagazyn {
         var obszar = tresc["area"] as? [String: Any] ?? tresc
         guard obszar["temperature"] != nil || obszar["hourly48"] != nil || obszar["days"] != nil else { return nil }
         // w 8 gminach z mapy serwer podaje ich TERC (dane TVML, w Lesznie ze stacji), poza nimi — null
-        let terc = (tresc["terc"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "polozenie"
+        let terc = ((tresc["terc"] ?? obszar["terc"]) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "polozenie"
         obszar["terc"] = terc
         if !(obszar["county"] is String) { obszar["county"] = "" }
-        let doParsera: [String: Any] = ["map": ["areas": [obszar]], "warnings": tresc["warnings"] as? [[String: Any]] ?? [[String: Any]]()]
+        let doParsera: [String: Any] = ["map": ["areas": [obszar]], "warnings": (tresc["warnings"] ?? obszar["warnings"]) as? [[String: Any]] ?? [[String: Any]]()]
         return WzPogoda.wszystkie(doParsera, bezFiltraPowiatu: true)[terc]
     }
 }
