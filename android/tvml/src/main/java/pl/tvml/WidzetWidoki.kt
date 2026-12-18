@@ -121,7 +121,7 @@ class WidzetPogody : GlanceAppWidget() {
             LaunchedEffect(wersja) {
                 if (wersja != wersjaStartu) d = WzDane.wczytaj(context, idWidzetu)
             }
-            WzWidzet(d.stan, d.opcje, d.jezyk, d.teraz, klik = true)
+            WzWidzet(d.stan, d.opcje, d.jezyk, d.teraz, klik = true, idWidzetu = idWidzetu)
         }
     }
 }
@@ -217,6 +217,8 @@ private object WzObrazki {
         "cisnienie" to listOf("M4.6 17.5a8.5 8.5 0 1 1 14.8 0", "M12 13l3.5-4"),
         "opad" to listOf("M16.5 13H8a4 4 0 1 1 .9-7.9A5 5 0 0 1 18 7.5a3 3 0 0 1-1.5 5.5z", "M8 16.5l-1 2.5M12 16.5l-1 2.5M16 16.5l-1 2.5"),
         "slonce" to listOf("M3 19h18", "M7 19a5 5 0 0 1 10 0", "M12 4v7", "M9.5 6.5L12 4l2.5 2.5"),
+        // TVML 2.14: „Moje położenie” (strzałka jak Ikony.polozenie w aplikacji)
+        "polozenie" to listOf("M20 4L4 11l7 2 2 7z"),
     )
     private val pamiec = LruCache<String, Bitmap>(32)
 
@@ -246,6 +248,12 @@ private object WzObrazki {
 private fun akcja(k: Context, adres: String): Action =
     actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(adres)).setClass(k, MainActivity::class.java))
 
+/** TVML 2.14: „Moje położenie” bez zgody — ustawienia tego widżetu z przyciskiem „Zezwól” (adres odróżnia widżety). */
+private fun akcjaUstawien(k: Context, id: Int): Action =
+    actionStartActivity(
+        Intent(k, WidzetMiejsce::class.java).setData(Uri.parse("tvml-widzet://ustawienia/$id")).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+    )
+
 private fun styl(rozmiar: Int, kolor: ColorProvider, waga: FontWeight = FontWeight.Normal, wyrownanie: TextAlign? = null) =
     TextStyle(color = kolor, fontSize = rozmiar.sp, fontWeight = waga, textAlign = wyrownanie)
 
@@ -254,7 +262,7 @@ private fun styl(rozmiar: Int, kolor: ColorProvider, waga: FontWeight = FontWeig
  * 240 × 240 dp, średni od szerokości 240 dp (niski bez prognozy), inaczej mały.
  */
 @Composable
-fun WzWidzet(s: WzStan?, o: WzOpcje, jezyk: String, teraz: ZonedDateTime, klik: Boolean) {
+fun WzWidzet(s: WzStan?, o: WzOpcje, jezyk: String, teraz: ZonedDateTime, klik: Boolean, idWidzetu: Int = AppWidgetManager.INVALID_APPWIDGET_ID) {
     val k = LocalContext.current
     val b = WzBarwy.dla(o, s?.stan.orEmpty(), s?.noc ?: false)
     val r = LocalSize.current
@@ -265,7 +273,11 @@ fun WzWidzet(s: WzStan?, o: WzOpcje, jezyk: String, teraz: ZonedDateTime, klik: 
     } else if (b.obrazStary != null) {
         m = m.background(ImageProvider(b.obrazStary))
     }
-    if (klik) m = m.clickable(akcja(k, WzAdres.POGODA))
+    if (klik) {
+        // „Moje położenie” bez zgody: ustawienia widżetu z „Zezwól”; inaczej Pogoda w aplikacji (tam też nowe położenie)
+        val ustawienia = s?.dopisek != null && idWidzetu != AppWidgetManager.INVALID_APPWIDGET_ID
+        m = m.clickable(if (ustawienia) akcjaUstawien(k, idWidzetu) else akcja(k, WzAdres.POGODA))
+    }
     val pasek = r.height < 100.dp
     val sredni = !pasek && r.width >= 240.dp && r.height < 240.dp
     val wnetrze = when {
@@ -334,8 +346,20 @@ private fun WzNaglowek(s: WzStan, o: WzOpcje, b: WzBarwy, logoDoStartu: Boolean,
             WzLogo(b, if (logoDoStartu) GlanceModifier.clickable(akcja(k, WzAdres.START)) else GlanceModifier)
             Spacer(GlanceModifier.width(5.dp))
         }
-        Text(s.nazwa, style = styl(14, b.tekst, FontWeight.Medium), maxLines = 1)
+        WzNazwa(s, b, 14)
     }
+}
+
+/** Nazwa miejsca: przy „Moim położeniu” ze strzałką, bez zgody z dopiskiem „Włącz lokalizację” (TVML 2.14). */
+@Composable
+private fun WzNazwa(s: WzStan, b: WzBarwy, rozmiar: Int) {
+    if (s.zPolozenia) {
+        val r = (rozmiar - 3).dp
+        WzObrazek(WzObrazki.ikona("polozenie", px(r)), r, b.tekst)
+        Spacer(GlanceModifier.width(3.dp))
+    }
+    Text(s.nazwa, style = styl(rozmiar, b.tekst, FontWeight.Medium), maxLines = 1)
+    s.dopisek?.let { Text(" · $it", style = styl(rozmiar - 2, b.slaby, FontWeight.Medium), maxLines = 1) }
 }
 
 @Composable
@@ -706,7 +730,7 @@ private fun WzPasekWidzetu(s: WzStan, o: WzOpcje, b: WzBarwy, teraz: ZonedDateTi
         WzTemperatura(s, b, if (o.uklad == WzUklad.DUZA_TEMPERATURA) 28 else 24)
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Text(s.nazwa, style = styl(13, b.tekst, FontWeight.Medium), maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) { WzNazwa(s, b, 13) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ostrz != null) {
                     var kropka = GlanceModifier.size(8.dp).background(kolorOstrzezenia(ostrz).first)

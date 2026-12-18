@@ -118,6 +118,12 @@ object WidzetyPogody {
         odbiorniki.any { m.getAppWidgetIds(ComponentName(k, it)).isNotEmpty() }
     }.getOrDefault(false)
 
+    /** TVML 2.14: czy któryś widżet ma „Moje położenie” (wtedy aplikacja na ekranie odświeża położenie). */
+    fun uzywaPolozenia(k: Context): Boolean = runCatching {
+        val m = AppWidgetManager.getInstance(k)
+        odbiorniki.any { o -> m.getAppWidgetIds(ComponentName(k, o)).any { WzMagazyn.miejsce(k, it) == WzMiejsceOpis.MOJE } }
+    }.getOrDefault(false)
+
     /** TVML 2.13: miejsce wygaszacza ekranu — z pierwszego widżetu na telefonie, inaczej Leszno. */
     fun miejsceWygaszacza(k: Context): String = runCatching {
         val m = AppWidgetManager.getInstance(k)
@@ -422,8 +428,31 @@ fun GaleriaWidzetow() {
                     }
                 }
             }
+            // TVML 2.14 (--es galeria polozenie): „Moje położenie” — miejscowość z położenia telefonu ze strzałką
+            // i Leszno z dopiskiem „Włącz lokalizację” (bez zgody), na przykładzie z projektu
+            "polozenie" -> {
+                val j = Jezyk.biezacy
+                val wroclaw = przyklad.copy(nazwa = "Wrocław", zPolozenia = true, ostrzezenie = null, ileOstrzezen = 0)
+                val bez = st.copy(dopisek = WzJezyk.t(j, "Włącz lokalizację", "Turn on location", "Увімкніть геолокацію"))
+                PodgladWidzetu(wroclaw, PODGLAD_PASEK, opcje = WzOpcje(tlo = WzTlo.GRANAT))
+                PodpisGalerii("Moje położenie · pasek 4 × 1")
+                PodgladWidzetu(wroclaw, PODGLAD_SREDNI, opcje = WzOpcje(tlo = WzTlo.POGODA))
+                PodpisGalerii("Moje położenie · średni")
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PodgladWidzetu(wroclaw, PODGLAD_MALY, 0.98f, WzOpcje())
+                        PodpisGalerii("Moje położenie · mały")
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PodgladWidzetu(bez, PODGLAD_MALY, 0.98f, WzOpcje())
+                        PodpisGalerii("Bez zgody · mały")
+                    }
+                }
+                PodgladWidzetu(bez, PODGLAD_PASEK, opcje = WzOpcje())
+                PodpisGalerii("Bez zgody · pasek 4 × 1")
+            }
             // obrazki do systemowej galerii widżetów (podglad_widzet_*.png): przykład bez ostrzeżenia na jednolitym tle,
-            // wycinane ze zrzutów 43–45 (pl, en, uk)
+            // wycinane ze zrzutów 43–45 budowy 118 (pl, en, uk)
             "podglady" -> {
                 val p = WzPrzyklad.stan(Jezyk.biezacy, ostrzezenie = false)
                 val o = WzOpcje(tlo = WzTlo.JASNE)

@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
         val zgodaPrzed = Powiadomienia.zgoda
         Powiadomienia.przygotuj(this)
         if (Powiadomienia.zgoda != zgodaPrzed) Powiadomienia.zarejestruj(this)
+        // TVML 2.14: widżet z „Moim położeniem” — położenie tylko przy aplikacji na ekranie (też po stuknięciu w widżet)
+        WzPunkt.poOtwarciu(this)
     }
 
     override fun onStart() {

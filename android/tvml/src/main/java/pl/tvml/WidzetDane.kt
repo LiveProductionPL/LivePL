@@ -43,6 +43,8 @@ data class WzMiejsceOpis(val terc: String, val nazwa: String, val rodzaj: Int) {
 
     companion object {
         const val LESZNO = "3063011"
+        /** TVML 2.14: „Moje położenie” (WidzetPolozenie.kt); też zastępcza nazwa, gdy telefon nie zna miejscowości */
+        const val MOJE = "moje"
         val wszystkie = listOf(
             WzMiejsceOpis("3063011", "Leszno", 0),
             WzMiejsceOpis("3013012", "Krzemieniewo", 1),
@@ -100,6 +102,10 @@ data class WzPogoda(
     val wilgotnosc: Double? = null,
     val cisnienie: Double? = null,
     val opadDzis: Double? = null,
+    /** TVML 2.14: „Moje położenie” bez zgody albo bez położenia — Leszno z dopiskiem „Włącz lokalizację” */
+    val bezPolozenia: Boolean = false,
+    /** TVML 2.14: pogoda z położenia telefonu (strzałka przed nazwą) */
+    val zPolozenia: Boolean = false,
 ) {
     /** Stan na daną chwilę: w pierwszych 45 minutach od pobrania pomiar, później prognoza na tę godzinę. */
     fun stan(chwila: ZonedDateTime, jezyk: String): WzStan {
@@ -136,7 +142,7 @@ data class WzPogoda(
         val swiezy = Duration.between(pobrano, chwila).toMinutes() < 180
         val dzienPobrania = pobrano.withZoneSameInstant(Daty.strefa).toLocalDate().toString()
         return WzStan(
-            jezyk = jezyk, nazwa = nazwa, temp = tempTeraz, stan = stanTeraz, noc = noc, opis = opisTeraz,
+            jezyk = jezyk, nazwa = if (nazwa == WzMiejsceOpis.MOJE) WzPunkt.nazwaZapasowa(jezyk) else nazwa, temp = tempTeraz, stan = stanTeraz, noc = noc, opis = opisTeraz,
             min = dzis?.min ?: min, max = dzis?.max ?: max, godziny = kolejne, dni = dzisiaj.take(7),
             ostrzezenie = aktywne.firstOrNull(), ileOstrzezen = aktywne.size, opadOd = opadOd,
             odczuwalna = if (zPomiaru) odczuwalna ?: biezacaGodzina?.odczuwalna else biezacaGodzina?.odczuwalna ?: odczuwalna,
@@ -147,6 +153,8 @@ data class WzPogoda(
             wilgotnosc = if (swiezy) wilgotnosc else null, cisnienie = if (swiezy) cisnienie else null,
             opadDzis = if (dzis?.data == dzienPobrania) opadDzis else null,
             wschod = WzCzas.krotko(wschod), zachod = WzCzas.krotko(zachod),
+            dopisek = if (bezPolozenia) WzJezyk.t(jezyk, "Włącz lokalizację", "Turn on location", "Увімкніть геолокацію") else null,
+            zPolozenia = zPolozenia,
         )
     }
 
@@ -162,14 +170,7 @@ data class WzPogoda(
         fun wszystkie(j: JSONObject, teraz: ZonedDateTime = ZonedDateTime.now(Daty.strefa)): Map<String, WzPogoda> {
             val obszary = j.optJSONObject("map")?.optJSONArray("areas") ?: JSONArray()
             val godzinyPowiatu = godziny(j.optJSONArray("hourly48"))
-            val ostrzezenia = obiekty(j.optJSONArray("warnings")).mapNotNull { w ->
-                val doK = WzCzas.iso(w.optString("to")) ?: return@mapNotNull null
-                WzOstrzezenie(
-                    zdarzenie = w.optString("event"), stopien = w.optInt("level", 1), kolor = w.optString("color", "#ffd84d").ifEmpty { "#ffd84d" },
-                    od = WzCzas.iso(w.optString("from")), doKiedy = doK,
-                    powiaty = w.optJSONArray("counties")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
-                )
-            }
+            val ostrzezeniaWszystkie = ostrzezenia(j.optJSONArray("warnings"))
             val wynik = linkedMapOf<String, WzPogoda>()
             for (a in obiekty(obszary)) {
                 val terc = a.optString("terc")
@@ -196,9 +197,9 @@ data class WzPogoda(
                 val powiat = tekst(a, "county").ifEmpty { terc.take(4) }
                 wynik[terc] = WzPogoda(
                     terc = terc, nazwa = tekst(a, "name").ifEmpty { terc }, powiat = powiat,
-                    temp = liczba(a, "temperature"), stan = stan, opis = opis, pomiar = WzCzas.iso(tekst(a, "observedAt")),
+                    temp = liczba(a, "temperature") ?: liczba(a, "temp"), stan = stan, opis = opis, pomiar = WzCzas.iso(tekst(a, "observedAt")),
                     min = liczba(dzis, "min"), max = liczba(dzis, "max"), godziny = g, dni = dni,
-                    ostrzezenia = ostrzezenia.filter { it.powiaty.isEmpty() || powiat in it.powiaty },
+                    ostrzezenia = ostrzezeniaWszystkie.filter { it.powiaty.isEmpty() || powiat in it.powiaty },
                     pobrano = teraz,
                     odczuwalna = liczba(a, "feelsLike"), wiatr = liczba(a, "windKmh"), porywy = liczba(a, "gustKmh"),
                     kierunek = tekst(a, "windDirText").ifEmpty { null }, wilgotnosc = liczba(a, "humidity"),
@@ -206,6 +207,16 @@ data class WzPogoda(
                 )
             }
             return wynik
+        }
+
+        /** Ostrzeżenia IMGW z „warnings” (także /weather/point, gdzie są już dla powiatu punktu). */
+        fun ostrzezenia(a: JSONArray?): List<WzOstrzezenie> = obiekty(a).mapNotNull { w ->
+            val doK = WzCzas.iso(w.optString("to")) ?: return@mapNotNull null
+            WzOstrzezenie(
+                zdarzenie = w.optString("event"), stopien = w.optInt("level", 1), kolor = w.optString("color", "#ffd84d").ifEmpty { "#ffd84d" },
+                od = WzCzas.iso(w.optString("from")), doKiedy = doK,
+                powiaty = w.optJSONArray("counties")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+            )
         }
 
         private fun obiekty(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
@@ -253,6 +264,10 @@ data class WzStan(
     /** „7:54” */
     val wschod: String = "",
     val zachod: String = "",
+    /** TVML 2.14: „Włącz lokalizację” przy „Moim położeniu” bez zgody albo bez położenia */
+    val dopisek: String? = null,
+    /** TVML 2.14: pogoda z położenia telefonu (strzałka przed nazwą) */
+    val zPolozenia: Boolean = false,
 ) {
     val tempTekst: String get() = WzLiczba.temp(temp, jezyk)
     val minMax: String get() = "${WzLiczba.temp(min, jezyk)} / ${WzLiczba.temp(max, jezyk)}"
@@ -416,7 +431,7 @@ object WzMagazyn {
 
     fun miejsce(k: Context, idWidzetu: Int): String =
         k.getSharedPreferences("tvml", Context.MODE_PRIVATE).getString(kluczMiejsca(idWidzetu), null)
-            ?.takeIf { t -> WzMiejsceOpis.wszystkie.any { it.terc == t } } ?: WzMiejsceOpis.LESZNO
+            ?.takeIf { t -> t == WzMiejsceOpis.MOJE || WzMiejsceOpis.wszystkie.any { it.terc == t } } ?: WzMiejsceOpis.LESZNO
 
     fun ustawMiejsce(k: Context, idWidzetu: Int, terc: String) {
         k.getSharedPreferences("tvml", Context.MODE_PRIVATE).edit().putString(kluczMiejsca(idWidzetu), terc).apply()
@@ -465,6 +480,8 @@ object WzMagazyn {
 
     /** Pogoda miejsca: z pamięci, gdy świeża, inaczej z serwera; bez sieci ostatnia zapamiętana (może być starsza). */
     suspend fun pogoda(k: Context, terc: String): WzPogoda? {
+        // TVML 2.14: „Moje położenie” — pogoda punktu z /weather/point (WidzetPolozenie.kt)
+        if (terc == WzMiejsceOpis.MOJE) return WzPunkt.pogoda(k)
         val (kiedy, pamiec) = zPamieci(k)
         val swieza = System.currentTimeMillis() - kiedy < WAZNOSC_MIN * 60_000
         if (swieza) pamiec[terc]?.let { return it }

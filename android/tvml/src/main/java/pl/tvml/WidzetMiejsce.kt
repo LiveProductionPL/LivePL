@@ -1,13 +1,19 @@
 package pl.tvml
 
+import android.Manifest
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,9 +48,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,9 +85,20 @@ import java.time.ZonedDateTime
  * prognoza, ostrzeżenia IMGW i logo. Na górze podgląd tego widżetu na prawdziwej tapecie telefonu (okno pokazuje
  * tapetę), zmiany widać od razu. Otwiera się przy dodawaniu widżetu (Android 11 i starsze) i z ustawień widżetu
  * (przytrzymanie → ołówek). „Gotowe” zapisuje, Wstecz i „Anuluj” zostawiają widżet jak był.
- * Wersja debug do zrzutów: --ez podglad true [--es rozmiar maly|sredni|duzy|pasek] [--es tlo …] [--ez przewin true].
+ * TVML 2.14: „Moje położenie” (WidzetPolozenie.kt) z wyjaśnieniem i prośbą o przybliżoną lokalizację; tu otwiera się
+ * też widżet z „Moim położeniem” bez zgody (dopisek „Włącz lokalizację”).
+ * Wersja debug do zrzutów: --ez podglad true [--es rozmiar maly|sredni|duzy|pasek] [--es tlo …] [--ez przewin true]
+ * [--es miejsce moje].
  */
 class WidzetMiejsce : ComponentActivity() {
+    /** zgoda na lokalizację — sprawdzana przy każdym powrocie (okno zgody, ustawienia telefonu) */
+    private val zgoda = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        zgoda.value = Lokalizator.maZgode(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val i = intent
@@ -99,7 +119,9 @@ class WidzetMiejsce : ComponentActivity() {
         if (demo) {
             i?.getStringExtra("tlo")?.let { start = start.copy(tlo = WzTlo.z(it)) }
             i?.getStringExtra("uklad")?.let { start = start.copy(uklad = WzUklad.z(it)) }
+            i?.getStringExtra("miejsce")?.let { start = start.copy(miejsce = it) }
         }
+        zgoda.value = Lokalizator.maZgode(this)
         val rozmiar = if (demo) rozmiarZNazwy(i?.getStringExtra("rozmiar")) else rozmiarWidzetu(id)
         val przewin = demo && i?.getBooleanExtra("przewin", false) == true
         // jasne ikony paska stanu: nad podglądem jest tapeta telefonu
@@ -114,7 +136,7 @@ class WidzetMiejsce : ComponentActivity() {
             }
             MaterialTheme(colorScheme = schemat) {
                 CompositionLocalProvider(LocalBarwy provides barwy, LocalCiemny provides ciemny) {
-                    UstawieniaWidzetu(jezyk, start, rozmiar, przewin, gotowe = { o ->
+                    UstawieniaWidzetu(jezyk, start, rozmiar, przewin, zgoda.value, { zgoda.value = it }, gotowe = { o ->
                         if (!demo) zapisz(id, o)
                         finish()
                     }, anuluj = { finish() })
@@ -156,12 +178,41 @@ class WidzetMiejsce : ComponentActivity() {
 }
 
 @Composable
-private fun UstawieniaWidzetu(jezyk: String, start: WzOpcje, rozmiar: DpSize, przewin: Boolean, gotowe: (WzOpcje) -> Unit, anuluj: () -> Unit) {
+private fun UstawieniaWidzetu(
+    jezyk: String,
+    start: WzOpcje,
+    rozmiar: DpSize,
+    przewin: Boolean,
+    zgoda: Boolean,
+    ustawZgode: (Boolean) -> Unit,
+    gotowe: (WzOpcje) -> Unit,
+    anuluj: () -> Unit,
+) {
     val k = LocalContext.current
     val b = LocalBarwy.current
     var o by remember { mutableStateOf(start) }
     val nazwaMiejsca = WzMiejsceOpis.wszystkie.firstOrNull { it.terc == o.miejsce }?.nazwa ?: "Leszno"
-    val s by produceState<WzStan?>(null, o.miejsce, jezyk) {
+    // TVML 2.14: „Moje położenie” — położenie od razu po wyborze (aplikacja jest na ekranie), potem podgląd od nowa
+    val zakres = rememberCoroutineScope()
+    var odswiezenia by remember { mutableIntStateOf(0) }
+    var szukam by remember { mutableStateOf(false) }
+    var odmowa by remember { mutableStateOf(false) }
+    val szukaj: () -> Unit = {
+        szukam = true
+        zakres.launch {
+            withContext(Dispatchers.IO) { runCatching { WzPunkt.odswiez(k.applicationContext, wymus = true) } }
+            szukam = false
+            odswiezenia++
+        }
+    }
+    val prosba = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { dana ->
+        // drugi raz system już nie pyta: wtedy przycisk otwiera ustawienia aplikacji w telefonie
+        if (!dana) odmowa = (k as? Activity)?.let { !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION) } ?: false
+        ustawZgode(Lokalizator.maZgode(k))
+    }
+    LaunchedEffect(zgoda) { if (zgoda && o.miejsce == WzMiejsceOpis.MOJE) szukaj() }
+    val punkt = remember(odswiezenia, zgoda) { WzPunkt.zapisany(k) }
+    val s by produceState<WzStan?>(null, o.miejsce, jezyk, odswiezenia, zgoda) {
         value = withContext(Dispatchers.IO) {
             WzMagazyn.pogoda(k, o.miejsce)?.stan(ZonedDateTime.now(Daty.strefa), jezyk)
         } ?: WzPrzyklad.stan(jezyk, ostrzezenie = false).copy(nazwa = nazwaMiejsca)
@@ -206,8 +257,24 @@ private fun UstawieniaWidzetu(jezyk: String, start: WzOpcje, rozmiar: DpSize, pr
                     )
                 }
                 Sekcja(t("MIEJSCE", "PLACE", "МІСЦЕ")) {
+                    Kafelek(
+                        WzPunkt.nazwaZapasowa(jezyk), o.miejsce == WzMiejsceOpis.MOJE,
+                        probka = { Icon(Ikony.polozenie, null, tint = b.link, modifier = Modifier.size(16.dp)) },
+                    ) {
+                        o = o.copy(miejsce = WzMiejsceOpis.MOJE)
+                        if (zgoda) szukaj()
+                    }
                     WzMiejsceOpis.wszystkie.forEach { mo ->
                         Kafelek(mo.nazwa, o.miejsce == mo.terc) { o = o.copy(miejsce = mo.terc) }
+                    }
+                }
+                if (o.miejsce == WzMiejsceOpis.MOJE) {
+                    KartaPolozenia(jezyk, zgoda, szukam, punkt, odmowa) {
+                        if (odmowa) {
+                            runCatching { k.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", k.packageName, null))) }
+                        } else {
+                            prosba.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        }
                     }
                 }
                 Sekcja(t("TŁO", "BACKGROUND", "ТЛО")) {
@@ -269,6 +336,80 @@ private fun UstawieniaWidzetu(jezyk: String, start: WzOpcje, rozmiar: DpSize, pr
             ) {
                 Przycisk(t("Anuluj", "Cancel", "Скасувати"), glowny = false, Modifier.weight(1f), anuluj)
                 Przycisk(t("Gotowe", "Done", "Готово"), glowny = true, Modifier.weight(1f)) { gotowe(o) }
+            }
+        }
+    }
+}
+
+/**
+ * TVML 2.14: wyjaśnienie „Mojego położenia” przed oknem zgody systemu (tylko przybliżona lokalizacja, podczas używania
+ * aplikacji) i stan: szukanie, znaleziona miejscowość albo brak położenia.
+ */
+@Composable
+private fun KartaPolozenia(jezyk: String, zgoda: Boolean, szukam: Boolean, punkt: WzPunktZapisany?, odmowa: Boolean, zezwol: () -> Unit) {
+    val b = LocalBarwy.current
+    val t = { pl: String, en: String, uk: String -> WzJezyk.t(jezyk, pl, en, uk) }
+    val ksztalt = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(ksztalt).background(b.karta).border(1.dp, b.ramka, ksztalt).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Ikony.polozenie, null, tint = b.link, modifier = Modifier.size(18.dp))
+            Text(
+                t("Pogoda tam, gdzie jesteś", "Weather where you are", "Погода там, де ви є"), Modifier.semantics { heading() },
+                color = b.tekst, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            if (zgoda) {
+                t(
+                    "Widżet pokazuje pogodę dla miejscowości, w której jest telefon. Położenie odświeża się, gdy otwierasz TVML albo stukasz w widżet.",
+                    "The widget shows the weather for the place where your phone is. The location updates when you open TVML or tap the widget.",
+                    "Віджет показує погоду для місцевості, де є телефон. Місцезнаходження оновлюється, коли ви відкриваєте TVML або торкаєтеся віджета.",
+                )
+            } else {
+                t(
+                    "Pokażemy pogodę dla miejscowości, w której jesteś. TVML potrzebuje do tego przybliżonego położenia telefonu. Bez zgody widżet pokazuje Leszno.",
+                    "We will show the weather for the place where you are. TVML needs your phone's approximate location for this. Without permission, the widget shows Leszno.",
+                    "Ми покажемо погоду для місцевості, де ви є. Для цього TVML потрібне приблизне місцезнаходження телефону. Без дозволу віджет показує Лешно.",
+                )
+            },
+            color = b.tekst, fontSize = 15.sp, lineHeight = 21.sp,
+        )
+        Text(
+            t(
+                "Na serwer TVML trafia tylko przybliżone położenie (ok. 5 km) i nie jest zapisywane.",
+                "Only an approximate location (about 5 km) is sent to the TVML server, and it is not stored.",
+                "На сервер TVML надсилається лише приблизне місцезнаходження (близько 5 км), і воно не зберігається.",
+            ),
+            color = b.slaby, fontSize = 13.sp, lineHeight = 18.sp,
+        )
+        if (zgoda) {
+            val stan = when {
+                szukam -> t("Szukam położenia…", "Finding your location…", "Шукаю місцезнаходження…")
+                punkt != null -> (punkt.nazwa ?: WzPunkt.nazwaZapasowa(jezyk)).let { t("Teraz: $it", "Now: $it", "Зараз: $it") }
+                else -> t(
+                    "Nie udało się ustalić położenia. Sprawdź, czy lokalizacja w telefonie jest włączona.",
+                    "Could not find your location. Check that location is turned on in your phone.",
+                    "Не вдалося визначити місцезнаходження. Перевірте, чи увімкнена геолокація в телефоні.",
+                )
+            }
+            Text(stan, color = b.slaby, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            Przycisk(
+                if (odmowa) t("Otwórz ustawienia telefonu", "Open phone settings", "Відкрити налаштування телефону") else t("Zezwól", "Allow", "Дозволити"),
+                glowny = true, Modifier.fillMaxWidth(), zezwol,
+            )
+            if (odmowa) {
+                Text(
+                    t(
+                        "Uprawnienia → Lokalizacja → „Zezwalaj tylko podczas używania aplikacji”.",
+                        "Permissions → Location → “Allow only while using the app”.",
+                        "Дозволи → Місцезнаходження → «Дозволити лише під час використання застосунку».",
+                    ),
+                    color = b.slaby, fontSize = 13.sp, lineHeight = 18.sp,
+                )
             }
         }
     }
