@@ -121,14 +121,18 @@ object WzPunkt {
         // bez sieci: ostatnia pogoda tego punktu (może być starsza); bez niej Leszno, żeby widżet nie był pusty
         val j = tresc ?: zapisana ?: return WzMagazyn.pogoda(k, WzMiejsceOpis.LESZNO)
         val w = zOdpowiedzi(j, Instant.ofEpochMilli(pobrano).atZone(Daty.strefa)) ?: return WzMagazyn.pogoda(k, WzMiejsceOpis.LESZNO)
-        val gmina = w.terc.takeIf { t -> WzMiejsceOpis.wszystkie.any { it.terc == t } }
+        // terc na górze odpowiedzi (null poza 8 gminami), zapasowo terc samego obszaru
+        val d = j.optJSONObject("data") ?: j
+        val gornyTerc = if (d.isNull("terc")) "" else d.optString("terc")
+        val gmina = listOf(gornyTerc, w.terc).firstOrNull { t -> WzMiejsceOpis.wszystkie.any { it.terc == t } }
         val wynik = gmina?.let { WzMagazyn.pogoda(k, it) } ?: w
         return wynik.copy(nazwa = p.nazwa ?: WzMiejsceOpis.MOJE, zPolozenia = true)
     }
 
     /**
-     * Odpowiedź /weather/point: jedno miejsce z tymi samymi polami co element map.areas z /weather/details (opakowane
-     * w „data” albo nie; dopuszczalne też „area”), lista „warnings” już dla powiatu punktu i „hourly48”.
+     * Odpowiedź /weather/point (specyfikacja TVML iOS dla TVML Connect, 18.12.2026): {version, generatedAt, terc|null,
+     * area — ten sam kształt co element map.areas z /weather/details, warnings — tylko powiat punktu}, w „data” albo
+     * bez opakowania. Zapasowo całe miejsce wprost w odpowiedzi.
      */
     fun zOdpowiedzi(j: JSONObject, pobrano: java.time.ZonedDateTime): WzPogoda? {
         val d = j.optJSONObject("data") ?: j
