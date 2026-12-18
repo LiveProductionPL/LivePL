@@ -73,7 +73,8 @@ struct WzOstrzezenie: Codable, Hashable {
 /// Pogoda jednego miejsca, tak jak przyszła z serwera (zapisywana w pamięci widżetu na wypadek braku sieci).
 struct WzPogoda: Codable, Hashable {
     let terc: String
-    let nazwa: String
+    /// TVML 2.14: przy „Moim położeniu” nazwa z telefonu
+    var nazwa: String
     let powiat: String
     let temp: Double?
     let stan: String
@@ -99,11 +100,13 @@ struct WzPogoda: Codable, Hashable {
 /// To, co widżet pokazuje o danej godzinie (wpis osi czasu): „teraz” z pomiaru, a w kolejnych godzinach z prognozy.
 struct WzStan: Hashable {
     let jezyk: String
-    let nazwa: String
+    /// TVML 2.14: przy „Moim położeniu” nazwa z telefonu (np. „Wrocław”), a bez zgody „Leszno”
+    var nazwa: String
     let temp: Double?
     let stan: String
     let noc: Bool
-    let opis: String
+    /// TVML 2.14: bez zgody na lokalizację „Włącz lokalizację” zamiast opisu pogody
+    var opis: String
     let min: Double?
     let max: Double?
     let godziny: [WzGodzina]
@@ -124,6 +127,13 @@ struct WzStan: Hashable {
     var zachod: String = ""
     /// godzina pomiaru (albo prognozy), z której jest „teraz”
     var zChwili: Date? = nil
+    /// TVML 2.14: skąd miejsce — stałe z listy, „Moje położenie” albo „Moje położenie” bez zgody (wtedy Leszno)
+    var skad: WzSkad = .miejsce
+}
+
+/// TVML 2.14 (Karol 18.12.2026: „jak ktos jedzie np. do wroclawia to pokazuje mu wroclawksa temp”, plan: „Tak, zaczynaj”).
+enum WzSkad: Hashable {
+    case miejsce, polozenie, wylaczone
 }
 
 enum WzCzas {
@@ -259,7 +269,8 @@ enum WzOpis {
 
 extension WzPogoda {
     /// Wszystkie miejsca z odpowiedzi /api/v1/weather/details (bez opakowania „data”).
-    static func wszystkie(_ j: [String: Any], teraz: Date = Date()) -> [String: WzPogoda] {
+    /// bezFiltraPowiatu: /weather/point przysyła już tylko ostrzeżenia powiatu punktu (poza Polską — żadnych).
+    static func wszystkie(_ j: [String: Any], teraz: Date = Date(), bezFiltraPowiatu: Bool = false) -> [String: WzPogoda] {
         let mapa = j["map"] as? [String: Any] ?? [:]
         let obszary = mapa["areas"] as? [[String: Any]] ?? []
         let godzinyPowiatu = godziny(j["hourly48"] as? [[String: Any]] ?? [])
@@ -292,7 +303,7 @@ extension WzPogoda {
                                    temp: liczba(a["temperature"]), stan: stan, opis: opis,
                                    pomiar: WzCzas.iso(a["observedAt"] as? String ?? ""),
                                    min: liczba(dzis["min"]), max: liczba(dzis["max"]), godziny: g, dni: dni,
-                                   ostrzezenia: ostrzezenia.filter { $0.powiaty.isEmpty || $0.powiaty.contains(powiat) },
+                                   ostrzezenia: bezFiltraPowiatu ? ostrzezenia : ostrzezenia.filter { $0.powiaty.isEmpty || $0.powiaty.contains(powiat) },
                                    pobrano: teraz,
                                    odczuwalna: liczba(a["feelsLike"]), wiatr: liczba(a["windKmh"]), porywy: liczba(a["gustKmh"]),
                                    kierunek: (a["windDirText"] as? String).flatMap { $0.isEmpty ? nil : $0 },

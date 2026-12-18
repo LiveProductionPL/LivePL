@@ -22,3 +22,8 @@
 "Na kolejne dni" = "Na kolejne dni";
 "Ostrzeżenia IMGW" = "Ostrzeżenia IMGW";
 "Logo TVML" = "Logo TVML";
+
+/* TVML 2.14: „Moje położenie” — pogoda tam, gdzie jest telefon (Karol 18.12.2026) */
+"Moje położenie" = "Moje położenie";
+"pogoda tam, gdzie jest telefon" = "pogoda tam, gdzie jest telefon";
+"Temperatura, prognoza i ostrzeżenia IMGW dla Leszna, gmin powiatu albo Twojego położenia. Wygląd zmienisz w „Edytuj widżet”." = "Temperatura, prognoza i ostrzeżenia IMGW dla Leszna, gmin powiatu albo Twojego położenia. Wygląd zmienisz w „Edytuj widżet”.";

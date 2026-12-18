@@ -40,6 +40,8 @@ enum WzAdres {
     static let pogoda = URL(string: "tvml://pogoda")!
     /// Trasa.swift: tvml://index = Start
     static let start = URL(string: "tvml://index")!
+    /// TVML 2.14: „Moje położenie” bez zgody — okno ze zgodą na lokalizację w aplikacji (Trasa.swift: tvml://polozenie)
+    static let polozenie = URL(string: "tvml://polozenie")!
 }
 
 /// Czy widok jest jednokolorowy: tryb Przezroczysty/Zabarwiony iOS, StandBy nocą, ekran blokady albo podgląd „przezroczysty”.
@@ -222,6 +224,12 @@ struct WzNaglowek: View {
                 } else {
                     WzLogo()
                 }
+            }
+            // TVML 2.14: strzałka przy „Moim położeniu”, przekreślona, gdy lokalizacja jest wyłączona
+            if s.skad != .miejsce {
+                Image(systemName: s.skad == .polozenie ? "location.fill" : "location.slash")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(b.tekst).widgetAccentable()
+                    .accessibilityLabel(s.skad == .polozenie ? WzPolozenie.nazwaZapasowa(s.jezyk) : WzPolozenie.wlacz(s.jezyk))
             }
             Text(s.nazwa).font(.system(size: 14, weight: .semibold)).foregroundStyle(b.tekst).lineLimit(1).minimumScaleFactor(0.7)
                 .widgetAccentable()

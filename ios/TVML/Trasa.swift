@@ -33,6 +33,8 @@ enum Trasa: Hashable {
     case podglad(String)
     /// formularz „Zgłoś zdarzenie” (tvml.pl/#alert)
     case alert
+    /// TVML 2.14: okno ze zgodą na lokalizację dla widżetu „Moje położenie” (tvml://polozenie, stuknięcie w widżet)
+    case polozenieWidzetu
     case wAplikacji(URL)
     case naZewnatrz(URL)
 
@@ -120,6 +122,8 @@ enum Trasa: Hashable {
             return .fotorelacje
         case "alert", "zglos-zdarzenie":
             return .alert
+        case "polozenie":
+            return .polozenieWidzetu
         case "zakladka", "tab":
             guard let id = druga else { return nil }
             return .zakladka(id)
@@ -251,6 +255,8 @@ extension Magazyn {
             if Podglad.poprawny(token) { Task { await rozpocznijPodglad(token) } }
         case .alert:
             if wlaczona("alerts") { oknoStrony = StronaWWW(sciezka: "#alert") }
+        case .polozenieWidzetu:
+            arkuszPolozenia = true
         case .wAplikacji(let u):
             otworz(EkranWiecej.www(u))
         case .naZewnatrz(let u):

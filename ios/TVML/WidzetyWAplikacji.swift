@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetKit
+import CoreLocation
 
 /// TVML 2.8: widżety pogody w aplikacji (projekt Figma, ekran 9): karta „Pogoda na ekranie głównym” na zakładce Pogoda
 /// (znika po dodaniu widżetu albo po „Nie teraz”), instrukcja „Jak dodać” (iPhone nie pozwala aplikacji dodać widżetu
@@ -199,6 +200,7 @@ struct GaleriaWidzetow: View {
                 case "duzy": duzy(s)
                 case "przezroczysty": przezroczyste(s)
                 case "blokada": blokada(s)
+                case "polozenie": polozenie(s)
                 default: wszystkie(s)
                 }
             }
@@ -213,7 +215,7 @@ struct GaleriaWidzetow: View {
     /// tapeta: granat jak dotąd; przy wyborze tła szara (żeby granat i biel były widoczne), przy przezroczystym morska
     private var tloEkranu: Color {
         switch wariant {
-        case "tla", "uklady", "duzy": return .wz(0x5d6f86)
+        case "tla", "uklady", "duzy", "polozenie": return .wz(0x5d6f86)
         case "przezroczysty": return .wz(0x2f5f6b)
         case "blokada": return .wz(0x1b2a40)
         default: return Barwy.granat
@@ -281,6 +283,39 @@ struct GaleriaWidzetow: View {
         WzPodglad(s: s, rodzina: .systemLarge, skala: 0.85, opcje: opcje(.automatyczne, .szczegoly, przezroczysty: true))
     }
 
+    /// TVML 2.14: „Moje położenie” — z położeniem (przykład: Wrocław) i bez zgody (Leszno, „Włącz lokalizację”)
+    @ViewBuilder private func polozenie(_ s: WzStan) -> some View {
+        let tu: WzStan = {
+            var x = s
+            x.nazwa = "Wrocław"
+            x.skad = .polozenie
+            return x
+        }()
+        let bez: WzStan = {
+            var x = s
+            x.skad = .wylaczone
+            x.opis = WzPolozenie.wlacz(s.jezyk)
+            return x
+        }()
+        podpis(t("Moje położenie (przykład: Wrocław)", "My location (example: Wrocław)", "Моє місцезнаходження (приклад: Вроцлав)"))
+        HStack(spacing: 14) {
+            WzPodglad(s: tu, rodzina: .systemSmall, skala: 0.9)
+            WzPodglad(s: tu, rodzina: .systemSmall, skala: 0.9, opcje: opcje(.pogoda, .duzaTemperatura))
+        }
+        WzPodglad(s: tu, rodzina: .systemMedium, skala: 0.9)
+        HStack(spacing: 10) {
+            WzOkragly(s: tu).frame(width: 64, height: 64)
+            WzProstokatny(s: tu, teraz: Date()).frame(width: 190, height: 64)
+        }
+        .foregroundStyle(.white)
+        podpis(t("Bez zgody na lokalizację: Leszno, stuknięcie otwiera zgodę", "Without location permission: Leszno, tapping opens the permission",
+                 "Без дозволу на геолокацію: Лешно, натискання відкриває дозвіл")).padding(.top, 8)
+        HStack(spacing: 14) {
+            WzPodglad(s: bez, rodzina: .systemSmall, skala: 0.9)
+            WzPodglad(s: bez, rodzina: .systemSmall, skala: 0.9, opcje: opcje(.granat, .szczegoly))
+        }
+    }
+
     /// ekran blokady (zegar, widżet w linii i pod godziną) oraz StandBy przy ładowaniu (zegar i widżet obok)
     @ViewBuilder private func blokada(_ s: WzStan) -> some View {
         VStack(spacing: 2) {
@@ -315,5 +350,122 @@ struct GaleriaWidzetow: View {
         }
         .frame(height: 166)
         .background(Color.black, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+// MARK: - TVML 2.14: zgoda na lokalizację dla widżetu „Moje położenie”
+
+/// Stan zgody na lokalizację (Karol 18.12.2026: „jak ktos jedzie np. do wroclawia to pokazuje mu wroclawksa temp”).
+/// Tylko „Podczas używania aplikacji” — iPhone daje wtedy położenie także widżetom (NSWidgetWantsLocation), bez „Zawsze”.
+@MainActor
+final class ZgodaPolozenia: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published private(set) var status: CLAuthorizationStatus = .notDetermined
+    private let menedzer = CLLocationManager()
+
+    override init() {
+        super.init()
+        menedzer.delegate = self
+        status = menedzer.authorizationStatus
+    }
+
+    var dozwolone: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
+    var odmowa: Bool { status == .denied || status == .restricted }
+
+    func popros() { menedzer.requestWhenInUseAuthorization() }
+
+    // CLLocationManager utworzony na wątku głównym wywołuje tę metodę też na nim
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            status = menedzer.authorizationStatus
+            if dozwolone { WidgetCenter.shared.reloadAllTimelines() }
+        }
+    }
+}
+
+/// Okno po stuknięciu w widżet „Moje położenie” bez zgody (tvml://polozenie): po co, przykład i jeden przycisk.
+/// Aplikacja nigdy nie pyta o lokalizację przy starcie — tylko tu i przy „Dodaj moje położenie” w zgłoszeniu.
+struct ZgodaPolozeniaWidok: View {
+    @EnvironmentObject private var m: Magazyn
+    @Environment(\.dismiss) private var zamknij
+    @StateObject private var zgoda = ZgodaPolozenia()
+
+    /// podgląd: prawdziwa pogoda z podpisem „Wrocław”, jak w prośbie Karola
+    private var przyklad: WzStan {
+        var s = m.stanWidzetu
+        s.nazwa = "Wrocław"
+        s.skad = .polozenie
+        return s
+    }
+
+    private func przycisk(_ tekst: String, _ akcja: @escaping () -> Void) -> some View {
+        Button(action: akcja) {
+            Text(tekst).czcionka(17, .bold).foregroundStyle(.white)
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(Barwy.link, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(NapisyPogody.t("app.widget.loc.title", "Pogoda tam, gdzie jesteś", "Weather where you are", "Погода там, де ви є"))
+                        .czcionkaNaglowka(28).foregroundStyle(Barwy.tekst).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button { zamknij() } label: {
+                        Text(Napisy.t("app.done", "Gotowe")).czcionka(17, .bold).foregroundStyle(Barwy.link)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(NapisyPogody.t("app.widget.loc.text", "Widżet z miejscem „Moje położenie” pokazuje pogodę i ostrzeżenia IMGW tam, gdzie jest telefon, np. gdy jedziesz do Wrocławia.",
+                                    "A widget set to “My location” shows the weather and IMGW warnings where your phone is, e.g. when you travel to Wrocław.",
+                                    "Віджет із місцем «Моє місцезнаходження» показує погоду й попередження IMGW там, де телефон, напр. коли ви їдете до Вроцлава."))
+                    .czcionka(15).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    WzPodglad(s: przyklad, rodzina: .systemSmall, skala: 0.62)
+                    WzPodglad(s: przyklad, rodzina: .systemMedium, skala: 0.62)
+                }
+                .environment(\.colorScheme, .light)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background(Barwy.granat, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+                if zgoda.dozwolone {
+                    Label {
+                        Text(NapisyPogody.t("app.widget.loc.on", "Lokalizacja jest włączona. Widżet za chwilę pokaże pogodę dla Twojego położenia.",
+                                            "Location is on. The widget will show the weather for your location in a moment.",
+                                            "Геолокацію увімкнено. Віджет незабаром покаже погоду для вашого місцезнаходження."))
+                            .czcionka(16).foregroundStyle(Barwy.tekst).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    przycisk(Napisy.t("app.done", "Gotowe")) { zamknij() }
+                } else if zgoda.odmowa {
+                    Text(NapisyPogody.t("app.widget.loc.off", "Lokalizacja jest wyłączona dla TVML. Stuknij poniżej, potem „Lokalizacja” i wybierz „Podczas używania aplikacji”.",
+                                        "Location is off for TVML. Tap below, then “Location” and choose “While Using the App”.",
+                                        "Геолокацію для TVML вимкнено. Торкніться нижче, потім «Геолокація» і виберіть «Коли використовується програма»."))
+                        .czcionka(16).foregroundStyle(Barwy.tekst).fixedSize(horizontal: false, vertical: true)
+                    przycisk(NapisyPogody.t("app.widget.loc.settings", "Otwórz Ustawienia", "Open Settings", "Відкрити Параметри")) {
+                        if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                    }
+                } else {
+                    Text(NapisyPogody.t("app.widget.loc.ask", "Na następnym ekranie wybierz „Podczas używania aplikacji”. Wtedy widżet też będzie znał położenie.",
+                                        "On the next screen choose “While Using the App”. The widget will then know the location too.",
+                                        "На наступному екрані виберіть «Коли використовується програма». Тоді віджет теж знатиме місцезнаходження."))
+                        .czcionka(16).foregroundStyle(Barwy.tekst).fixedSize(horizontal: false, vertical: true)
+                    przycisk(NapisyPogody.t("app.widget.loc.allow", "Zezwól na lokalizację", "Allow location", "Дозволити геолокацію")) { zgoda.popros() }
+                }
+                Text(NapisyPogody.t("app.widget.loc.privacy", "Na tvml.pl trafia tylko przybliżone położenie, zaokrąglone do ok. 5 km, i serwer go nie zapisuje. Nazwę miejsca ustala telefon. Bez zgody widżet pokazuje Leszno.",
+                                    "Only an approximate location, rounded to about 5 km, is sent to tvml.pl, and the server does not store it. The phone finds the place name. Without permission the widget shows Leszno.",
+                                    "На tvml.pl надходить лише приблизне місцезнаходження, округлене до близько 5 км, і сервер його не зберігає. Назву місця визначає телефон. Без дозволу віджет показує Лешно."))
+                    .czcionka(13).foregroundStyle(Barwy.slaby).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(20)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Barwy.tlo)
+        .presentationDragIndicator(.visible)
     }
 }

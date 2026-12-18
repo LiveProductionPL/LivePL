@@ -9,6 +9,8 @@ import AppIntents
 /// aplikacja przeładowuje widżety, gdy sama pobierze pogodę.
 
 enum MiejsceWidzetu: String, AppEnum {
+    /// TVML 2.14: pogoda tam, gdzie jest telefon (WidzetPolozenie.swift); na liście pierwsze
+    case mojePolozenie = "polozenie"
     case leszno = "3063011"
     case krzemieniewo = "3013012"
     case lipno = "3013022"
@@ -20,6 +22,7 @@ enum MiejsceWidzetu: String, AppEnum {
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Miejsce"
     static var caseDisplayRepresentations: [MiejsceWidzetu: DisplayRepresentation] = [
+        .mojePolozenie: DisplayRepresentation(title: "Moje położenie", subtitle: "pogoda tam, gdzie jest telefon"),
         .leszno: DisplayRepresentation(title: "Leszno", subtitle: "miasto na prawach powiatu"),
         .krzemieniewo: DisplayRepresentation(title: "Krzemieniewo", subtitle: "gmina wiejska"),
         .lipno: DisplayRepresentation(title: "Lipno", subtitle: "gmina wiejska"),
@@ -107,12 +110,34 @@ struct DostawcaPogody: AppIntentTimelineProvider {
         WpisPogody(date: Date(), stan: WzPrzyklad.stan())
     }
 
+    /// Pogoda wybranego miejsca i skąd ono jest. „Moje położenie” (TVML 2.14): bez zgody Leszno z dopiskiem
+    /// „Włącz lokalizację”; bez położenia albo bez danych dla niego — zwykłe Leszno.
+    private func dane(_ konfiguracja: WybierzMiejsce) async -> (WzPogoda?, WzSkad) {
+        guard konfiguracja.miejsce == .mojePolozenie else { return (await WzMagazyn.pogoda(konfiguracja.miejsce.rawValue), .miejsce) }
+        switch await WzPolozenie.ustal(jezyk: WzJezyk.telefonu) {
+        case .brakZgody:
+            return (await WzMagazyn.pogoda(WzMiejsceOpis.leszno), .wylaczone)
+        case .brakPolozenia:
+            return (await WzMagazyn.pogoda(WzMiejsceOpis.leszno), .miejsce)
+        case .punkt(let p):
+            if let w = await WzMagazyn.pogoda(punkt: p) { return (w, .polozenie) }
+            return (await WzMagazyn.pogoda(WzMiejsceOpis.leszno), .miejsce)
+        }
+    }
+
+    private func stan(_ p: WzPogoda, _ skad: WzSkad, na chwila: Date, jezyk: String) -> WzStan {
+        var s = p.stan(na: chwila, jezyk: jezyk)
+        s.skad = skad
+        if skad == .wylaczone { s.opis = WzPolozenie.wlacz(jezyk) }
+        return s
+    }
+
     func snapshot(for konfiguracja: WybierzMiejsce, in context: Context) async -> WpisPogody {
         // galeria widżetów: od razu przykład, bez czekania na sieć
         if context.isPreview, WzMagazyn.zPamieci().isEmpty { return WpisPogody(date: Date(), stan: WzPrzyklad.stan(), opcje: konfiguracja.opcje) }
         let teraz = Date()
-        let p = await WzMagazyn.pogoda(konfiguracja.miejsce.rawValue)
-        return WpisPogody(date: teraz, stan: p?.stan(na: teraz, jezyk: WzJezyk.telefonu) ?? (context.isPreview ? WzPrzyklad.stan() : nil),
+        let (p, skad) = await dane(konfiguracja)
+        return WpisPogody(date: teraz, stan: p.map { stan($0, skad, na: teraz, jezyk: WzJezyk.telefonu) } ?? (context.isPreview ? WzPrzyklad.stan() : nil),
                           opcje: konfiguracja.opcje)
     }
 
@@ -120,16 +145,17 @@ struct DostawcaPogody: AppIntentTimelineProvider {
         let teraz = Date()
         let jezyk = WzJezyk.telefonu
         let opcje = konfiguracja.opcje
-        guard let p = await WzMagazyn.pogoda(konfiguracja.miejsce.rawValue) else {
+        let (pogoda, skad) = await dane(konfiguracja)
+        guard let p = pogoda else {
             return Timeline(entries: [WpisPogody(date: teraz, stan: nil, opcje: opcje)], policy: .after(teraz.addingTimeInterval(15 * 60)))
         }
         // teraz i kolejne pełne godziny (do 6): godziny i „teraz” z prognozy przesuwają się bez sieci
-        var wpisy = [WpisPogody(date: teraz, stan: p.stan(na: teraz, jezyk: jezyk), opcje: opcje)]
+        var wpisy = [WpisPogody(date: teraz, stan: stan(p, skad, na: teraz, jezyk: jezyk), opcje: opcje)]
         let k = WzCzas.kalendarz
         if let pelna = k.date(bySetting: .minute, value: 0, of: teraz.addingTimeInterval(3600)) {
             for i in 0..<6 {
                 let d = pelna.addingTimeInterval(Double(i) * 3600)
-                wpisy.append(WpisPogody(date: d, stan: p.stan(na: d, jezyk: jezyk), opcje: opcje))
+                wpisy.append(WpisPogody(date: d, stan: stan(p, skad, na: d, jezyk: jezyk), opcje: opcje))
             }
         }
         return Timeline(entries: wpisy, policy: .after(teraz.addingTimeInterval(30 * 60)))
@@ -144,7 +170,7 @@ struct WidokWpisu: View {
     var body: some View {
         WzWidzet(s: wpis.stan, rodzina: rodzina, teraz: wpis.date)
             .environment(\.wzOpcje, wpis.opcje)
-            .widgetURL(WzAdres.pogoda)
+            .widgetURL(wpis.stan?.skad == .wylaczone ? WzAdres.polozenie : WzAdres.pogoda)
             .containerBackground(for: .widget) {
                 if rodzina == .accessoryCircular || rodzina == .accessoryRectangular || rodzina == .accessoryInline {
                     Color.clear
@@ -162,7 +188,7 @@ struct PogodaTVML: Widget {
             WidokWpisu(wpis: wpis)
         }
         .configurationDisplayName("Pogoda TVML")
-        .description("Temperatura, prognoza i ostrzeżenia IMGW dla Leszna i gmin powiatu. Wygląd zmienisz w „Edytuj widżet”.")
+        .description("Temperatura, prognoza i ostrzeżenia IMGW dla Leszna, gmin powiatu albo Twojego położenia. Wygląd zmienisz w „Edytuj widżet”.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }

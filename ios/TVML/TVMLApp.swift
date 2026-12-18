@@ -98,6 +98,7 @@ struct Glowny: View {
         .sheet(isPresented: $m.pokazNowosci) { KartaNowosci(ipad: UIDevice.current.userInterfaceIdiom == .pad) }
         .sheet(isPresented: $m.arkuszPogody) { NavigationStack { PogodaWidok().toolbar(.hidden, for: .navigationBar) } }
         .sheet(isPresented: $m.arkuszWideo) { NavigationStack { WideoWidok().toolbar(.hidden, for: .navigationBar) } }
+        .sheet(isPresented: $m.arkuszPolozenia) { ZgodaPolozeniaWidok() }
         // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
         .fullScreenCover(item: $m.filmDoOtwarcia) { f in
             if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
@@ -159,6 +160,10 @@ struct Glowny: View {
             case "ikony":
                 await IkonyPogodySerwer.shared.wczytajTestowy()
                 galeriaIkon = true
+            case "polozenie":
+                // TVML 2.14: okno ze zgodą na lokalizację dla widżetu „Moje położenie”
+                if let w = await WzMagazyn.pobierz() { WzMagazyn.zapamietaj(w) }
+                m.arkuszPolozenia = true
             case "widzety", "jak-dodac":
                 // TVML 2.8: pogoda do podglądu widżetów (jak w rozszerzeniu), potem galeria albo instrukcja
                 if let w = await WzMagazyn.pobierz() { WzMagazyn.zapamietaj(w) }

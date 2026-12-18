@@ -236,7 +236,8 @@ targets:
         # „Zgłoś zdarzenie (Alert TVML)”: zdjęcie lub film z aparatu i położenie tylko na prośbę (AlertWidok.swift)
         NSCameraUsageDescription: "TVML prosi o aparat, gdy chcesz zrobić zdjęcie lub film do zgłoszenia zdarzenia."
         NSMicrophoneUsageDescription: "TVML prosi o mikrofon, gdy nagrywasz film do zgłoszenia zdarzenia."
-        NSLocationWhenInUseUsageDescription: "TVML dołączy Twoje położenie do zgłoszenia zdarzenia tylko wtedy, gdy wybierzesz „Dodaj moje położenie”."
+        # TVML 2.14: także widżet „Moje położenie” (przybliżone położenie, na tvml.pl zaokrąglone do ok. 5 km, bez zapisu)
+        NSLocationWhenInUseUsageDescription: "TVML pokaże pogodę w widżecie „Moje położenie” dla miejsca, w którym jesteś, i dołączy Twoje położenie do zgłoszenia zdarzenia tylko wtedy, gdy wybierzesz „Dodaj moje położenie”."
         # nagłówki jak na tvml.pl: Open Sans (zmienna, SIL OFL, licencja w TVML/Czcionki/OFL.txt)
         UIAppFonts: [OpenSans.ttf]
     # powiadomienia o nowych wpisach (APNs, serwer tvml.pl); profil „TVML App Store” ma aps-environment production.
@@ -281,6 +282,9 @@ targets:
         CFBundleLocalizations: [pl, en, uk]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # TVML 2.14: widżet „Moje położenie” sam pobiera przybliżone położenie przy zgodzie „Podczas używania aplikacji”
+        NSWidgetWantsLocation: true
+        NSLocationWhenInUseUsageDescription: "TVML pokaże pogodę w widżecie „Moje położenie” dla miejsca, w którym jesteś, i dołączy Twoje położenie do zgłoszenia zdarzenia tylko wtedy, gdy wybierzesz „Dodaj moje położenie”."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML.Widzety

@@ -170,6 +170,10 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   zrzut 77-tvml-widzet-przezroczysty light -ekran widzety -widzet-wariant przezroczysty -tvml-jezyk pl
   zrzut 78-tvml-widzet-blokada dark -ekran widzety -widzet-wariant blokada -tvml-jezyk pl
   zrzut 79-tvml-widzet-uklady-uk dark -ekran widzety -widzet-wariant uklady -tvml-jezyk uk
+  # TVML 2.14: okno ze zgodą na lokalizację dla widżetu „Moje położenie” (stuknięcie w widżet bez zgody)
+  zrzut 80-tvml-polozenie light -ekran polozenie -tvml-jezyk pl
+  zrzut 81-tvml-polozenie-uk dark -ekran polozenie -tvml-jezyk uk
+  zrzut 82-tvml-widzet-polozenie light -ekran widzety -widzet-wariant polozenie -tvml-jezyk pl
   # TVML 2.4: ikony pogody z pliku serwera (config.weatherIcons, format 1) obok wbudowanych; plik testowy z Panel-TVML#270
   DANE_IKON=$(xcrun simctl get_app_container "$UDID" "$ID" data 2>/dev/null || true)
   if [ -n "$DANE_IKON" ]; then

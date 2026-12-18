@@ -738,6 +738,8 @@ final class Magazyn: ObservableObject {
     var zegarPodgladu: Task<Void, Never>?
     @Published var arkuszPogody = false
     @Published var arkuszWideo = false
+    /// TVML 2.14: okno ze zgodą na lokalizację dla widżetu „Moje położenie” (WidzetyWAplikacji.swift)
+    @Published var arkuszPolozenia = false
     /// TVML 2.4 (Trasa.swift): okno strony (#alert) i film otwarte z adresu; push z adresem czeka na pierwszy config.
     @Published var oknoStrony: StronaWWW?
     @Published var filmDoOtwarcia: Film?
