@@ -25,8 +25,10 @@ data class WzPunktZapisany(val lat: Double, val lon: Double, val nazwa: String?,
 /**
  * TVML 2.14: „Moje położenie” w widżecie pogody (Karol 18.12.2026: „jak ktos jedzie np. do wroclawia to pokazuje mu
  * wroclawska temp”; plan zatwierdzony: „Tak, rób tak”). Uzgodnione 1:1 z TVML iOS:
- * - pogoda z GET /api/v1/weather/point?lat&lon (Meteo TVML; w 8 gminach z mapy dane TVML i terc; ostrzeżenia IMGW
- *   powiatu, w którym leży punkt; poza Polską pusta lista; serwer nie zapisuje współrzędnych);
+ * - pogoda z GET /api/v1/weather/point z położeniem w nagłówku X-TVML-Polozenie: „51.10,17.05” (TVML Connect, PR 497
+ *   w Panel-TVML, docs/aplikacje-2-14-pogoda-punkt.md: log serwera zapisuje adres z zapytaniem, a nagłówków nie, więc
+ *   położenie nigdzie się nie zapisuje); Meteo TVML, w 8 gminach z mapy dane TVML i terc, ostrzeżenia IMGW powiatu,
+ *   w którym leży punkt, poza Polską pusta lista;
  * - telefon wysyła tylko współrzędne zaokrąglone do 0,05° (ok. 5 km), nazwę miejsca bierze z geokodera telefonu,
  *   a gdy jej nie ma: „Moje położenie” / „My location” / „Моє місцезнаходження”;
  * - bez zgody albo bez położenia: Leszno z dopiskiem „Włącz lokalizację”.
@@ -112,8 +114,10 @@ object WzPunkt {
         var tresc = if (swieza) zapisana else null
         var pobrano = kiedy
         if (tresc == null) {
-            pobierz(p.lat, p.lon)?.let {
-                pobrano = System.currentTimeMillis()
+            val teraz = System.currentTimeMillis()
+            // area.noData (model nie odpowiedział): nie zapisujemy, zostaje ostatnia dobra pogoda punktu
+            pobierz(p.lat, p.lon)?.takeIf { zOdpowiedzi(it, Instant.ofEpochMilli(teraz).atZone(Daty.strefa)) != null }?.let {
+                pobrano = teraz
                 zapiszPlik(k, p, it, pobrano)
                 tresc = it
             }
@@ -165,20 +169,25 @@ object WzPunkt {
         }
     }
 
-    /** /api/v1/weather/point (zapas: tvml-app.php?route=) z zaokrąglonymi współrzędnymi, platform=android i wersją. */
+    /**
+     * /api/v1/weather/point (zapas: tvml-app.php?route=) z platform=android i wersją; zaokrąglone współrzędne tylko
+     * w nagłówku X-TVML-Polozenie (nie w adresie, który trafia do logu serwera). Odpowiedź ma Vary: X-TVML-Polozenie
+     * i Cache-Control: private — bez pamięci podręcznej po adresie (useCaches = false, własny plik po współrzędnych).
+     */
     private suspend fun pobierz(lat: Double, lon: Double): JSONObject? = withContext(Dispatchers.IO) {
         val wersja = Wersja.biezaca
         val agent = "TVML-Widzet/$wersja (Android ${Build.VERSION.RELEASE})"
-        val wsp = String.format(Locale.US, "lat=%.2f&lon=%.2f", lat, lon)
+        val polozenie = String.format(Locale.US, "%.2f,%.2f", lat, lon)
         for (sciezka in listOf("api/v1/weather/point?", "tvml-app.php?route=weather/point&")) {
             val j = runCatching {
-                val p = URL("$ADRES$sciezka$wsp&platform=android&version=$wersja").openConnection() as HttpURLConnection
+                val p = URL("$ADRES${sciezka}platform=android&version=$wersja").openConnection() as HttpURLConnection
                 try {
                     p.connectTimeout = 15_000
                     p.readTimeout = 15_000
                     p.useCaches = false
                     p.setRequestProperty("User-Agent", agent)
                     p.setRequestProperty("Accept", "application/json")
+                    p.setRequestProperty("X-TVML-Polozenie", polozenie)
                     if (p.responseCode != 200) null else JSONObject(p.inputStream.bufferedReader().use { it.readText() })
                 } finally {
                     p.disconnect()
