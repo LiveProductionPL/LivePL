@@ -118,7 +118,7 @@ if [ -n "$APK_TVML" ]; then
     OBROT=1 zrzutTvml 42-tvml-wygaszacz-poziomo yes --es ekran widzety --es galeria wygaszacz &&
     zrzutTvml 43-tvml-widzety-polozenie no --es ekran widzety --es galeria polozenie &&
     AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 44-tvml-widzet-moje-polozenie no --ez podglad true --es rozmiar sredni --es miejsce moje &&
-    AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 45-tvml-widzet-moje-polozenie-en yes --ez podglad true --es rozmiar sredni --es miejsce moje --es jezyk en &&
+    AKTYWNOSC=pl.tvml.WidzetMiejsce zrzutTvml 45-tvml-widzet-moje-polozenie-en yes --ez podglad true --es rozmiar sredni --es miejsce moje --es jezyk en --ez przewin true &&
     zrzutTvml 12-tvml-artykul no --es ekran artykul &&
     zrzutTvml 26-tvml-zdjecia no --es ekran zdjecia &&
     zrzutTvml 27-tvml-wiecej no --es ekran wiecej &&

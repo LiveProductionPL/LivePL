@@ -339,27 +339,27 @@ private fun WzObrazek(obraz: Bitmap?, rozmiar: Dp, kolor: ColorProvider) {
 }
 
 @Composable
-private fun WzNaglowek(s: WzStan, o: WzOpcje, b: WzBarwy, logoDoStartu: Boolean, modifier: GlanceModifier = GlanceModifier) {
+private fun WzNaglowek(s: WzStan, o: WzOpcje, b: WzBarwy, logoDoStartu: Boolean, modifier: GlanceModifier = GlanceModifier, dopisek: Boolean = true) {
     val k = LocalContext.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (o.logo) {
             WzLogo(b, if (logoDoStartu) GlanceModifier.clickable(akcja(k, WzAdres.START)) else GlanceModifier)
             Spacer(GlanceModifier.width(5.dp))
         }
-        WzNazwa(s, b, 14)
+        WzNazwa(s, b, 14, dopisek)
     }
 }
 
 /** Nazwa miejsca: przy „Moim położeniu” ze strzałką, bez zgody z dopiskiem „Włącz lokalizację” (TVML 2.14). */
 @Composable
-private fun WzNazwa(s: WzStan, b: WzBarwy, rozmiar: Int) {
+private fun WzNazwa(s: WzStan, b: WzBarwy, rozmiar: Int, dopisek: Boolean = true) {
     if (s.zPolozenia) {
         val r = (rozmiar - 3).dp
         WzObrazek(WzObrazki.ikona("polozenie", px(r)), r, b.tekst)
         Spacer(GlanceModifier.width(3.dp))
     }
     Text(s.nazwa, style = styl(rozmiar, b.tekst, FontWeight.Medium), maxLines = 1)
-    s.dopisek?.let { Text(" · $it", style = styl(rozmiar - 2, b.slaby, FontWeight.Medium), maxLines = 1) }
+    if (dopisek) s.dopisek?.let { Text(" · $it", style = styl(rozmiar - 2, b.slaby, FontWeight.Medium), maxLines = 1) }
 }
 
 @Composable
@@ -569,29 +569,31 @@ private fun WzMaly(s: WzStan, o: WzOpcje, b: WzBarwy, teraz: ZonedDateTime) {
     Column(GlanceModifier.fillMaxSize()) {
         when (o.uklad) {
             WzUklad.DUZA_TEMPERATURA -> {
-                WzNaglowek(s, o, b, logoDoStartu = false)
+                WzNaglowek(s, o, b, logoDoStartu = false, dopisek = false)
                 Spacer(GlanceModifier.defaultWeight())
                 WzTemperatura(s, b, 52)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WzIkona(s.stan, s.noc, 22.dp, 22.dp)
                     Spacer(GlanceModifier.width(5.dp))
                     if (ostrz != null) WzPigulka(ostrz, s.jezyk, teraz)
+                    else if (s.dopisek != null) Text(s.dopisek, style = styl(12, b.slaby, FontWeight.Medium), maxLines = 1)
                     else Text(s.opis, style = styl(13, b.tekst, FontWeight.Medium), maxLines = 1)
                 }
             }
             WzUklad.SZCZEGOLY -> {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    WzNaglowek(s, o, b, logoDoStartu = false, modifier = GlanceModifier.defaultWeight().padding(top = 3.dp))
+                    WzNaglowek(s, o, b, logoDoStartu = false, modifier = GlanceModifier.defaultWeight().padding(top = 3.dp), dopisek = false)
                     WzIkona(s.stan, s.noc, 26.dp, 26.dp)
                 }
                 WzTemperatura(s, b, 30)
                 Spacer(GlanceModifier.defaultWeight())
-                s.szczegoly(if (ostrz == null) 3 else 1).forEach { WzLiniaSzczegolu(it, b) }
+                s.szczegoly(if (ostrz != null) 1 else if (s.dopisek != null) 2 else 3).forEach { WzLiniaSzczegolu(it, b) }
+                if (ostrz == null && s.dopisek != null) Text(s.dopisek, style = styl(12, b.slaby, FontWeight.Medium), maxLines = 1)
                 if (ostrz != null) Box(GlanceModifier.padding(top = 4.dp)) { WzPasekOstrzezenia(ostrz, s.jezyk, teraz, dwaWiersze = false) }
             }
             WzUklad.STANDARDOWY -> {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    WzNaglowek(s, o, b, logoDoStartu = false, modifier = GlanceModifier.defaultWeight().padding(top = 4.dp))
+                    WzNaglowek(s, o, b, logoDoStartu = false, modifier = GlanceModifier.defaultWeight().padding(top = 4.dp), dopisek = false)
                     WzIkona(s.stan, s.noc, 30.dp, 30.dp)
                 }
                 WzTemperatura(s, b, 36)
@@ -600,7 +602,9 @@ private fun WzMaly(s: WzStan, o: WzOpcje, b: WzBarwy, teraz: ZonedDateTime) {
                     WzPasekOstrzezenia(ostrz, s.jezyk, teraz, dwaWiersze = true)
                 } else {
                     Text(s.opis, style = styl(13, b.tekst, FontWeight.Medium), maxLines = 1)
-                    Text(s.minMax, style = styl(12, b.slaby), maxLines = 1)
+                    // TVML 2.14: „Włącz lokalizację” zamiast min./maks. (w nagłówku małego widżetu byłby ucięty)
+                    if (s.dopisek != null) Text(s.dopisek, style = styl(12, b.slaby, FontWeight.Medium), maxLines = 1)
+                    else Text(s.minMax, style = styl(12, b.slaby), maxLines = 1)
                 }
             }
         }
