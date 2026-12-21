@@ -8,7 +8,8 @@
 // Poziomy (ustawienia.ai):
 //   'wylaczony' – domyślnie; potok zamknięty, AI nic nie widzi,
 //   'czytanie'  – AI widzi listę kart, czyta strony, przewija i robi zrzuty ekranu,
-//   'pelny'     – do tego otwiera strony, klika, wpisuje tekst i naciska klawisze.
+//   'pelny'     – do tego otwiera strony, klika, wpisuje tekst, naciska klawisze
+//                 i zapisuje obrazki ze stron (tylko w Pobrane\LivePL AI, bez nadpisywania plików).
 // Zawsze:
 //   - programy z "dlaAI": false w programy.json (panel serwera, urząd certyfikacji) są dla AI zamknięte,
 //   - AI nie wpisze nic w pole hasła i nie dostanie wartości pól haseł,
@@ -405,7 +406,7 @@ function stronaCzytaj(o) {
   const A = globalThis.__lpai;
   const max = o.max;
   const wszystko = o.filtr === 'all';
-  const sel = wszystko ? A.INTER + ',h1,h2,h3,h4,h5,h6,img[alt],p,li,td,th,label,dt,dd,blockquote,pre,figcaption' : A.INTER;
+  const sel = wszystko ? A.INTER + ',h1,h2,h3,h4,h5,h6,img,svg image,p,li,td,th,label,dt,dd,blockquote,pre,figcaption' : A.INTER;
   const linie = [];
   const teksty = new Set();
   let dl = 0, przyciete = false, ile = 0;
@@ -416,7 +417,13 @@ function stronaCzytaj(o) {
       let s;
       if (e.matches(A.INTER)) s = A.opisz(e);
       else if (/^H[1-6]$/.test(e.tagName)) s = 'heading "' + A.krotko(e.innerText, 140) + '" (h' + e.tagName[1] + ')';
-      else if (e.tagName === 'IMG') s = 'img "' + A.krotko(e.alt, 100) + '"';
+      else if (e.tagName === 'IMG' || e.tagName === 'image') {
+        // obrazki z ref (dla save_image) i wymiarami na ekranie; drobne ikony bez opisu pomijamy
+        const b = e.getBoundingClientRect();
+        const opis = e.tagName === 'IMG' ? e.alt : (e.closest('svg') && (e.closest('svg').getAttribute('aria-label') || ''));
+        if (!opis && (b.width < 40 || b.height < 40)) continue;
+        s = '[' + A.ref(e) + '] img' + (opis ? ' "' + A.krotko(opis, 100).replace(/"/g, '\'') + '"' : '') + ' ' + Math.round(b.width) + '×' + Math.round(b.height);
+      }
       else {
         if (e.querySelector(A.INTER)) continue;
         const t = A.krotko(e.innerText, 240);
@@ -541,6 +548,47 @@ function stronaPrzewin(o) {
   return { y: Math.round(kontener.scrollTop), max: Math.max(0, kontener.scrollHeight - kontener.clientHeight) };
 }
 
+// adres obrazka dla save_image: sam element (img, obrazek SVG, tło z CSS) albo największy obrazek w środku
+function stronaObrazek(o) {
+  const A = globalThis.__lpai;
+  const e = A.el(o.ref);
+  if (!e) return { blad: 'nieaktualny' };
+  const adresZ = (x) => {
+    let a = '';
+    const t = x.tagName;
+    if (t === 'IMG') a = x.currentSrc || x.src;
+    else if (t === 'image') a = (x.href && x.href.baseVal) || x.getAttribute('href') || x.getAttribute('xlink:href') || '';
+    else if (t === 'VIDEO') a = x.poster || '';
+    else if (t === 'INPUT' && x.type === 'image') a = x.src;
+    else {
+      const m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(x.ownerDocument.defaultView.getComputedStyle(x).backgroundImage || '');
+      if (m) a = m[1];
+    }
+    if (!a) return '';
+    try { return new URL(a, x.ownerDocument.baseURI).href; } catch { return ''; }
+  };
+  const opisZ = (x) => (x.tagName === 'IMG' ? x.alt : '') || x.getAttribute('aria-label') ||
+    (x.closest('svg') && x.closest('svg').getAttribute('aria-label')) || x.getAttribute('title') || '';
+  let cel = e, adres = adresZ(e);
+  if (!adres) {
+    let pole = -1;
+    for (const x of e.querySelectorAll('img, image, video[poster], input[type=image], [style*="background"]')) {
+      const a = adresZ(x);
+      if (!a) continue;
+      const b = x.getBoundingClientRect();
+      if (b.width * b.height > pole) { pole = b.width * b.height; cel = x; adres = a; }
+    }
+  }
+  const b = cel.getBoundingClientRect();
+  return {
+    adres,
+    opis: A.krotko(opisZ(cel) || opisZ(e), 120),
+    naturalne: cel.tagName === 'IMG' && cel.naturalWidth ? cel.naturalWidth + '×' + cel.naturalHeight : '',
+    naEkranie: Math.round(b.width) + '×' + Math.round(b.height),
+    strona: location.href
+  };
+}
+
 // Kod w stronie najdłużej LIMITY.strona. Po limicie wywołanie w stronie dalej czeka (nie da się go przerwać);
 // dopóki czeka, następne do tej samej karty od razu kończą się błędem, zamiast dokładać kolejne oczekujące.
 async function wStronie(k, funkcja, argumenty = {}) {
@@ -608,6 +656,91 @@ function klawisz(k, nazwa, modyfikatory = []) {
   if (znak && !mod.includes('control') && !mod.includes('alt')) k.wc.sendInputEvent({ type: 'char', keyCode: znak, modifiers: mod });
   k.wc.sendInputEvent({ type: 'keyUp', keyCode: kod, modifiers: mod });
   return kod;
+}
+
+// ---------------------------------------------------------------- zapisywanie obrazków (save_image)
+
+// AI wskazuje obrazek na stronie (ref), a nie dowolny adres: LivePL pobiera tylko to, co strona pokazuje,
+// sesją tej karty (z ciasteczkami), i zapisuje wyłącznie w Pobrane\LivePL AI, bez nadpisywania plików.
+const MAKS_OBRAZEK = 30 * 1024 * 1024;
+const ROZSZERZENIA = {
+  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/pjpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
+  'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg', 'image/bmp': 'bmp',
+  'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'image/heic': 'heic', 'image/tiff': 'tif'
+};
+
+// typ po pierwszych bajtach, gdy serwer nie podał właściwego (np. application/octet-stream)
+function typZBajtow(b) {
+  const t = (od, do_) => b.subarray(od, do_).toString('latin1');
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && t(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+  if (b.length >= 6 && /^GIF8[79]a$/.test(t(0, 6))) return 'image/gif';
+  if (b.length >= 12 && t(0, 4) === 'RIFF' && t(8, 12) === 'WEBP') return 'image/webp';
+  if (b.length >= 12 && t(4, 8) === 'ftyp' && /^avi[fs]$/.test(t(8, 12))) return 'image/avif';
+  if (b.length >= 2 && t(0, 2) === 'BM') return 'image/bmp';
+  return '';
+}
+
+async function pobierzObrazek(k, adres) {
+  let dane, typ;
+  if (/^data:/i.test(adres)) {
+    const m = /^data:([^;,]*)((?:;[^;,]*)*),(.*)$/is.exec(adres);
+    if (!m) throw new Error('This image address (data:) cannot be read.');
+    typ = m[1].trim().toLowerCase();
+    try { dane = /;base64/i.test(m[2]) ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3]), 'utf8'); } catch { throw new Error('This image address (data:) cannot be read.'); }
+  } else {
+    let u;
+    try { u = new URL(adres); } catch { throw new Error('The image has no valid address.'); }
+    if (!/^https?:$/.test(u.protocol)) throw new Error(`LivePL saves only http, https and data: images (this one is ${u.protocol}). Use screenshot instead.`);
+    if (czyZablokowany(u.href)) throw new Error('This image comes from a site that is blocked for AI in LivePL.');
+    const przerwij = new AbortController();
+    const czas = setTimeout(() => przerwij.abort(), LIMITY.strona);
+    try {
+      const odp = await k.wc.session.fetch(u.href, { credentials: 'include', signal: przerwij.signal });
+      if (!odp.ok) throw new Error(`the server answered HTTP ${odp.status}`);
+      if (Number(odp.headers.get('content-length')) > MAKS_OBRAZEK) throw new Error('the image is larger than 30 MB');
+      typ = (odp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      dane = Buffer.from(await odp.arrayBuffer());
+    } catch (e) {
+      if (przerwij.signal.aborted) throw new Error(`The image did not download within ${sekundy(LIMITY.strona)}. Try again.`);
+      throw new Error('Could not download the image: ' + ((e && e.message) || e));
+    } finally {
+      clearTimeout(czas);
+    }
+  }
+  if (!dane.length) throw new Error('The image is empty.');
+  if (dane.length > MAKS_OBRAZEK) throw new Error('The image is larger than 30 MB.');
+  if (!ROZSZERZENIA[typ]) typ = typZBajtow(dane) || typ;
+  if (!ROZSZERZENIA[typ]) throw new Error(`This is not an image: the server sent ${typ || 'an unknown type'}.`);
+  return { dane, typ };
+}
+
+// nazwa pliku albo folderu bez ścieżek i znaków, których Windows nie przyjmie
+function czystaNazwa(t, maks) {
+  let n = String(t || '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n)) n = '_' + n;
+  return n.slice(0, maks).replace(/[.\s]+$/, '');
+}
+
+function zapiszObrazek(dane, typ, nazwa, folder) {
+  const pobrane = L.folderPobranych ? L.folderPobranych() : path.join(os.homedir(), 'Downloads');
+  const baza = path.join(pobrane, 'LivePL AI');
+  const pod = folder ? czystaNazwa(folder, 60) : '';
+  if (folder && !pod) throw new Error('This folder name cannot be used. Give a simple name, e.g. "Zdjecia".');
+  const katalog = pod ? path.join(baza, pod) : baza;
+  const n = czystaNazwa(String(nazwa || '').replace(/\.(jpe?g|png|gif|webp|avif|svg|bmp|ico|heic|tiff?)$/i, ''), 80) || 'obrazek';
+  fs.mkdirSync(katalog, { recursive: true });
+  for (let i = 1; i < 1000; i++) {
+    const plik = path.join(katalog, (i === 1 ? n : `${n} (${i})`) + '.' + ROZSZERZENIA[typ]);
+    if (path.dirname(plik) !== katalog) throw new Error('This file name cannot be used.');
+    try {
+      fs.writeFileSync(plik, dane, { flag: 'wx' }); // wx: nigdy nie nadpisuje istniejącego pliku
+      return plik;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw new Error('Could not save the file: ' + e.message);
+    }
+  }
+  throw new Error('There are too many files with this name. Give another file_name.');
 }
 
 // ---------------------------------------------------------------- narzędzia
@@ -835,6 +968,22 @@ const WYKONAWCY = {
     if (w.blad) throw nieaktualny(a.ref);
     zglos(k, 'przewija');
     return tekst(`Scrolled ${kierunek}. Position ${w.y} of ${w.max} px.`);
+  },
+
+  async save_image(a, przebieg) {
+    const k = karta(a.tab_id);
+    if (!a.ref) throw new Error('Give ref: an image from read_page (filter "all") or find.');
+    zglos(k, 'szuka obrazka');
+    const w = await wStronie(k, stronaObrazek, { ref: String(a.ref) });
+    if (w.blad === 'nieaktualny') throw nieaktualny(a.ref);
+    if (!w.adres) throw new Error(`There is no image in ${a.ref}. Call read_page with filter "all": images are listed as img with their size.`);
+    zglos(k, 'pobiera obrazek');
+    const { dane, typ } = await pobierzObrazek(k, w.adres);
+    dalej(przebieg);
+    const plik = zapiszObrazek(dane, typ, a.file_name || w.opis, a.folder);
+    zglos(k, `zapisał obrazek ${path.basename(plik)}`, true);
+    const wymiary = w.naturalne ? `, ${w.naturalne} px` : '';
+    return tekst(`Saved: ${plik}\n${typ}, ${Math.max(1, Math.round(dane.length / 1024))} KB${wymiary} (shown on the page as ${w.naEkranie}).`);
   }
 };
 

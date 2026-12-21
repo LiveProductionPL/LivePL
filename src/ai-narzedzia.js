@@ -116,6 +116,24 @@ const NARZEDZIA = [
       },
       required: ['direction']
     }
+  },
+  {
+    name: 'save_image',
+    poziom: 'pelny',
+    description: 'Save an image from a page to a file in the user\'s Downloads folder, subfolder "LivePL AI". ' +
+      'ref: an image from read_page (filter "all", images are listed with their size) or find, or an element that contains one ' +
+      '(e.g. a link with a photo, an SVG picture, an element with a background image): the largest image inside is saved. ' +
+      'LivePL downloads the file with the tab\'s own session, so pictures that need the user\'s sign-in work too. ' +
+      'An existing file is never overwritten: a number is added to the name. Returns the saved path, type and size.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tab_id: KARTA, ref: REF,
+        file_name: { type: 'string', description: 'File name without a folder, e.g. "jan-kowalski". The extension comes from the image type. Default: the image description or "obrazek".' },
+        folder: { type: 'string', description: 'Optional subfolder inside "LivePL AI", e.g. "Zdjecia redakcji". One level only.' }
+      },
+      required: ['ref']
+    }
   }
 ];
 

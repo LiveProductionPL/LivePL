@@ -1668,7 +1668,7 @@ function ekranAI() {
   f.appendChild(el('div', 'opis', 'Claude i inne AI mogą korzystać z LivePL jak z dodatku w Chrome: czytać strony, a jeśli pozwolisz, także klikać i pisać. Gdy AI działa, świeci lampka „AI” na dole i ramka strony.'));
   f.appendChild(wyborAI('Wyłączony', 'AI nie widzi niczego w LivePL', 'wylaczony'));
   f.appendChild(wyborAI('Tylko czytanie', 'widzi karty, czyta strony, robi zrzuty ekranu', 'czytanie'));
-  f.appendChild(wyborAI('Czytanie i działanie', 'do tego otwiera strony, klika i wpisuje tekst', 'pelny'));
+  f.appendChild(wyborAI('Czytanie i działanie', 'do tego otwiera strony, klika, pisze i zapisuje obrazki', 'pelny'));
   if (wlaczony) {
     const s = el('div', 'linia-bezp' + (a.polaczony ? ' ok' : ' slaby'));
     s.append(ikonaEl(a.polaczony ? 'znacznik' : 'info'), el('span', '', a.polaczony ? `Połączono: ${a.kto}` : 'Czeka, aż AI się połączy'));

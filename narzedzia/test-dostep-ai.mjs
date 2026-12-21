@@ -23,6 +23,15 @@ const nigdy = () => new Promise(() => {});
 const dane = fs.mkdtempSync(path.join(os.tmpdir(), 'livepl-ai-test-'));
 const ustawienia = { ai: 'pelny' };
 const zdarzenia = []; // myszka i klawiatura: { karta, typ }
+const pobrania = []; // save_image: { url, opcje }
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from([0, 0, 0, 13])]);
+const odpowiedzi = {
+  'https://cdn.example/foto.jpg': { dane: JPG, typ: 'image/jpeg' },
+  'https://cdn.example/bez-typu': { dane: PNG, typ: 'application/octet-stream' },
+  'https://cdn.example/strona.html': { dane: Buffer.from('<html>'), typ: 'text/html' }
+};
+const obrazki = { ok: 'https://cdn.example/foto.jpg', png: 'https://cdn.example/bez-typu', html: 'https://cdn.example/strona.html', data: 'data:image/png;base64,' + PNG.toString('base64'), plik: 'file:///C:/Windows/win.ini' };
 
 function strona(id, { kod = 'ok', zrzut = 'ok', wpisywanie = 'ok', opoznienie = 0 } = {}) {
   const wc = {
@@ -38,8 +47,18 @@ function strona(id, { kod = 'ok', zrzut = 'ok', wpisywanie = 'ok', opoznienie = 
         : code.includes('stronaPunkt') ? { x: 10, y: 20, opis: '[ref_1] button "Wyślij"', haslo: false }
         : code.includes('stronaFokus') ? { opis: '[ref_2] textbox "Opis"' }
         : code.includes('stronaCzyHaslo') ? false
+        : code.includes('stronaObrazek') ? (code.includes('"ref_9"') ? { blad: 'nieaktualny' } : code.includes('"ref_8"') ? { adres: '', opis: '', naEkranie: '10×10', strona: '' }
+          : { adres: obrazki[id] || '', opis: 'Zdjęcie: Jan/Kowalski', naturalne: '960×960', naEkranie: '320×320', strona: `https://${id}.example/` })
         : {};
       return opoznienie ? spij(opoznienie).then(() => wynik) : Promise.resolve(wynik);
+    },
+    session: {
+      fetch(url, opcje) {
+        pobrania.push({ url, opcje });
+        const o = odpowiedzi[url];
+        if (!o) return Promise.resolve(new Response('brak', { status: 404 }));
+        return Promise.resolve(new Response(o.dane, { status: 200, headers: o.typ ? { 'content-type': o.typ } : {} }));
+      }
     },
     sendInputEvent(e) { zdarzenia.push({ karta: id, typ: e.type }); },
     insertText() { zdarzenia.push({ karta: id, typ: 'insertText' }); return wpisywanie === 'wisi' ? nigdy() : Promise.resolve(); },
@@ -56,7 +75,8 @@ const karty = new Map([
   ['konsola', strona('konsola', { kod: 'wisi' })],
   ['zrzut', strona('zrzut', { zrzut: 'wisi' })],
   ['pisanie', strona('pisanie', { wpisywanie: 'wisi' })],
-  ['pozno', strona('pozno', { opoznienie: 900 })]
+  ['pozno', strona('pozno', { opoznienie: 900 })],
+  ['png', strona('png')], ['html', strona('html')], ['data', strona('data')], ['plik', strona('plik')]
 ]);
 let aktywna = 'ok';
 
@@ -76,7 +96,8 @@ const L = {
   zamknij() {},
   laduj() {},
   dodajWiadomosc() {},
-  wyslijStan() {}
+  wyslijStan() {},
+  folderPobranych: () => dane
 };
 
 // krótkie limity, żeby test trwał sekundy, a nie minuty
@@ -169,6 +190,40 @@ sprawdz(!w.isError, 'kolejka działa dalej po limicie całego polecenia');
 Object.assign(ai.LIMITY, { narzedzie: 5000, strona: 3000 });
 w = await narzedzie('click', { tab_id: 'pozno', ref: 'ref_1' });
 sprawdz(!w.isError && zdarzeniaKarty('pozno').includes('mouseDown'), 'kliknięcie w wolnej, ale odpowiadającej stronie działa');
+
+// ---------------------------------------------------------------- 5. save_image
+
+const folderAI = path.join(dane, 'LivePL AI');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5', file_name: 'jan-kowalski.jpg', folder: 'Redakcja' });
+const zapisany = path.join(folderAI, 'Redakcja', 'jan-kowalski.jpg');
+sprawdz(!w.isError && fs.existsSync(zapisany) && fs.readFileSync(zapisany).equals(JPG), 'save_image zapisuje obrazek w Pobrane\\LivePL AI\\Redakcja');
+sprawdz(tekst(w).includes(zapisany) && tekst(w).includes('960×960'), 'save_image podaje ścieżkę i wymiary');
+sprawdz(pobrania.at(-1).opcje.credentials === 'include', 'obrazek pobierany sesją karty z ciasteczkami (credentials: include)');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5', file_name: 'jan-kowalski', folder: 'Redakcja' });
+sprawdz(!w.isError && fs.existsSync(path.join(folderAI, 'Redakcja', 'jan-kowalski (2).jpg')) && fs.readFileSync(zapisany).equals(JPG), 'ta sama nazwa: nowy plik z numerem, stary nietknięty');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5', file_name: '..\\..\\zly', folder: '..' });
+sprawdz(w.isError && /folder name/.test(tekst(w)), 'folder „..” odrzucony');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5', file_name: '..\\..\\Windows\\zly' });
+sprawdz(!w.isError && fs.existsSync(path.join(folderAI, 'Windows zly.jpg')), 'ścieżka w nazwie pliku nie wychodzi poza folder LivePL AI');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5' });
+sprawdz(!w.isError && fs.existsSync(path.join(folderAI, 'Zdjęcie Jan Kowalski.jpg')), 'bez file_name: nazwa z opisu obrazka');
+w = await narzedzie('save_image', { tab_id: 'png', ref: 'ref_5', file_name: 'logo' });
+sprawdz(!w.isError && fs.existsSync(path.join(folderAI, 'logo.png')), 'typ rozpoznany po bajtach, gdy serwer podał octet-stream');
+w = await narzedzie('save_image', { tab_id: 'data', ref: 'ref_5', file_name: 'z-data' });
+sprawdz(!w.isError && fs.readFileSync(path.join(folderAI, 'z-data.png')).equals(PNG), 'obrazek data: zapisany bez pobierania');
+const ilePobran = pobrania.length;
+w = await narzedzie('save_image', { tab_id: 'html', ref: 'ref_5', file_name: 'nie-obrazek' });
+sprawdz(w.isError && /not an image/.test(tekst(w)) && !fs.existsSync(path.join(folderAI, 'nie-obrazek.html')), 'strona HTML zamiast obrazka: błąd, nic nie zapisane');
+w = await narzedzie('save_image', { tab_id: 'plik', ref: 'ref_5', file_name: 'win' });
+sprawdz(w.isError && /only http, https and data/.test(tekst(w)) && pobrania.length === ilePobran + 1, 'adres file:// odrzucony bez pobierania');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_9' });
+sprawdz(w.isError && /no longer on the page/.test(tekst(w)), 'nieaktualny ref: czytelny błąd');
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_8' });
+sprawdz(w.isError && /There is no image/.test(tekst(w)), 'element bez obrazka: czytelny błąd');
+ustawienia.ai = 'czytanie';
+w = await narzedzie('save_image', { tab_id: 'ok', ref: 'ref_5', file_name: 'czytanie' });
+sprawdz(w.isError && !fs.existsSync(path.join(folderAI, 'czytanie.jpg')), 'poziom „Tylko czytanie”: save_image niedozwolone');
+ustawienia.ai = 'pelny';
 
 // ---------------------------------------------------------------- koniec
 

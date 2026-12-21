@@ -80,7 +80,7 @@ LivePL może być „dodatkiem” dla AI, tak jak Claude w Chrome. Działa w sta
 |---|---|
 | Wyłączony (domyślnie) | nic |
 | Tylko czytanie | widzieć listę kart, czytać strony, przewijać, robić zrzuty ekranu |
-| Czytanie i działanie | do tego otwierać strony, klikać, wpisywać tekst i naciskać klawisze |
+| Czytanie i działanie | do tego otwierać strony, klikać, wpisywać tekst, naciskać klawisze i zapisywać obrazki ze stron (tylko w `Pobrane\LivePL AI`, bez nadpisywania plików) |
 
 **Podłączenie AI** (ten sam ekran):
 - „Podłącz do aplikacji Claude” dopisuje LivePL do ustawień Claude (`claude_desktop_config.json`, kopia poprzedniej wersji obok jako `.przed-livepl`). Potem trzeba zamknąć i otworzyć Claude.
@@ -94,7 +94,7 @@ LivePL może być „dodatkiem” dla AI, tak jak Claude w Chrome. Działa w sta
 - Połączenie idzie tylko przez lokalny potok Windows z jednorazowym kluczem (`dostep-ai.json` w danych LivePL, nowy przy każdym starcie). LivePL nie otwiera żadnego portu sieciowego.
 - Kod AI działa w stronie w osobnym, odizolowanym świecie JavaScriptu: strona go nie widzi i nie może go podmienić.
 
-**Jak to działa:** aplikacja AI uruchamia `LivePL.exe src\ai-most.js` ze zmienną `ELECTRON_RUN_AS_NODE=1`. Ten most rozmawia z AI przez MCP, a z działającym LivePL przez potok. Narzędzia: `list_tabs`, `get_page_text`, `read_page`, `find`, `screenshot`, `switch_tab`, `wait`, `scroll`, `open_tab`, `navigate`, `close_tab`, `click`, `type`, `press_key` (`src/ai-narzedzia.js`, wykonanie w `src/dostep-ai.js`). Ramki z tej samej domeny są obsługiwane, z innych domen nie.
+**Jak to działa:** aplikacja AI uruchamia `LivePL.exe src\ai-most.js` ze zmienną `ELECTRON_RUN_AS_NODE=1`. Ten most rozmawia z AI przez MCP, a z działającym LivePL przez potok. Narzędzia: `list_tabs`, `get_page_text`, `read_page`, `find`, `screenshot`, `switch_tab`, `wait`, `scroll`, `open_tab`, `navigate`, `close_tab`, `click`, `type`, `press_key`, `save_image` (`src/ai-narzedzia.js`, wykonanie w `src/dostep-ai.js`). Ramki z tej samej domeny są obsługiwane, z innych domen nie.
 
 ## Tłumacz stron
 

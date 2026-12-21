@@ -4774,7 +4774,7 @@ app.whenReady().then(() => {
     aktywnaId: () => aktywnaId,
     programy: () => programy,
     wszystkieProgramy: () => [...programy, ...programyUkryte],
-    aktywuj, przejdzDo, nowaKarta, zamknij, laduj, dodajWiadomosc, wyslijStan
+    aktywuj, przejdzDo, nowaKarta, zamknij, laduj, dodajWiadomosc, wyslijStan, folderPobranych
   });
 
   // tłumacz stron: w komputerze (Mozilla) domyślnie, DeepL tylko po włączeniu w ustawieniach
