@@ -70,6 +70,8 @@ const KOLORY = {
   jasny: { tlo: '#e9ecef', symbole: '#1d2733', strona: '#ffffff' },
   ciemny: { tlo: '#0d0f12', symbole: '#d6dbe1', strona: '#16191e' }
 };
+// okno incognito: zawsze ciemne, w odcieniu śliwki, żeby od razu było widać, że to nie zwykłe okno (projekt w Figmie)
+const KOLOR_INCOGNITO = { tlo: '#1f1c24', symbole: '#ece9f1', strona: '#26222c' };
 const POWIEKSZENIA = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const STARTUJ_W_TLE = process.argv.includes('--w-tle');
 
@@ -299,11 +301,14 @@ function ustawKolejnoscProgramow(ids) {
 
 // karta przeciągnięta w inne miejsce listy kart
 function przesunKarte(id, gdzie) {
-  const i = dodatkowe.indexOf(id);
-  const n = Math.max(0, Math.min(dodatkowe.length - 1, Math.round(Number(gdzie) || 0)));
+  const k = karty.get(id);
+  if (!k) return;
+  const lista = oknoKarty(k).dodatkowe;
+  const i = lista.indexOf(id);
+  const n = Math.max(0, Math.min(lista.length - 1, Math.round(Number(gdzie) || 0)));
   if (i >= 0 && i !== n) {
-    dodatkowe.splice(i, 1);
-    dodatkowe.splice(n, 0, id);
+    lista.splice(i, 1);
+    lista.splice(n, 0, id);
   }
   wyslijStan();
 }
@@ -319,19 +324,23 @@ const nowyIdStrony = () => 'w-' + require('crypto').randomBytes(4).toString('hex
 // bieżąca karta staje się przypiętą stroną (bez przeładowania)
 function przypnijKarte(id) {
   const k = karty.get(id);
-  if (!k || k.program || k.nowa || !/^https?:/i.test(k.adres || '')) return;
+  if (!k || k.program || k.nowa || !/^https?:/i.test(k.adres || '') || oknoKarty(k).incognito) return;
   const host = hostZ(k.adres);
   const nazwa = skroc(String(k.tytul || '').trim() || host.replace(/^www\./, ''), 40);
   const wpis = { id: nowyIdStrony(), nazwa, skrot: skrotNazwy('', host), adres: k.adres, ikonka: bezpiecznaIkonka(k.ikonka) };
+  // przypięta strona jest programem z paska, a programy są w głównym oknie
+  const zInnegoOkna = oknoKarty(k) !== glowne;
+  if (zInnegoOkna) przeniesKarte(k, glowne);
   zapiszWlasne([...listaWlasnych(), wpis]);
   karty.delete(id);
-  dodatkowe = dodatkowe.filter(x => x !== id);
+  glowne.dodatkowe = glowne.dodatkowe.filter(x => x !== id);
   k.id = wpis.id;
   k.program = programy.find(p => p.id === wpis.id);
   karty.set(wpis.id, k);
-  if (aktywnaId === id) aktywnaId = wpis.id;
-  if (pelnyEkran === id) pelnyEkran = wpis.id;
+  if (glowne.aktywnaId === id) glowne.aktywnaId = wpis.id;
+  if (glowne.pelnyEkran === id) glowne.pelnyEkran = wpis.id;
   dodajWiadomosc(`Dodano do paska: ${nazwa}`);
+  if (zInnegoOkna) przejdzDo(wpis.id, true);
   wyslijStan();
 }
 
@@ -371,9 +380,9 @@ function odepnijStrone(id) {
     k.id = noweId;
     k.program = null;
     karty.set(noweId, k);
-    dodatkowe.push(noweId);
-    if (aktywnaId === id) aktywnaId = noweId;
-    if (pelnyEkran === id) pelnyEkran = noweId;
+    glowne.dodatkowe.push(noweId);
+    if (glowne.aktywnaId === id) glowne.aktywnaId = noweId;
+    if (glowne.pelnyEkran === id) glowne.pelnyEkran = noweId;
   }
   if (ustawienia.ostatnia === id) ustawienia.ostatnia = null;
   dodajWiadomosc('Odpięto stronę z paska');
@@ -416,14 +425,14 @@ function zamknijKarteProgramu(id) {
   if (!k) return;
   clearTimeout(k.spadekLicznika);
   karty.delete(id);
-  if (pelnyEkran === id) pelnyEkran = null;
+  if (glowne.pelnyEkran === id) glowne.pelnyEkran = null;
   try { win.contentView.removeChildView(k.widok); } catch { /* okno już zamknięte */ }
   try { k.wc.close(); } catch { /* już zamknięta */ }
-  if (aktywnaId === id) {
-    aktywnaId = null;
-    const nastepna = dodatkowe[0] || (programy.find(widoczny) || {}).id;
+  if (glowne.aktywnaId === id) {
+    glowne.aktywnaId = null;
+    const nastepna = glowne.dodatkowe[0] || (programy.find(widoczny) || {}).id;
     if (nastepna) przejdzDo(nastepna);
-    else nowaKarta(null);
+    else nowaKarta(null, { okno: glowne });
   }
 }
 
@@ -611,22 +620,53 @@ function czyKomunikator(s) {
 
 // ---------------------------------------------------------------- okno i karty
 
-let win = null;
+let win = null; // główne okno: programy z paska, ikona przy zegarze, Dock
 let tray = null;
 let wychodzimy = false;
 const karty = new Map();
-let dodatkowe = [];
-let aktywnaId = null;
 let licznikKart = 1;
-let pelnyEkran = null;
 const zamkniete = [];
+
+// Okna LivePL (Karol 16.12: „możliwość otwarcia okna incognito i więcej niż jedno okno”). Każde okno ma swoje
+// karty i swoją aktywną kartę. Programy z paska (Poczta, przypięte strony) są tylko w głównym oknie, pierwszym.
+// okno = { id, win, dodatkowe: [id zwykłych kart], aktywnaId, pelnyEkran, incognito, glowne, partycja }
+const okna = [];
+let glowne = null;
+let biezace = null; // ostatnio używane okno: tam trafiają skróty, menu i nowe karty
+let ostatnieZwykle = null; // ostatnio używane okno bez incognito (AI, linki z innych programów)
+let licznikOkien = 1;
+
+const zywe = (o) => !!(o && o.win && !o.win.isDestroyed());
+const obecne = () => (zywe(biezace) ? biezace : glowne);
+const zwykleOkno = () => (zywe(ostatnieZwykle) && !ostatnieZwykle.incognito ? ostatnieZwykle : glowne);
+const oknoKarty = (k) => (k && zywe(k.okno) ? k.okno : glowne);
+const aktywnaKarta = (o = obecne()) => (o ? karty.get(o.aktywnaId) : undefined);
+const rodzic = () => (obecne() || {}).win; // okienka systemu (pliki, pytania) nad oknem, w którym ktoś teraz jest
+const widoczneOkno = () => okna.find(o => zywe(o) && o.win.isVisible() && !o.win.isMinimized());
+
+// okno, do którego należy ten pasek albo ta karta
+function oknoDla(wc) {
+  if (!wc) return null;
+  const o = okna.find(x => zywe(x) && x.win.webContents === wc);
+  if (o) return o;
+  const k = kartaDla(wc);
+  return k ? oknoKarty(k) : null;
+}
+
+function ustawBiezace(o) {
+  if (!zywe(o)) return;
+  biezace = o;
+  if (!o.incognito) ostatnieZwykle = o;
+}
 
 function kolory() {
   return nativeTheme.shouldUseDarkColors ? KOLORY.ciemny : KOLORY.jasny;
 }
 
-function wyslij(kanal, dane) {
-  if (win && !win.isDestroyed()) win.webContents.send(kanal, dane);
+const koloryOkna = (o) => (o && o.incognito ? KOLOR_INCOGNITO : kolory());
+
+function wyslij(kanal, dane, o = obecne()) {
+  if (zywe(o)) o.win.webContents.send(kanal, dane);
 }
 
 function laduj(k, url) {
@@ -636,10 +676,10 @@ function laduj(k, url) {
   k.wc.loadURL(url).catch(() => { /* błąd obsługuje did-fail-load */ });
 }
 
-function utworzWidok(program) {
+function utworzWidok(program, partycja = PARTYCJA) {
   const widok = new WebContentsView({
     webPreferences: {
-      partition: PARTYCJA,
+      partition: partycja,
       contextIsolation: true,
       sandbox: true,
       spellcheck: true,
@@ -660,8 +700,8 @@ function utworzWidok(program) {
 // App Store Connect na ciemnym tle był nieczytelny, Karol 24.11), a strona z ciemnym trybem (color-scheme: dark)
 // i tak maluje swoje ciemne tło. Nasze strony (nowa karta, błąd) mają kolor motywu, żeby nocą nie błyskały bielą.
 const TLO_WWW = '#ffffff';
-function tloStrony(url) {
-  return /^file:/i.test(url || '') ? kolory().strona : TLO_WWW;
+function tloStrony(url, o) {
+  return /^file:/i.test(url || '') ? koloryOkna(o).strona : TLO_WWW;
 }
 
 function nowyObiektKarty(id, program, widok) {
@@ -681,16 +721,18 @@ function nowyObiektKarty(id, program, widok) {
 }
 
 function dodajWidok(k) {
-  win.contentView.addChildView(k.widok);
+  const o = oknoKarty(k);
+  o.win.contentView.addChildView(k.widok);
   k.widok.setVisible(false);
   podepnij(k);
-  ulozWidoki();
+  ulozWidoki(o);
 }
 
 function kartaProgramu(p) {
   let k = karty.get(p.id);
   if (!k) {
     k = nowyObiektKarty(p.id, p, utworzWidok(p));
+    k.okno = glowne;
     karty.set(p.id, k);
     dodajWidok(k);
     laduj(k, p.adres);
@@ -698,18 +740,22 @@ function kartaProgramu(p) {
   return k;
 }
 
-function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false, tytul = '', ikonka = null } = {}) {
+// okno: gdzie otworzyć kartę (bez niego: okno karty „po”, a bez niej okno, w którym ktoś teraz jest)
+function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false, tytul = '', ikonka = null, okno = null } = {}) {
+  const kp = po ? karty.get(po) : null;
+  const o = zywe(okno) ? okno : (kp ? oknoKarty(kp) : obecne());
   const id = 'k' + (licznikKart++);
-  const k = nowyObiektKarty(id, null, utworzWidok(null));
+  const k = nowyObiektKarty(id, null, utworzWidok(null, o.partycja));
+  k.okno = o;
   karty.set(id, k);
-  const i = po ? dodatkowe.indexOf(po) : -1;
+  const i = po ? o.dodatkowe.indexOf(po) : -1;
   if (i >= 0) {
     // kolejne karty otwierane z tej samej karty ustawiają się za nią po kolei
     let j = i + 1;
-    while (j < dodatkowe.length && karty.get(dodatkowe[j]) && karty.get(dodatkowe[j]).otwartaZ === po) j++;
-    dodatkowe.splice(j, 0, id);
+    while (j < o.dodatkowe.length && karty.get(o.dodatkowe[j]) && karty.get(o.dodatkowe[j]).otwartaZ === po) j++;
+    o.dodatkowe.splice(j, 0, id);
   } else {
-    dodatkowe.push(id);
+    o.dodatkowe.push(id);
   }
   k.otwartaZ = po;
   dodajWidok(k);
@@ -732,12 +778,22 @@ function nowaKarta(url, { aktywuj: czyAktywowac = true, po = null, odloz = false
 
 // klik w logo LivePL (Karol, 6.12: „jak kliknę na logo, też powinna pokazać się strona startowa”):
 // otwarta, pusta strona startowa zostaje użyta ponownie, żeby nie mnożyć kart
+// pusta nowa karta po przejściu do programu znika, chyba że to jedyna karta okna (okno by się zamknęło)
+const moznaZamknacPusta = (k) => oknoKarty(k).glowne || oknoKarty(k).dodatkowe.length > 1;
+
 function stronaStartowa() {
-  const pusta = [...karty.values()].find(x => x.nowa && !x.program);
-  if (pusta) aktywuj(pusta.id); else nowaKarta(null);
+  const o = obecne();
+  const pusta = [...karty.values()].find(x => x.nowa && !x.program && oknoKarty(x) === o);
+  if (pusta) aktywuj(pusta.id); else nowaKarta(null, { okno: o });
 }
 
 function otworzStroneNowejKarty(k) {
+  // okno incognito: strona startowa z opisem, co LivePL zapamiętuje, a czego nie (projekt w Figmie, 16.12)
+  if (oknoKarty(k).incognito) {
+    k.widok.setBackgroundColor(KOLOR_INCOGNITO.strona);
+    k.wc.loadFile(path.join(UI, 'nowa.html'), { query: { incognito: '1' } }).catch(() => {});
+    return;
+  }
   // oba obrazki: strona sama wybiera dzienny albo nocny, także po przełączeniu trybu przy otwartej karcie
   const opis = p => ({
     nazwa: p.nazwa, opis: p.opis || '', ikona: p.ikona, adres: p.adres, wlasny: !!p.wlasny, szeroki: !!p.szeroki,
@@ -754,9 +810,10 @@ function otworzStroneNowejKarty(k) {
 function aktywuj(id) {
   const k = karty.get(id);
   if (!k) return;
+  const o = oknoKarty(k);
   let opuszczona = null;
-  if (aktywnaId && aktywnaId !== id) {
-    const poprzednia = karty.get(aktywnaId);
+  if (o.aktywnaId && o.aktywnaId !== id) {
+    const poprzednia = karty.get(o.aktywnaId);
     if (poprzednia) {
       opuszczona = poprzednia;
       poprzednia.ostatnio = Date.now();
@@ -764,11 +821,11 @@ function aktywuj(id) {
       if (poprzednia.szukanie) {
         poprzednia.wc.stopFindInPage('keepSelection');
         poprzednia.szukanie = false;
-        wyslij('szukaj-zamknij');
+        wyslij('szukaj-zamknij', undefined, o);
       }
     }
   }
-  aktywnaId = id;
+  o.aktywnaId = id;
   // opuszczona karta dalej ma nieprzeczytane (liczba na ikonie): wraca na pasek jako czekające, bez migania.
   // Dotyczy też kart, które były otwarte, kiedy strona się wczytała (zwykłe karty z dołu paska; Karol, 7.12:
   // „dolne ikony też powinny być wliczane”)
@@ -784,7 +841,7 @@ function aktywuj(id) {
     k.uspiona = false; // uśpiona karta budzi się przy otwarciu
     laduj(k, u);
   }
-  ulozWidoki();
+  ulozWidoki(o);
   if (k.program) {
     ustawienia.ostatnia = id;
     zapiszUstawienia();
@@ -792,9 +849,9 @@ function aktywuj(id) {
   // karta otwarta: jej zapis „nieprzeczytane” na pasku już nic nie mówi
   usunWiadomosci(w => w.licznik && w.kartaId === id);
   if (k.nowa) {
-    win.webContents.focus();
-    wyslij('fokus-adres', adresAktywnej());
-  } else if (win.isFocused()) {
+    o.win.webContents.focus();
+    wyslij('fokus-adres', adresAktywnej(o), o);
+  } else if (o.win.isFocused()) {
     k.wc.focus();
   }
   wyslijStan();
@@ -802,40 +859,45 @@ function aktywuj(id) {
   if (czekajaceOstrzezenie && czekajaceOstrzezenie.kartaId === id) setTimeout(pokazCzekajaceOstrzezenie, 120);
 }
 
-function adresAktywnej() {
-  const k = karty.get(aktywnaId);
+function adresAktywnej(o = obecne()) {
+  const k = aktywnaKarta(o);
   if (!k || k.nowa) return '';
   return k.blad ? k.blad.url : k.adres;
 }
 
-function przejdzDo(id) {
-  if (karty.has(id)) return aktywuj(id);
-  const p = programy.find(x => x.id === id);
-  if (p) {
+// pokaz: karta może być w innym oknie (np. Poczta z wiadomości na pasku): to okno wychodzi na wierzch
+function przejdzDo(id, pokaz = false) {
+  if (!karty.has(id)) {
+    const p = programy.find(x => x.id === id);
+    if (!p) return;
     kartaProgramu(p);
-    aktywuj(p.id);
   }
+  aktywuj(id);
+  const o = oknoKarty(karty.get(id));
+  if (pokaz && o && (o !== obecne() || !o.win.isVisible() || o.win.isMinimized())) pokazOkno(o);
 }
 
 function kliknietoProgram(id) {
   const p = programy.find(x => x.id === id);
   const k = karty.get(id);
   // ponowne kliknięcie aktywnego programu wraca na jego stronę, jeśli ktoś z niej wyszedł
-  if (p && k && aktywnaId === id && (k.blad || !pasujeHost(hostZ(k.adres), p.host))) {
+  if (p && k && glowne.aktywnaId === id && (k.blad || !pasujeHost(hostZ(k.adres), p.host))) {
     k.blad = null;
     laduj(k, p.adres);
   }
   przejdzDo(id);
 }
 
-function kolejnosc() {
-  return [...programy.filter(widoczny).map(p => p.id), ...dodatkowe];
+// karty okna po kolei (Ctrl+Tab, Ctrl+1…9): w głównym oknie najpierw programy z paska
+function kolejnosc(o = obecne()) {
+  return [...(o.glowne ? programy.filter(widoczny).map(p => p.id) : []), ...o.dodatkowe];
 }
 
 function przelacz(krok) {
-  const lista = kolejnosc();
+  const o = obecne();
+  const lista = kolejnosc(o);
   if (!lista.length) return;
-  const i = Math.max(0, lista.indexOf(aktywnaId));
+  const i = Math.max(0, lista.indexOf(o.aktywnaId));
   przejdzDo(lista[(i + krok + lista.length) % lista.length]);
 }
 
@@ -850,10 +912,11 @@ function przelacz(krok) {
 const USYPIANIE_PO = (Number(process.env.LIVEPL_USYPIANIE_S) || 30 * 60) * 1000;
 
 function mozeSpac(k, teraz) {
-  if (k.id === aktywnaId || k.odlozona || k.usypianie || k.nowa || k.blad || k.laduje) return false;
+  const o = oknoKarty(k);
+  if (k.id === o.aktywnaId || k.odlozona || k.usypianie || k.nowa || k.blad || k.laduje) return false;
   if (k.program && k.program.wTle) return false;
   if (k.znany > 0 || (!k.program && czyKomunikatorAdres(k.adres))) return false;
-  if (pelnyEkran === k.id) return false;
+  if (o.pelnyEkran === k.id) return false;
   if (teraz - (k.ostatnio || teraz) < USYPIANIE_PO) return false;
   if (!/^https?:/i.test(k.adres || '')) return false;
   const wc = k.wc;
@@ -871,10 +934,11 @@ function uspij(k) {
   k.usypianie = true;
   const zamien = () => {
     k.usypianie = false;
-    if (!win || win.isDestroyed() || karty.get(k.id) !== k || k.widok !== stary) return;
-    try { win.contentView.removeChildView(stary); } catch { /* już odpięty */ }
+    const o = oknoKarty(k);
+    if (!zywe(o) || karty.get(k.id) !== k || k.widok !== stary) return;
+    try { o.win.contentView.removeChildView(stary); } catch { /* już odpięty */ }
     // nowy, pusty widok: adres czeka w odlozona, proces strony powstanie dopiero przy otwarciu karty
-    const widok = utworzWidok(k.program);
+    const widok = utworzWidok(k.program, o.partycja);
     k.widok = widok;
     k.wc = widok.webContents;
     k.odlozona = k.adres;
@@ -911,7 +975,7 @@ function usypiajNieuzywane() {
 async function dodajRozszerzenie(zFolderu) {
   const rozszerzeniaD = rozszerzenia();
   if (!rozszerzeniaD) return;
-  const w = await dialog.showOpenDialog(win, zFolderu
+  const w = await dialog.showOpenDialog(rodzic(), zFolderu
     ? { title: 'Folder rozszerzenia Chrome (z plikiem manifest.json)', properties: ['openDirectory'] }
     : { title: 'Plik rozszerzenia Chrome', properties: ['openFile'], filters: [{ name: 'Rozszerzenia Chrome', extensions: ['crx', 'zip'] }] });
   if (w.canceled || !w.filePaths || !w.filePaths[0]) return;
@@ -919,11 +983,11 @@ async function dodajRozszerzenie(zFolderu) {
   try {
     p = rozszerzeniaD.przygotuj(w.filePaths[0]);
   } catch (e) {
-    await dialog.showMessageBox(win, { type: 'error', title: 'Rozszerzenie', message: 'Nie da się dodać tego rozszerzenia', detail: e.message || String(e), noLink: true });
+    await dialog.showMessageBox(rodzic(), { type: 'error', title: 'Rozszerzenie', message: 'Nie da się dodać tego rozszerzenia', detail: e.message || String(e), noLink: true });
     return;
   }
   const dostep = p.uprawnienia.length ? p.uprawnienia.join(', ') : 'bez szczególnych uprawnień';
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = await dialog.showMessageBox(rodzic(), {
     type: 'question',
     title: 'Dodać rozszerzenie?',
     message: `Dodać „${p.nazwa}” ${p.wersja}?`,
@@ -936,7 +1000,7 @@ async function dodajRozszerzenie(zFolderu) {
     const r = await rozszerzeniaD.zatwierdz(p);
     dodajWiadomosc(`Dodano rozszerzenie: ${r.nazwa}. Działa na stronach wczytanych od teraz.`);
   } catch (e) {
-    await dialog.showMessageBox(win, { type: 'error', title: 'Rozszerzenie', message: 'Nie udało się dodać rozszerzenia', detail: e.message || String(e), noLink: true });
+    await dialog.showMessageBox(rodzic(), { type: 'error', title: 'Rozszerzenie', message: 'Nie udało się dodać rozszerzenia', detail: e.message || String(e), noLink: true });
   }
   if (panelStan) wyslijDoPanelu();
 }
@@ -945,7 +1009,7 @@ async function usunRozszerzenie(katalog) {
   const rozszerzeniaD = rozszerzenia();
   const r = rozszerzeniaD && rozszerzeniaD.stan().find(x => x.katalog === katalog);
   if (!r) return;
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = await dialog.showMessageBox(rodzic(), {
     type: 'warning', title: 'Usunąć rozszerzenie?', message: `Usunąć „${r.nazwa}”?`,
     detail: 'Rozszerzenie zniknie z LivePL razem ze swoimi plikami.', buttons: ['Usuń', 'Anuluj'], defaultId: 1, cancelId: 1, noLink: true
   });
@@ -963,10 +1027,10 @@ async function zainstalujDodatek(sciezka, { bezPytania = false } = {}) {
   try {
     p = dodatki.przygotuj(sciezka);
   } catch (e) {
-    await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie da się wgrać tej wtyczki', detail: e.message || String(e), noLink: true });
+    await dialog.showMessageBox(rodzic(), { type: 'error', title: 'Wtyczka LivePL', message: 'Nie da się wgrać tej wtyczki', detail: e.message || String(e), noLink: true });
     return;
   }
-  const { response } = bezPytania ? { response: 0 } : await dialog.showMessageBox(win, {
+  const { response } = bezPytania ? { response: 0 } : await dialog.showMessageBox(rodzic(), {
     type: 'question',
     title: 'Wtyczka LivePL',
     message: p.obecna ? `Zaktualizować wtyczkę „${p.nazwa}” z ${p.obecna} do ${p.wersja}?` : `Wgrać wtyczkę „${p.nazwa}” ${p.wersja}?`,
@@ -982,7 +1046,7 @@ async function zainstalujDodatek(sciezka, { bezPytania = false } = {}) {
       : `Wgrano wtyczkę: ${r.nazwa}. Jest w menu ⋮ → Ustawienia → Wtyczki.`);
     wyslijStan(); // przycisk wtyczki na pasku
   } catch (e) {
-    await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się wgrać wtyczki', detail: e.message || String(e), noLink: true });
+    await dialog.showMessageBox(rodzic(), { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się wgrać wtyczki', detail: e.message || String(e), noLink: true });
   }
   if (panelStan) wyslijDoPanelu();
 }
@@ -997,7 +1061,7 @@ async function zainstalujZKatalogu(id) {
     const sciezka = await katalogDodatkow.pobierz(id);
     await zainstalujDodatek(sciezka, { bezPytania: true });
   } catch (e) {
-    await dialog.showMessageBox(win, { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się pobrać wtyczki', detail: e.message || String(e), noLink: true });
+    await dialog.showMessageBox(rodzic(), { type: 'error', title: 'Wtyczka LivePL', message: 'Nie udało się pobrać wtyczki', detail: e.message || String(e), noLink: true });
   } finally {
     instalowanyDodatek = null;
     if (panelStan) wyslijDoPanelu();
@@ -1011,7 +1075,7 @@ function sprawdzWtyczki() {
 }
 
 function oknoWtyczek() {
-  if (!win || win.isDestroyed()) return;
+  if (!zywe(obecne())) return;
   pokazPanel('wtyczki', { srodek: true }, { otworz: true }); // otworz: także zaraz po zamknięciu (np. po „Usuń”)
   sprawdzWtyczki();
 }
@@ -1135,7 +1199,7 @@ function skrotDodatku(w, zrodlo) {
         akcjaDodatku({ dodatek: d.id, poz: s.akcja }, null, zrodlo || null);
         return true;
       }
-      win.webContents.focus();
+      obecne().win.webContents.focus();
       wyslij('dodatek-otworz', d.id);
       return true;
     }
@@ -1148,7 +1212,7 @@ function skrotDodatku(w, zrodlo) {
 async function akcjaDodatku(arg, karta, cel) {
   if (!arg || typeof arg !== 'object') return;
   const id = String(arg.dodatek || '');
-  const k = karty.get(aktywnaId);
+  const k = aktywnaKarta();
   try {
     const strona = karta || (k && !k.nowa ? k.wc : null);
     await wywolajDodatek(id, 'akcja', tekstD(arg.poz, 40), arg.wartosc, { karta: strona, cel: cel || karta || (k ? k.wc : null) });
@@ -1176,7 +1240,7 @@ function menuDodatkow(p, wc) {
 }
 
 async function dodatekZPliku() {
-  const w = await dialog.showOpenDialog(win, {
+  const w = await dialog.showOpenDialog(rodzic(), {
     title: 'Plik wtyczki LivePL', properties: ['openFile'],
     filters: [{ name: 'Wtyczki LivePL', extensions: [dodatki.ROZSZERZENIE.slice(1)] }]
   });
@@ -1187,7 +1251,7 @@ async function dodatekZPliku() {
 async function usunDodatek(id) {
   const d = dodatki.stan().find(x => x.id === id);
   if (!d) return;
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = await dialog.showMessageBox(rodzic(), {
     type: 'warning', title: 'Usunąć wtyczkę?', message: `Usunąć wtyczkę „${d.nazwa}”?`,
     detail: id === 'rozszerzenia-chrome'
       ? 'Rozszerzenia Chrome przestaną działać. Ich pliki zostają w danych LivePL i wrócą, jeśli wgrasz wtyczkę ponownie.'
@@ -1203,20 +1267,26 @@ async function usunDodatek(id) {
 function zamknij(id) {
   const k = karty.get(id);
   if (!k || k.program) return;
-  const i = dodatkowe.indexOf(id);
-  if (k.adres && !k.nowa) {
+  const o = oknoKarty(k);
+  const i = o.dodatkowe.indexOf(id);
+  // karty z okna incognito nie wracają przez Ctrl+Shift+T
+  if (k.adres && !k.nowa && !o.incognito) {
     zamkniete.push(k.adres);
     if (zamkniete.length > 25) zamkniete.shift();
   }
-  dodatkowe.splice(i, 1);
+  if (i >= 0) o.dodatkowe.splice(i, 1);
   karty.delete(id);
-  if (pelnyEkran === id) pelnyEkran = null;
-  win.contentView.removeChildView(k.widok);
+  if (o.pelnyEkran === id) o.pelnyEkran = null;
+  try { o.win.contentView.removeChildView(k.widok); } catch { /* okno już zamknięte */ }
   try { k.wc.close(); } catch { /* już zamknięta */ }
-  if (aktywnaId === id) {
-    aktywnaId = null;
-    const nastepna = (k.otwartaZ && karty.has(k.otwartaZ) && k.otwartaZ) ||
-      dodatkowe[i] || dodatkowe[i - 1] || ustawienia.ostatnia || (programy[0] && programy[0].id);
+  if (!o.glowne && !o.dodatkowe.length) {
+    // ostatnia karta dodatkowego okna: okno się zamyka (jak w Chrome)
+    o.win.close();
+  } else if (o.aktywnaId === id) {
+    o.aktywnaId = null;
+    const zTegoOkna = (x) => x && karty.has(x) && oknoKarty(karty.get(x)) === o;
+    const nastepna = (zTegoOkna(k.otwartaZ) && k.otwartaZ) || o.dodatkowe[i] || o.dodatkowe[Math.max(0, i - 1)] ||
+      (o.glowne ? (ustawienia.ostatnia || (programy[0] && programy[0].id)) : null);
     if (nastepna) przejdzDo(nastepna);
   }
   wyslijStan();
@@ -1231,13 +1301,15 @@ const sk = (v) => Math.round((Number(v) || 0) * skalaUI);
 const szerPanelu = () => sk(SZER_PANELU);
 
 function zastosujSkaleUI() {
-  if (!win || win.isDestroyed()) return;
-  win.webContents.setZoomFactor(skalaUI);
-  if (panel) panel.webContents.setZoomFactor(skalaUI);
-  if (!MAC) {
-    const k = kolory();
-    try { win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) }); } catch { /* bez paska okna */ }
+  for (const o of okna) {
+    if (!zywe(o)) continue;
+    o.win.webContents.setZoomFactor(skalaUI);
+    if (!MAC) {
+      const k = koloryOkna(o);
+      try { o.win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) }); } catch { /* bez paska okna */ }
+    }
   }
+  if (panel) panel.webContents.setZoomFactor(skalaUI);
   ulozWidoki();
   ulozPanel();
 }
@@ -1249,8 +1321,8 @@ function ustawSkaleUI(f, odDodatku = true) {
   // otwarte okienko przesuwa się razem z przyciskiem, pod którym stoi
   // (pasek boczny i górny liczą się od lewej i od góry, przyciski po prawej od prawej krawędzi, dolny pasek od dołu)
   const k = panelStan && panelStan.kotwica;
-  if (k && win && !win.isDestroyed()) {
-    const [w, h] = win.getContentSize();
+  if (k && zywe(panelOkno)) {
+    const [w, h] = panelOkno.win.getContentSize();
     const r = nowa / skalaUI;
     if (typeof k.prawo === 'number') k.prawo = Math.round(w - (w - k.prawo) * r);
     if (typeof k.lewo === 'number') k.lewo = Math.round(k.lewo * r);
@@ -1275,20 +1347,22 @@ function pomocnikDodatkow() {
     wiadomosc: (t) => dodajWiadomosc(tekstD(t, 300)),
     // okienko wtyczki pod jej przyciskiem na pasku (np. Dyktowanie przed pierwszym pobraniem modelu)
     otworzOkienko: (id) => {
-      if (!dodatki.modul(String(id)) || !win || win.isDestroyed()) return;
-      win.webContents.focus();
+      if (!dodatki.modul(String(id)) || !zywe(obecne())) return;
+      obecne().win.webContents.focus();
       wyslij('dodatek-otworz', String(id));
     },
     aktywnaKarta: () => {
-      const k = karty.get(aktywnaId);
+      const k = aktywnaKarta();
       return k ? k.wc : null;
     }
   };
 }
 
-function ulozWidoki() {
-  if (!win || win.isDestroyed() || win.isMinimized()) return;
-  const [w, h] = win.getContentSize();
+// o: jedno okno; bez niego wszystkie
+function ulozWidoki(o) {
+  if (!o || !o.dodatkowe) { okna.forEach(x => ulozWidoki(x)); return; }
+  if (!zywe(o) || o.win.isMinimized()) return;
+  const [w, h] = o.win.getContentSize();
   if (!w || !h) return;
   const zwykle = {
     x: sk(PASEK_BOCZNY),
@@ -1297,7 +1371,8 @@ function ulozWidoki() {
     height: Math.max(0, h - sk(PASEK_GORNY) - sk(PASEK_DOLNY))
   };
   for (const k of karty.values()) {
-    const pelny = pelnyEkran === k.id;
+    if (oknoKarty(k) !== o) continue;
+    const pelny = o.pelnyEkran === k.id;
     k.widok.setBounds(pelny ? { x: 0, y: 0, width: w, height: h } : zwykle);
     try { k.widok.setBorderRadius(pelny ? 0 : ZAOKRAGLENIE); } catch { /* bez zaokrągleń */ }
   }
@@ -1318,6 +1393,24 @@ function ikonkaDoSesji(u) {
 let sesjaGotowa = false; // do czasu przywrócenia nie nadpisujemy zapisu pustą listą
 let ostatniaSesja = '';
 
+// zwykłe karty okna do zapisu (lista dostaje wpisy); zwraca numer aktywnej karty albo poprzedni
+function kartyOknaDoSesji(o, lista, aktywna) {
+  for (const id of o.dodatkowe) {
+    const k = karty.get(id);
+    if (!k || k.nowa) continue;
+    const adres = k.odlozona || (k.blad && k.blad.url) || k.adres;
+    if (!/^https?:\/\//i.test(adres || '')) continue;
+    if (o.aktywnaId === id) aktywna = lista.length;
+    const wpis = { adres, tytul: String(k.tytul || '').slice(0, 200) };
+    const ikonka = ikonkaDoSesji(k.ikonka);
+    if (ikonka) wpis.ikonka = ikonka;
+    lista.push(wpis);
+  }
+  return aktywna;
+}
+
+// Główne okno: programy i karty jak dotąd (sesja.karty). Inne zwykłe okna w sesja.okna, każde ze swoim miejscem
+// na ekranie. Okna incognito nigdy nie trafiają do zapisu.
 function sesjaDoZapisu() {
   const lista = [];
   let aktywna = -1;
@@ -1326,25 +1419,29 @@ function sesjaDoZapisu() {
     if (!k || p.tylkoZYubiKey) continue;
     const adres = (k.blad && k.blad.url) || k.adres || p.adres;
     if (!/^https?:\/\//i.test(adres || '')) continue;
-    if (aktywnaId === k.id) aktywna = lista.length;
+    if (glowne.aktywnaId === k.id) aktywna = lista.length;
     lista.push({ program: p.id, adres });
   }
-  for (const id of dodatkowe) {
-    const k = karty.get(id);
-    if (!k || k.nowa) continue;
-    const adres = k.odlozona || (k.blad && k.blad.url) || k.adres;
-    if (!/^https?:\/\//i.test(adres || '')) continue;
-    if (aktywnaId === id) aktywna = lista.length;
-    const wpis = { adres, tytul: String(k.tytul || '').slice(0, 200) };
-    const ikonka = ikonkaDoSesji(k.ikonka);
-    if (ikonka) wpis.ikonka = ikonka;
-    lista.push(wpis);
+  aktywna = kartyOknaDoSesji(glowne, lista, aktywna);
+  const inne = [];
+  for (const o of okna) {
+    if (o.glowne || o.incognito || !zywe(o)) continue;
+    const l = [];
+    const a = kartyOknaDoSesji(o, l, -1);
+    if (!l.length) continue;
+    inne.push({ karty: l.slice(0, MAKS_KART_SESJI), aktywna: a, ...granicePlik(o.win) });
   }
-  return { karty: lista.slice(0, MAKS_KART_SESJI), aktywna };
+  const s = { karty: lista.slice(0, MAKS_KART_SESJI), aktywna };
+  if (inne.length) s.okna = inne.slice(0, MAKS_OKIEN_SESJI);
+  return s;
 }
 
+const MAKS_OKIEN_SESJI = 8;
+const granicePlik = (w) => ({ ...w.getNormalBounds(), zmaksymalizowane: w.isMaximized() });
+let sesjaZamknieta = false; // LivePL się zamyka: okna znikają po kolei, a zapis ma zostać taki, jak przed zamknięciem
+
 function zapiszSesje() {
-  if (!sesjaGotowa) return;
+  if (!sesjaGotowa || sesjaZamknieta || !zywe(glowne)) return;
   const s = sesjaDoZapisu();
   const json = JSON.stringify(s);
   if (json === ostatniaSesja) return;
@@ -1353,26 +1450,41 @@ function zapiszSesje() {
   zapiszUstawienia();
 }
 
-// true, gdy aktywna karta wróciła (wtedy bez nowej karty na start)
+// karty z zapisu do okna (wpisy programów tylko w głównym); zwraca id karty do otwarcia albo null
+function przywrocKarty(o, wpisy, nrAktywnej) {
+  let doAktywacji = null;
+  wpisy.slice(0, MAKS_KART_SESJI).forEach((z, i) => {
+    if (!z || typeof z.adres !== 'string' || !/^https?:\/\//i.test(z.adres)) return;
+    let id = null;
+    if (z.program) {
+      if (!o.glowne) return;
+      const p = programy.find(x => x.id === z.program);
+      if (!p || p.tylkoZYubiKey) return;
+      const k = kartaProgramu(p);
+      // Poczta (ładowana przy starcie w tle) zaczyna od swojej strony; inne programy wracają tam, gdzie były
+      if (z.adres !== p.adres && !p.przyStarcie) laduj(k, z.adres);
+      id = p.id;
+    } else {
+      id = nowaKarta(z.adres, { okno: o, aktywuj: false, odloz: true, tytul: typeof z.tytul === 'string' ? z.tytul : '', ikonka: ikonkaDoSesji(z.ikonka) }).id;
+    }
+    if (nrAktywnej === i) doAktywacji = id;
+  });
+  return doAktywacji;
+}
+
+// true, gdy aktywna karta głównego okna wróciła (wtedy bez nowej karty na start)
 function przywrocSesje() {
   const s = ustawienia.sesja;
-  let doAktywacji = null;
-  if (s && Array.isArray(s.karty)) {
-    s.karty.slice(0, MAKS_KART_SESJI).forEach((z, i) => {
-      if (!z || typeof z.adres !== 'string' || !/^https?:\/\//i.test(z.adres)) return;
-      let id = null;
-      if (z.program) {
-        const p = programy.find(x => x.id === z.program);
-        if (!p || p.tylkoZYubiKey) return;
-        const k = kartaProgramu(p);
-        // Poczta (ładowana przy starcie w tle) zaczyna od swojej strony; inne programy wracają tam, gdzie były
-        if (z.adres !== p.adres && !p.przyStarcie) laduj(k, z.adres);
-        id = p.id;
-      } else {
-        id = nowaKarta(z.adres, { aktywuj: false, odloz: true, tytul: typeof z.tytul === 'string' ? z.tytul : '', ikonka: ikonkaDoSesji(z.ikonka) }).id;
-      }
-      if (s.aktywna === i) doAktywacji = id;
-    });
+  const doAktywacji = s && Array.isArray(s.karty) ? przywrocKarty(glowne, s.karty, s.aktywna) : null;
+  // pozostałe okna z ich kartami, w tym samym miejscu ekranu
+  if (s && Array.isArray(s.okna)) {
+    for (const z of s.okna.slice(0, MAKS_OKIEN_SESJI)) {
+      if (!z || !Array.isArray(z.karty) || !z.karty.some(x => x && /^https?:\/\//i.test(String(x.adres || '')))) continue;
+      const o = utworzOkno({ granice: z, pokaz: !STARTUJ_W_TLE });
+      const id = przywrocKarty(o, z.karty, z.aktywna);
+      if (!o.dodatkowe.length) { o.win.destroy(); continue; }
+      aktywuj(id || o.dodatkowe[0]);
+    }
   }
   sesjaGotowa = true;
   // aktywna była nowa karta (albo nic nie zapisano): jak dotąd strona startowa, a przywrócone karty obok
@@ -1416,8 +1528,20 @@ function zaplanujSprzatanie() {
   }, Math.max(500, najblizsza - Date.now()));
 }
 
+// Wiadomości z okna incognito (o jego karcie albo zrobione, gdy ktoś był w tym oknie) widać tylko w tym oknie.
+function oknoWiadomosci(cel) {
+  if (cel.tylkoOkno) return cel.tylkoOkno;
+  const k = cel.kartaId ? karty.get(cel.kartaId) : null;
+  if (k) return oknoKarty(k).incognito ? oknoKarty(k).id : null;
+  if (cel.akcja || cel.licznik) return null;
+  const o = obecne();
+  return o && o.incognito ? o.id : null;
+}
+
 function dodajWiadomosc(tekst, cel = {}, czas = null) {
   const w = { id: licznikWiadomosci++, czas: godzina(), kiedy: Date.now(), tekst: skroc(tekst, 140), ...cel };
+  const tylko = oknoWiadomosci(cel);
+  if (tylko) w.tylkoOkno = tylko;
   w.znika = Date.now() + (czas ?? czasWiadomosci(cel));
   wiadomosci.unshift(w);
   if (wiadomosci.length > 30) {
@@ -1441,7 +1565,7 @@ function usunWiadomosc(id) {
 function czekaNaPasku(w) {
   if (!w.licznik) return false;
   const k = karty.get(w.kartaId);
-  return !!k && w.kartaId !== aktywnaId && (k.licznik || 0) > 0;
+  return !!k && w.kartaId !== oknoKarty(k).aktywnaId && (k.licznik || 0) > 0;
 }
 
 // licznik na pasku bez migania: stan po wczytaniu strony (np. Poczta z 63 nieprzeczytanymi po starcie
@@ -1459,12 +1583,12 @@ function licznikNaPasku(k, n, dodaj = false) {
     return;
   }
   // kiedy: 0, bo to nie jest nowa wiadomość, tylko to, co już czekało
-  if (dodaj && k.id !== aktywnaId) dodajWiadomosc(tekst, { kartaId: k.id, licznik: true, kiedy: 0 });
+  if (dodaj && k.id !== oknoKarty(k).aktywnaId) dodajWiadomosc(tekst, { kartaId: k.id, licznik: true, kiedy: 0 });
 }
 
 // pasek dostaje 8 najnowszych wiadomości i wszystkie czekające „nieprzeczytane” (zmienia się między nimi)
-function wiadomosciNaPasek() {
-  const lista = wiadomosci.filter(w => !w.licznik || czekaNaPasku(w));
+function wiadomosciNaPasek(o) {
+  const lista = wiadomosci.filter(w => (!w.tylkoOkno || (o && w.tylkoOkno === o.id)) && (!w.licznik || czekaNaPasku(w)));
   return [...lista.slice(0, 8), ...lista.slice(8).filter(w => w.licznik)];
 }
 
@@ -1499,7 +1623,8 @@ function nazwaZrodla(k) {
 
 // ikona karty albo programu miga na pasku, aż ktoś ją otworzy; oglądana karta nie miga
 function migaj(k) {
-  if (aktywnaId === k.id && win && win.isVisible() && win.isFocused()) return;
+  const o = oknoKarty(k);
+  if (o.aktywnaId === k.id && zywe(o) && o.win.isVisible() && o.win.isFocused()) return;
   k.miga = true;
   wyslijStan();
 }
@@ -1590,16 +1715,16 @@ function kliknietoWiadomosc(id) {
   const w = wiadomosci.find(x => x.id === id);
   if (!w) return;
   if (w.akcja === 'aktualizacja') {
-    pokazOkno();
+    pokazOkno(obecne());
     pokazPanel('aktualizacja', { srodek: true });
   } else if (w.akcja === 'zaufanie' || w.akcja === 'urzadzenie' || w.akcja === 'ai') {
-    pokazOkno();
+    pokazOkno(obecne());
     pokazPanel(w.akcja, { srodek: true });
   } else if (w.plikId) {
     const p = pobrane.find(x => x.id === w.plikId);
     if (p) shell.openPath(p.sciezka);
   } else if (w.kartaId && (karty.has(w.kartaId) || programy.some(p => p.id === w.kartaId))) {
-    przejdzDo(w.kartaId);
+    przejdzDo(w.kartaId, true);
   }
   usunWiadomosc(id);
 }
@@ -1618,7 +1743,7 @@ function wyslijStan() {
   stanZaplanowany = setTimeout(() => {
     stanZaplanowany = null;
     zapiszSesje();
-    wyslij('stan', stan());
+    for (const o of okna) if (zywe(o)) wyslij('stan', stan(o), o);
     odswiezZasobnik();
     if (panelStan) wyslijDoPanelu();
   }, 16);
@@ -1643,9 +1768,10 @@ function sslKarty(k) {
   };
 }
 
-function stan() {
-  const a = karty.get(aktywnaId);
-  const programyStan = programy.filter(widoczny).map(p => {
+// stan paska jednego okna: programy z paska tylko w głównym, karty tego okna, w incognito bez AI
+function stan(o) {
+  const a = aktywnaKarta(o);
+  const programyStan = !o.glowne ? [] : programy.filter(widoczny).map(p => {
     const k = karty.get(p.id);
     return {
       id: p.id,
@@ -1679,35 +1805,37 @@ function stan() {
       bezpieczna: adres.startsWith('https:') && !a.blad,
       ssl: sslKarty(a),
       blad: !!a.blad,
-      przypinalna: !a.program && !a.nowa && !a.blad && /^https?:/i.test(a.adres || ''),
+      przypinalna: !o.incognito && !a.program && !a.nowa && !a.blad && /^https?:/i.test(a.adres || ''),
       tlumacz: tlumacz.stanDlaPaska(a)
     };
   }
-  const trwa = pobrane.filter(p => p.stan === 'trwa');
+  const widoczne = pobraneOkna(o);
+  const trwa = widoczne.filter(p => p.stan === 'trwa');
   return {
+    okno: { incognito: !!o.incognito, glowne: !!o.glowne },
     programy: programyStan,
-    karty: dodatkowe.map(id => {
+    karty: o.dodatkowe.filter(id => karty.has(id)).map(id => {
       const k = karty.get(id);
       return {
         id, tytul: k.tytul || k.adres || 'Nowa karta', ikonka: k.ikonka, laduje: k.laduje, adres: k.adres, odAI: !!k.odAI, uspiona: !!k.uspiona,
         licznik: k.licznik || 0, miga: !!k.miga
       };
     }),
-    ai: dostepAI.stan(),
+    ai: o.incognito ? null : dostepAI.stan(),
     aktywna,
     nieprzeczytane: sumaNieprzeczytanych(),
     pobieranie: {
       trwa: trwa.length,
       procent: trwa.length ? Math.round(trwa.reduce((s, p) => s + (p.procent || 0), 0) / trwa.length) : null,
-      ile: pobrane.length
+      ile: widoczne.length
     },
-    zamkniete: zamkniete.length,
+    zamkniete: o.incognito ? 0 : zamkniete.length,
     aktualizacjaGotowa: ['gotowa', 'dostepna'].includes(aktualizacje.stan().stan),
     motyw: ustawienia.motyw,
     motywNoc: nocMotywuTekst(),
     dodatkiPasek: przyciskiDodatkow(),
     wysokoscProgramow: poprawnaWysokoscProgramow(ustawienia.wysokoscProgramow),
-    wiadomosci: wiadomosciNaPasek().map(w => ({
+    wiadomosci: wiadomosciNaPasek(o).map(w => ({
       id: w.id,
       czas: w.czas,
       tekst: w.tekst,
@@ -1732,7 +1860,7 @@ function podepnij(k) {
   });
   wc.on('did-finish-load', () => {
     k.wczytanaO = Date.now(); // liczba z tytułu w pierwszych 30 s to stan wyjściowy (policzNieprzeczytane)
-    if (!k.program && !k.nowa && /^https?:/i.test(k.adres || '') && !ustawienia.podpowiedzPrzypinania) {
+    if (!k.program && !k.nowa && /^https?:/i.test(k.adres || '') && !ustawienia.podpowiedzPrzypinania && !oknoKarty(k).incognito) {
       ustawienia.podpowiedzPrzypinania = true;
       zapiszUstawienia();
       dodajWiadomosc('Ta strona może być zawsze pod ręką: kliknij „Dodaj” u góry, obok adresu', {}, 30 * 1000);
@@ -1754,7 +1882,7 @@ function podepnij(k) {
     const glownaRamka = e && typeof e.isMainFrame === 'boolean' ? e.isMainFrame : glowna;
     const tenSamDokument = e && typeof e.isSameDocument === 'boolean' ? e.isSameDocument : wMiejscu;
     if (!glownaRamka || tenSamDokument) return;
-    try { k.widok.setBackgroundColor(tloStrony(adres)); } catch { /* widok zamknięty */ }
+    try { k.widok.setBackgroundColor(tloStrony(adres, oknoKarty(k))); } catch { /* widok zamknięty */ }
   });
   wc.on('did-stop-loading', () => { k.laduje = false; wyslijStan(); });
 
@@ -1793,13 +1921,13 @@ function podepnij(k) {
       napiszMail(url);
       return;
     }
-    // z pustej nowej karty: adres programu przełącza na jego zakładkę
-    if (k.nowa) {
+    // z pustej nowej karty: adres programu przełącza na jego zakładkę (w głównym oknie; incognito zostaje u siebie)
+    if (k.nowa && !oknoKarty(k).incognito) {
       const p = programStartowy(url);
       if (p) {
         e.preventDefault();
-        przejdzDo(p.id);
-        zamknij(k.id);
+        przejdzDo(p.id, true);
+        if (moznaZamknacPusta(k)) zamknij(k.id);
       }
     }
   });
@@ -1817,12 +1945,12 @@ function podepnij(k) {
           icon: LINUX ? IKONA_OKNA_LINUX : IKONA,
           autoHideMenuBar: true,
           backgroundColor: TLO_WWW, // okienko strony (wydruk, logowanie): jak karta WWW
-          webPreferences: { partition: PARTYCJA, sandbox: true, contextIsolation: true, plugins: true }
+          webPreferences: { partition: oknoKarty(k).partycja, sandbox: true, contextIsolation: true, plugins: true }
         }
       };
     }
     if (!/^(https?|file|data):/i.test(url)) return { action: 'deny' };
-    nowaKarta(url, { aktywuj: disposition !== 'background-tab', po: k.program ? null : k.id });
+    nowaKarta(url, { aktywuj: disposition !== 'background-tab', po: k.program ? null : k.id, okno: oknoKarty(k) });
     return { action: 'deny' };
   });
 
@@ -1834,29 +1962,32 @@ function podepnij(k) {
       if (wejscie.type === 'keyDown' && wejscie.key === 'Escape' && !wejscie.control) okienko.close();
     });
     owc.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) nowaKarta(url);
+      if (/^https?:/i.test(url)) nowaKarta(url, { okno: oknoKarty(k) });
       return { action: 'deny' };
     });
   });
 
-  wc.on('context-menu', (e, p) => menuKontekstowe(wc, p, k, win));
+  wc.on('context-menu', (e, p) => menuKontekstowe(wc, p, k, oknoKarty(k).win));
   wc.on('before-input-event', (e, wejscie) => skrot(e, wejscie, wc));
 
   wc.on('found-in-page', (e, wynik) => {
-    if (k.id === aktywnaId) wyslij('szukaj-wynik', { biezacy: wynik.activeMatchOrdinal, wszystkie: wynik.matches });
+    const o = oknoKarty(k);
+    if (k.id === o.aktywnaId) wyslij('szukaj-wynik', { biezacy: wynik.activeMatchOrdinal, wszystkie: wynik.matches }, o);
   });
 
   wc.on('zoom-changed', (e, kierunek) => zmienPowiekszenie(k, kierunek === 'in' ? 1 : -1));
 
   wc.on('enter-html-full-screen', () => {
-    pelnyEkran = k.id;
-    win.setFullScreen(true);
-    ulozWidoki();
+    const o = oknoKarty(k);
+    o.pelnyEkran = k.id;
+    o.win.setFullScreen(true);
+    ulozWidoki(o);
   });
   wc.on('leave-html-full-screen', () => {
-    pelnyEkran = null;
-    win.setFullScreen(false);
-    ulozWidoki();
+    const o = oknoKarty(k);
+    o.pelnyEkran = null;
+    o.win.setFullScreen(false);
+    ulozWidoki(o);
   });
 }
 
@@ -1908,10 +2039,10 @@ function napiszMail(mailto) {
   // ten sam adres, który Afterlogic rejestruje jako obsługę linków mailto
   const adres = bezKoncowegoUkosnika(poczta.adres) + '/#mail-compose/to/' + encodeURIComponent(mailto);
   // Poczta schowana z paska: wiadomość pisze się w zwykłej karcie
-  if (!p) { nowaKarta(adres); return; }
+  if (!p) { nowaKarta(adres, { okno: zwykleOkno() }); return; }
   const k = kartaProgramu(p);
   laduj(k, adres);
-  aktywuj(k.id);
+  przejdzDo(k.id, true);
 }
 
 // ---------------------------------------------------------------- powiększenie, druk, szukanie
@@ -1932,7 +2063,7 @@ function drukuj(wc) {
 }
 
 function szukaj(tekst, { wstecz = false, nowe = false } = {}) {
-  const k = karty.get(aktywnaId);
+  const k = aktywnaKarta();
   if (!k) return;
   if (!tekst) {
     k.wc.stopFindInPage('clearSelection');
@@ -1944,7 +2075,7 @@ function szukaj(tekst, { wstecz = false, nowe = false } = {}) {
 }
 
 function zakonczSzukanie() {
-  const k = karty.get(aktywnaId);
+  const k = aktywnaKarta();
   if (k && k.szukanie) {
     k.wc.stopFindInPage('keepSelection');
     k.szukanie = false;
@@ -1957,23 +2088,29 @@ function zakonczSzukanie() {
 function skrot(e, w, zrodlo) {
   if (w.type !== 'keyDown') return;
   const ctrl = w.control || w.meta;
-  const k = karty.get(aktywnaId);
+  const oz = oknoDla(zrodlo);
+  if (oz) ustawBiezace(oz); // skrót dotyczy okna, w którym ktoś pisze
+  const o = obecne();
+  const k = aktywnaKarta(o);
   const kod = w.code;
   let ok = true;
 
-  if (ctrl && !w.shift && kod === 'KeyT') nowaKarta(null);
+  if (ctrl && !w.shift && kod === 'KeyT') nowaKarta(null, { okno: o });
   else if (ctrl && w.shift && kod === 'KeyT') otworzZamknieta();
+  else if (ctrl && !w.shift && kod === 'KeyN') noweOkno();
+  else if (ctrl && w.shift && kod === 'KeyN') noweOkno({ incognito: true });
+  else if (ctrl && w.shift && kod === 'KeyW') o.win.close();
   else if (ctrl && (kod === 'KeyW' || kod === 'F4')) { if (k && !k.program) zamknij(k.id); }
   else if ((ctrl && w.shift && kod === 'KeyR') || (ctrl && kod === 'F5') || (w.shift && kod === 'F5')) odswiez(k, true);
   else if ((ctrl && kod === 'KeyR') || (!ctrl && kod === 'F5')) odswiez(k, false);
-  else if ((ctrl && (kod === 'KeyL' || kod === 'KeyK')) || (w.alt && kod === 'KeyD') || kod === 'F6') { win.webContents.focus(); wyslij('fokus-adres', adresAktywnej()); }
-  else if (ctrl && kod === 'KeyF') { win.webContents.focus(); wyslij('szukaj-otworz'); }
-  else if (kod === 'F3') { win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: w.shift }); }
+  else if ((ctrl && (kod === 'KeyL' || kod === 'KeyK')) || (w.alt && kod === 'KeyD') || kod === 'F6') { o.win.webContents.focus(); wyslij('fokus-adres', adresAktywnej(o), o); }
+  else if (ctrl && kod === 'KeyF') { o.win.webContents.focus(); wyslij('szukaj-otworz', undefined, o); }
+  else if (kod === 'F3') { o.win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: w.shift }, o); }
   else if ((w.alt && kod === 'ArrowLeft') || kod === 'BrowserBack') { if (k) k.wc.navigationHistory.goBack(); }
   else if ((w.alt && kod === 'ArrowRight') || kod === 'BrowserForward') { if (k) k.wc.navigationHistory.goForward(); }
   else if (ctrl && (kod === 'Tab' || kod === 'PageDown' || kod === 'PageUp')) przelacz((w.shift && kod === 'Tab') || kod === 'PageUp' ? -1 : 1);
   else if (ctrl && !w.shift && /^Digit[1-9]$/.test(kod)) {
-    const lista = kolejnosc();
+    const lista = kolejnosc(o);
     const n = Number(kod.slice(5));
     const id = n === 9 ? lista[lista.length - 1] : lista[n - 1];
     if (id) przejdzDo(id);
@@ -1984,7 +2121,7 @@ function skrot(e, w, zrodlo) {
   else if (ctrl && kod === 'KeyP') { if (k) drukuj(k.wc); }
   else if (ctrl && kod === 'KeyJ') otworzFolderPobranych();
   else if ((ctrl && w.shift && kod === 'KeyI') || kod === 'F12') { if (k) k.wc.openDevTools({ mode: 'detach' }); }
-  else if (kod === 'F11') win.setFullScreen(!win.isFullScreen());
+  else if (kod === 'F11') o.win.setFullScreen(!o.win.isFullScreen());
   else if (skrotDodatku(w, zrodlo)) { /* okienko albo akcja dodatku */ }
   else ok = false;
 
@@ -2005,8 +2142,9 @@ function odswiez(k, bezPamieci) {
 }
 
 function otworzZamknieta() {
+  if (obecne().incognito) return; // w incognito nie ma czego przywracać (zob. zamknij)
   const url = zamkniete.pop();
-  if (url) nowaKarta(url);
+  if (url) nowaKarta(url, { okno: obecne() });
 }
 
 // ---------------------------------------------------------------- menu pod prawym przyciskiem
@@ -2020,6 +2158,7 @@ function menuKontekstowe(wc, p, k, okno) {
   const t = [];
   const sep = () => { if (t.length && t[t.length - 1].type !== 'separator') t.push({ type: 'separator' }); };
   const po = k && !k.program ? k.id : null;
+  const oz = k ? oknoKarty(k) : (oknoDla(wc) || obecne());
 
   if (p.misspelledWord) {
     for (const s of (p.dictionarySuggestions || []).slice(0, 5)) {
@@ -2036,7 +2175,10 @@ function menuKontekstowe(wc, p, k, okno) {
       t.push({ label: 'Napisz wiadomość', click: () => napiszMail(p.linkURL) });
       t.push({ label: 'Kopiuj adres e-mail', click: () => kopiujDoSchowka(decodeURIComponent(p.linkURL.replace(/^mailto:/i, '').split('?')[0])) });
     } else {
-      t.push({ label: 'Otwórz link w nowej karcie', click: () => nowaKarta(p.linkURL, { po }) });
+      t.push({ label: 'Otwórz link w nowej karcie', click: () => nowaKarta(p.linkURL, { po, okno: oz }) });
+      if (!oz.incognito && /^https?:/i.test(p.linkURL)) {
+        t.push({ label: 'Otwórz link w oknie incognito', click: () => noweOkno({ incognito: true, adres: p.linkURL }) });
+      }
       t.push({ label: 'Kopiuj adres linku', click: () => kopiujDoSchowka(p.linkURL) });
       t.push({ label: 'Pobierz plik z linku', click: () => wc.downloadURL(p.linkURL) });
     }
@@ -2046,7 +2188,7 @@ function menuKontekstowe(wc, p, k, okno) {
   if (p.mediaType === 'image' && p.srcURL) {
     t.push({ label: 'Kopiuj obraz', click: () => wc.copyImageAt(p.x, p.y) });
     t.push({ label: 'Zapisz obraz', click: () => wc.downloadURL(p.srcURL) });
-    if (/^https?:/i.test(p.srcURL)) t.push({ label: 'Otwórz obraz w nowej karcie', click: () => nowaKarta(p.srcURL, { po }) });
+    if (/^https?:/i.test(p.srcURL)) t.push({ label: 'Otwórz obraz w nowej karcie', click: () => nowaKarta(p.srcURL, { po, okno: oz }) });
     sep();
   }
 
@@ -2065,7 +2207,7 @@ function menuKontekstowe(wc, p, k, okno) {
     t.push({ label: 'Kopiuj', click: () => wc.copy() });
     t.push({
       label: `Szukaj w Google: „${skroc(tekst, 28)}”`,
-      click: () => nowaKarta('https://www.google.com/search?q=' + encodeURIComponent(tekst), { po })
+      click: () => nowaKarta('https://www.google.com/search?q=' + encodeURIComponent(tekst), { po, okno: oz })
     });
     // tłumaczenie zaznaczenia w okienku obok, bez zmiany strony
     if (k) t.push({ label: 'Przetłumacz zaznaczenie', click: () => tlumacz.przetlumaczZaznaczenie(k, tekst, kotwicaWStronie(k, p)) });
@@ -2089,7 +2231,7 @@ function menuKontekstowe(wc, p, k, okno) {
   sep();
   t.push({ label: 'Zbadaj element', click: () => wc.inspectElement(p.x, p.y) });
 
-  Menu.buildFromTemplate(t).popup({ window: okno || win });
+  Menu.buildFromTemplate(t).popup({ window: okno || rodzic() });
 }
 
 // miejsce kliknięcia w stronie przeliczone na współrzędne okna (dla okienek LivePL obok kursora)
@@ -2101,6 +2243,8 @@ function kotwicaWStronie(k, p) {
 // ---------------------------------------------------------------- pobieranie plików
 
 const pobrane = [];
+// okno zwykłe nie pokazuje plików pobranych w incognito
+const pobraneOkna = (o) => pobrane.filter(p => !p.incognito || (o && o.incognito));
 let licznikPobran = 1;
 
 // pobrane pliki trafiają prosto do folderu Pobrane, jak w każdej przeglądarce
@@ -2127,13 +2271,15 @@ function wolnaNazwa(folder, nazwa) {
   return sciezka;
 }
 
-function obslugaPobierania(ses) {
-  ses.on('will-download', (e, item) => {
+function obslugaPobierania(ses, { incognito = false } = {}) {
+  ses.on('will-download', (e, item, zWc) => {
     const folder = folderPobranych();
     fs.mkdirSync(folder, { recursive: true });
     const sciezka = wolnaNazwa(folder, bezpiecznaNazwa(item.getFilename()));
     item.setSavePath(sciezka);
-    const wpis = { id: licznikPobran++, nazwa: path.basename(sciezka), sciezka, stan: 'trwa', procent: 0, item };
+    // plik z incognito: na liście pobranych i na pasku tylko w oknie incognito
+    const oz = oknoDla(zWc);
+    const wpis = { id: licznikPobran++, nazwa: path.basename(sciezka), sciezka, stan: 'trwa', procent: 0, item, incognito };
     pobrane.unshift(wpis);
     if (pobrane.length > 30) pobrane.pop();
     let ostatnio = 0;
@@ -2149,13 +2295,14 @@ function obslugaPobierania(ses) {
       wpis.procent = 100;
       wpis.item = null;
       wyslijStan();
+      const doOkna = zywe(oz) ? oz : obecne();
       if (wpis.stan === 'gotowe') {
-        wyslij('pobrano', { id: wpis.id, nazwa: wpis.nazwa });
-        dodajWiadomosc(`Pobrano: ${wpis.nazwa}`, { plikId: wpis.id });
+        wyslij('pobrano', { id: wpis.id, nazwa: wpis.nazwa }, doOkna);
+        dodajWiadomosc(`Pobrano: ${wpis.nazwa}`, { plikId: wpis.id, ...(incognito && zywe(oz) ? { tylkoOkno: oz.id } : {}) });
         // pobrany dodatek LivePL (np. ze strony app.livepl.eu): od razu okienko „Zainstalować?”; bez zgody nic się nie dzieje
         if (dodatki.czyPlikDodatku(wpis.nazwa)) zainstalujDodatek(wpis.sciezka);
       }
-      if (wpis.stan === 'blad') wyslij('pobrano', { id: wpis.id, nazwa: wpis.nazwa, blad: true });
+      if (wpis.stan === 'blad') wyslij('pobrano', { id: wpis.id, nazwa: wpis.nazwa, blad: true }, doOkna);
     });
     wyslijStan();
   });
@@ -2243,7 +2390,8 @@ function nastepnaZgoda() {
   if (!z) return;
   const k = z.wc && !z.wc.isDestroyed() ? kartaDla(z.wc) : null;
   // karta w tle albo schowane okno: bez pytania i bez zapamiętania (strona może zapytać, gdy ją otworzysz)
-  if (!k || aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) {
+  const o = k ? oknoKarty(k) : null;
+  if (!k || o.aktywnaId !== k.id || !zywe(o) || !o.win.isVisible()) {
     z.rozstrzygnij(null);
     nastepnaZgoda();
     return;
@@ -2251,7 +2399,7 @@ function nastepnaZgoda() {
   biezacaZgoda = z;
   const b = k.widok.getBounds();
   const { rozstrzygnij, wc, odbierz, ...dane } = z;
-  pokazPanel(z.typ ? 'sprzet' : 'zgoda', { lewo: b.x + 12, gora: b.y + 12 }, { zgoda: dane });
+  pokazPanel(z.typ ? 'sprzet' : 'zgoda', { lewo: b.x + 12, gora: b.y + 12 }, { zgoda: dane, okno: o });
 }
 
 // odpowiedź: 'zawsze' | 'teraz' | 'nie' | null (okienko zamknięte bez wyboru) albo dla urządzeń { urzadzenie, na }
@@ -2415,7 +2563,9 @@ function uprawnienia(ses) {
     const stan = klucze.map(x => zgoda(host, x, k));
     if (stan.some(x => x === false)) return cb(false);
     if (stan.every(x => x === true)) return cb(true);
-    zapytajOZgode({ wc, host, klucze }).then(odp => {
+    zapytajOZgode({ wc, host, klucze }).then(odpowiedz => {
+      // incognito niczego nie zapisuje na stałe: „Zawsze” działa jak „Tylko teraz”
+      const odp = odpowiedz === 'zawsze' && k && oknoKarty(k).incognito ? 'teraz' : odpowiedz;
       if (odp === 'zawsze') {
         for (const x of klucze) zapiszZgode(host, x, true);
       } else if (odp === 'teraz' && k && karty.has(k.id)) {
@@ -2423,7 +2573,7 @@ function uprawnienia(ses) {
         for (const x of klucze) k.zgodyTeraz.add(host + '|' + x);
       } else if (odp === 'nie') {
         for (const x of klucze) {
-          if (x === 'powiadomienia') zapiszZgode(host, x, false);
+          if (x === 'powiadomienia' && !(k && oknoKarty(k).incognito)) zapiszZgode(host, x, false);
           else decyzje.set(host + '|' + x, false);
         }
       }
@@ -2466,7 +2616,7 @@ async function wybierzEkran(zadanie, callback) {
   }
   wyborOtwarty = true;
   const okno = new BrowserWindow({
-    parent: win,
+    parent: rodzic(),
     modal: true,
     width: 780,
     height: 580,
@@ -2522,6 +2672,7 @@ let panelStan = null;
 let panelNr = 0;
 let panelZamkniety = 0;
 let panelOstatni = null;
+let panelOkno = null; // okno, w którym panel jest teraz (panel jest jeden i przechodzi do okna, w którym go otwarto)
 
 function utworzPanel() {
   panel = new WebContentsView({
@@ -2549,7 +2700,8 @@ function utworzPanel() {
 }
 
 function danePanelu() {
-  const k = karty.get(aktywnaId);
+  const o = zywe(panelOkno) ? panelOkno : obecne();
+  const k = aktywnaKarta(o);
   const adres = k && !k.nowa ? (k.blad ? k.blad.url : k.adres) : '';
   const kp = panelStan.kartaId ? karty.get(panelStan.kartaId) : null;
   let nazwa = '';
@@ -2561,7 +2713,8 @@ function danePanelu() {
     host: hostZ(adres),
     adres,
     zewnetrzny: /^https?:/i.test(adres),
-    zamkniete: zamkniete.length,
+    zamkniete: o.incognito ? 0 : zamkniete.length,
+    incognito: !!o.incognito,
     zoom: k ? Math.round(k.wc.getZoomFactor() * 100) : 100,
     chowaj: ustawienia.chowajDoZasobnika,
     autostart: czyAutostart(),
@@ -2569,7 +2722,7 @@ function danePanelu() {
     silnik: process.versions.chrome,
     certOsobisty: certOsobisty.ostatniaLista(),
     zaufanie: zaufanie.ostatniStan(),
-    moznaPrzypiac: !!(k && !k.program && !k.nowa && /^https?:/i.test(k.adres || '')),
+    moznaPrzypiac: !!(k && !o.incognito && !k.program && !k.nowa && /^https?:/i.test(k.adres || '')),
     wlasneStrony: programy.filter(p => p.wlasny).map(p => ({
       id: p.id, nazwa: p.nazwa, adres: p.adres,
       ikonka: ikonkaWlasnej(p, karty.get(p.id))
@@ -2629,13 +2782,18 @@ function danePanelu() {
     paneleDodatkow: paneleDodatkow(),
     folderPobranych: folderPobranych(),
     folderDanych: app.getPath('userData'),
-    pobrane: pobrane.slice(0, 12).map(p => ({ id: p.id, nazwa: p.nazwa, stan: p.stan, procent: p.procent || 0 })),
+    pobrane: pobraneOkna(o).slice(0, 12).map(p => ({ id: p.id, nazwa: p.nazwa, stan: p.stan, procent: p.procent || 0 })),
     ai: dostepAI.danePanelu(),
     wyjatkiCertyfikatow: wyjatki.lista(),
     dns: { tryb: bezpiecznyDns.tryb(ustawienia), dostawcy: bezpiecznyDns.dostawcy() },
     tlumacz: ['menu', 'tlumacz', 'tlumaczenie'].includes(panelStan.rodzaj) ? tlumacz.danePanelu(k) : null,
     tlumaczenie: panelStan.tlumaczenie || null,
-    karta: kp ? { id: kp.id, adres: kp.blad ? kp.blad.url : kp.adres, nowa: !!kp.nowa, inne: dodatkowe.length > 1, przypinalna: !kp.nowa && /^https?:/i.test(kp.adres || '') } : null
+    karta: kp ? {
+      id: kp.id, adres: kp.blad ? kp.blad.url : kp.adres, nowa: !!kp.nowa, inne: oknoKarty(kp).dodatkowe.length > 1,
+      przypinalna: !oknoKarty(kp).incognito && !kp.nowa && /^https?:/i.test(kp.adres || ''),
+      // „Przenieś do nowego okna”: nie dla jedynej karty okna, które bez niej by się zamknęło
+      doOkna: !kp.program && (oknoKarty(kp).glowne || oknoKarty(kp).dodatkowe.length > 1)
+    } : null
   };
 }
 
@@ -2651,8 +2809,15 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
   if (!pytanie && panelOstatni === rodzaj && Date.now() - panelZamkniety < 350 && !dodatki.kartaId && !dodatki.otworz) return;
   if (!panel) utworzPanel();
   if (rodzaj === 'aktualizacja') aktualizacjaCzeka = false;
-  panelStan = { rodzaj, kotwica, wys: 0, nr: ++panelNr, otwartyO: Date.now(), ...dodatki };
-  win.contentView.addChildView(panel);
+  const { okno, ...reszta } = dodatki;
+  const o = zywe(okno) ? okno : obecne();
+  if (!zywe(o)) return;
+  if (panelOkno !== o && zywe(panelOkno)) {
+    try { panelOkno.win.contentView.removeChildView(panel); } catch { /* panel nie był w tym oknie */ }
+  }
+  panelOkno = o;
+  panelStan = { rodzaj, kotwica, wys: 0, nr: ++panelNr, otwartyO: Date.now(), ...reszta };
+  o.win.contentView.addChildView(panel);
   ulozPanel();
   panel.setVisible(true);
   wyslijDoPanelu();
@@ -2664,8 +2829,8 @@ function pokazPanel(rodzaj, kotwica, dodatki = {}) {
 const oknoSzerokie = (rodzaj) => rodzaj === 'wtyczki' || rodzaj === 'hasla-sprawdzanie';
 
 function ulozPanel() {
-  if (!panel || !panelStan || !win || win.isDestroyed()) return;
-  const [w, h] = win.getContentSize();
+  if (!panel || !panelStan || !zywe(panelOkno)) return;
+  const [w, h] = panelOkno.win.getContentSize();
   const szerokie = oknoSzerokie(panelStan.rodzaj);
   const wys = Math.max(48, Math.min(sk(panelStan.wys || 320), szerokie ? Math.round(h * 0.86) : h - 16));
   const SZER = szerokie ? Math.round(Math.min(w - 16, Math.max(sk(560), w / 3))) : szerPanelu();
@@ -2704,7 +2869,7 @@ function schowajPanel(oddajFokus) {
   panelStan = null;
   panel.setVisible(false);
   if (oddajFokus) {
-    const k = karty.get(aktywnaId);
+    const k = aktywnaKarta(zywe(panelOkno) ? panelOkno : obecne());
     if (k && !k.nowa) k.wc.focus();
   }
   pokazCzekajacaAktualizacje();
@@ -2718,6 +2883,7 @@ ipcMain.on('panel:wysokosc', (e, h) => {
 
 ipcMain.on('panel:akcja', (e, nazwa, arg) => {
   if (!panel || e.sender !== panel.webContents) return;
+  if (zywe(panelOkno)) ustawBiezace(panelOkno); // akcja dotyczy okna, w którym był panel
   akcjaPanelu(String(nazwa), arg);
 });
 
@@ -2730,7 +2896,7 @@ function otworzOknoLicencji() {
     return;
   }
   oknoLicencji = new BrowserWindow({
-    parent: win,
+    parent: rodzic(),
     width: 680,
     height: 460,
     minWidth: 460,
@@ -2782,7 +2948,7 @@ function akcjaPanelu(nazwa, arg) {
     schowajPanel(false);
     return;
   }
-  const k = karty.get(aktywnaId);
+  const k = aktywnaKarta();
   const kp = typeof arg === 'string' ? karty.get(arg) : null;
   // tłumacz stron: okienko tłumacza, ustawienia i tłumaczenie zaznaczenia
   if (nazwa === 'tlumacz-kopiuj') {
@@ -2800,10 +2966,12 @@ function akcjaPanelu(nazwa, arg) {
   const zOknaWtyczek = !!panelStan && panelStan.rodzaj === 'wtyczki';
   if (!ZOSTAW_OTWARTY.includes(nazwa)) schowajPanel(!['szukaj', 'nowa'].includes(nazwa));
   switch (nazwa) {
-    case 'nowa': nowaKarta(null); break;
+    case 'nowa': nowaKarta(null, { okno: obecne() }); break;
+    case 'nowe-okno': noweOkno(); break;
+    case 'nowe-okno-incognito': noweOkno({ incognito: true }); break;
     case 'przywroc': otworzZamknieta(); break;
     case 'drukuj': if (k) drukuj(k.wc); break;
-    case 'szukaj': win.webContents.focus(); wyslij('szukaj-otworz'); break;
+    case 'szukaj': obecne().win.webContents.focus(); wyslij('szukaj-otworz'); break;
     case 'zoom-': zmienPowiekszenie(k, -1); break;
     case 'zoom+': zmienPowiekszenie(k, 1); break;
     case 'zoom0': zmienPowiekszenie(k, 0); break;
@@ -2889,7 +3057,7 @@ function akcjaPanelu(nazwa, arg) {
       break;
     case 'cert-win-eksport': {
       const nazwaPliku = String(arg.nazwa || 'certyfikat').replace(/[^\p{L}\p{N} ._-]+/gu, '-').slice(0, 60) + '.cer';
-      dialog.showSaveDialog(win, { title: 'Zapisz certyfikat', defaultPath: path.join(folderPobranych(), nazwaPliku), filters: [{ name: 'Certyfikat', extensions: ['cer'] }] })
+      dialog.showSaveDialog(rodzic(), { title: 'Zapisz certyfikat', defaultPath: path.join(folderPobranych(), nazwaPliku), filters: [{ name: 'Certyfikat', extensions: ['cer'] }] })
         .then((w) => {
           if (w.canceled || !w.filePath) return;
           certWin.zapiszDoPliku(arg.odcisk, arg.magazyn, w.filePath);
@@ -2904,7 +3072,7 @@ function akcjaPanelu(nazwa, arg) {
     case 'cert-win-menedzer':
       shell.openPath(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'certmgr.msc'));
       break;
-    case 'przypnij': przypnijKarte(aktywnaId); break;
+    case 'przypnij': przypnijKarte(obecne().aktywnaId); break;
     case 'karta-przypnij': if (kp) przypnijKarte(kp.id); break;
     case 'program-odepnij':
     case 'strona-usun':
@@ -2981,7 +3149,7 @@ function akcjaPanelu(nazwa, arg) {
       if (!w) break;
       ustawienia.wtyczki = { ...(ustawienia.wtyczki || {}), [w.id]: !w.wlaczona };
       zapiszUstawienia();
-      const ka = karty.get(aktywnaId);
+      const ka = aktywnaKarta();
       if (!w.wlaczona && ka && !ka.nowa) wtyczki.zastosuj(ka.wc, w.id);
       wyslijDoPanelu();
       break;
@@ -3037,7 +3205,8 @@ function akcjaPanelu(nazwa, arg) {
       break;
     }
     case 'karta-zamknij': if (kp) zamknij(kp.id); break;
-    case 'karta-zamknij-inne': if (kp) dodatkowe.filter(x => x !== kp.id).forEach(zamknij); break;
+    case 'karta-zamknij-inne': if (kp) oknoKarty(kp).dodatkowe.filter(x => x !== kp.id).forEach(zamknij); break;
+    case 'karta-do-okna': if (kp) przeniesDoNowegoOkna(kp.id); break;
   }
   if (ZOSTAW_OTWARTY.includes(nazwa)) setTimeout(wyslijDoPanelu, 50);
 }
@@ -3064,12 +3233,17 @@ function ustawAutostart(wl) {
   else app.setLoginItemSettings({ openAtLogin: wl, path: process.execPath, args: argumentyAutostartu() });
 }
 
-function pokazOkno() {
-  if (!win || win.isDestroyed()) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  const k = karty.get(aktywnaId);
+// okno na wierzch (bez argumentu główne: ikona przy zegarze, Dock, drugie uruchomienie LivePL)
+function pokazOkno(o = glowne) {
+  if (!zywe(o)) o = glowne;
+  if (!zywe(o)) return;
+  if (o.win.isMinimized()) o.win.restore();
+  // start w tle (autostart): okna z poprzedniego razu czekały schowane, pokazują się razem z głównym
+  if (o.glowne) for (const x of okna) if (!x.glowne && zywe(x) && !x.win.isVisible()) x.win.showInactive();
+  o.win.show();
+  o.win.focus();
+  ustawBiezace(o);
+  const k = aktywnaKarta(o);
   if (k && !k.nowa) k.wc.focus();
 }
 
@@ -3080,7 +3254,8 @@ let aktualizacjaCzeka = false;
 let czekajacaAktualizacja = null;
 function zaproponujAktualizacje(s) {
   if (panelStan && panelStan.rodzaj === 'aktualizacja') return wyslijDoPanelu();
-  if (panelStan || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) {
+  const o = obecne();
+  if (panelStan || !zywe(o) || !o.win.isVisible() || o.win.isMinimized()) {
     usunWiadomosci(w => w.akcja === 'aktualizacja');
     dodajWiadomosc(s.stan === 'gotowa'
       ? `Nowa wersja LivePL ${s.wersja} jest pobrana. Kliknij, żeby uruchomić ponownie`
@@ -3097,7 +3272,8 @@ function pokazCzekajacaAktualizacje() {
   if (!aktualizacjaCzeka) return;
   clearTimeout(czekajacaAktualizacja);
   czekajacaAktualizacja = setTimeout(() => {
-    if (!aktualizacjaCzeka || panelStan || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) return;
+    const o = obecne();
+    if (!aktualizacjaCzeka || panelStan || !zywe(o) || !o.win.isVisible() || o.win.isMinimized() || !o.win.isFocused()) return;
     aktualizacjaCzeka = false;
     if (!['dostepna', 'gotowa'].includes(aktualizacje.stan().stan)) return;
     usunWiadomosci(w => w.akcja === 'aktualizacja');
@@ -3152,7 +3328,7 @@ function pilnujGrafiki() {
   clearInterval(strazGrafiki);
   setTimeout(() => { if (process.env.LIVEPL_TEST_BEZ_GRAFIKI || jestProcesGrafiki()) grafikaBylaZywa = true; }, 3000);
   strazGrafiki = setInterval(() => {
-    if (wychodzimy || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    if (wychodzimy || !widoczneOkno()) return;
     if (jestProcesGrafiki()) { bezGrafiki = 0; grafikaBylaZywa = true; return; }
     if (!grafikaBylaZywa || ++bezGrafiki < 2) return;
     bezGrafiki = 0;
@@ -3173,7 +3349,7 @@ function sprawdzGrafike() {
   naprawaZaplanowana = null;
   if (wychodzimy || jestProcesGrafiki()) return;
   // schowane okno nic nie rysuje, więc Chromium mógł jeszcze nie wznowić grafiki: sprawdzimy po pokazaniu
-  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) { naprawaCzekaNaOkno = true; return; }
+  if (!widoczneOkno()) { naprawaCzekaNaOkno = true; return; }
   naprawObraz(brakPamieciKomputera());
 }
 
@@ -3261,12 +3437,12 @@ async function oknoBrakuPamieci() {
 }
 
 // pasek (powłoka) padł: bez niego okno jest puste, więc wczytujemy go od nowa; karty działają dalej
-function poAwariiPaska(e, szczegoly) {
-  if (wychodzimy || szczegoly.reason === 'clean-exit' || !win || win.isDestroyed()) return;
+function poAwariiPaska(o, szczegoly) {
+  if (wychodzimy || szczegoly.reason === 'clean-exit' || !zywe(o)) return;
   if (Date.now() - ostatniRestartPaska < 60000) { naprawObraz(brakPamieciKomputera()); return; }
   ostatniRestartPaska = Date.now();
-  if (skalaUI !== 1) win.webContents.once('did-finish-load', zastosujSkaleUI);
-  win.webContents.reload();
+  if (skalaUI !== 1) o.win.webContents.once('did-finish-load', zastosujSkaleUI);
+  o.win.webContents.reload();
   if (brakPamieciKomputera() === true) naprawObraz(true);
 }
 
@@ -3279,7 +3455,8 @@ let menuZasobnika = null;
 // (Karol, 7.12: „dolne ikony też powinny być wliczane … a nie tylko górne dodane”)
 function sumaNieprzeczytanych() {
   const licz = (id) => (karty.get(id) || {}).licznik || 0;
-  return programy.reduce((s, p) => s + licz(p.id), 0) + dodatkowe.reduce((s, id) => s + licz(id), 0);
+  return programy.reduce((s, p) => s + licz(p.id), 0) +
+    okna.filter(o => !o.incognito).reduce((s, o) => s + o.dodatkowe.reduce((t, id) => t + licz(id), 0), 0);
 }
 
 function odswiezZasobnik() {
@@ -3300,7 +3477,9 @@ function odswiezZasobnik() {
   if (klucz === ostatnieMenuZasobnika) return;
   ostatnieMenuZasobnika = klucz;
   menuZasobnika = Menu.buildFromTemplate([
-    { label: 'Otwórz LivePL', click: pokazOkno },
+    { label: 'Otwórz LivePL', click: () => pokazOkno() },
+    { label: 'Nowe okno', click: () => noweOkno() },
+    { label: 'Nowe okno incognito', click: () => noweOkno({ incognito: true }) },
     { type: 'separator' },
     ...programy.filter(widoczny).map(p => {
       const ile = (karty.get(p.id) || {}).licznik || 0;
@@ -3322,15 +3501,20 @@ let ostatniDock = '';
 function odswiezDock() {
   if (!app.dock) return;
   const suma = sumaNieprzeczytanych();
-  const klucz = suma + '#' + aktywnaId + '#' + programy.filter(widoczny).map(p => p.id + ':' + ((karty.get(p.id) || {}).licznik || 0)).join('|');
+  const klucz = suma + '#' + (glowne && glowne.aktywnaId) + '#' + programy.filter(widoczny).map(p => p.id + ':' + ((karty.get(p.id) || {}).licznik || 0)).join('|');
   if (klucz === ostatniDock) return;
   ostatniDock = klucz;
   app.dock.setBadge(suma ? (suma > 99 ? '99+' : String(suma)) : '');
   Menu.setApplicationMenu(menuMaca());
-  app.dock.setMenu(Menu.buildFromTemplate(programy.filter(widoczny).map(p => {
-    const ile = (karty.get(p.id) || {}).licznik || 0;
-    return { label: ile ? `${p.nazwa} (${ile})` : p.nazwa, click: () => { pokazOkno(); przejdzDo(p.id); } };
-  })));
+  app.dock.setMenu(Menu.buildFromTemplate([
+    { label: 'Nowe okno', click: () => noweOkno() },
+    { label: 'Nowe okno incognito', click: () => noweOkno({ incognito: true }) },
+    { type: 'separator' },
+    ...programy.filter(widoczny).map(p => {
+      const ile = (karty.get(p.id) || {}).licznik || 0;
+      return { label: ile ? `${p.nazwa} (${ile})` : p.nazwa, click: () => { pokazOkno(); przejdzDo(p.id); } };
+    })
+  ]));
 }
 
 // Pasek zadań i zasobnik mają w Windows własny tryb („tryb systemu”),
@@ -3346,7 +3530,7 @@ function ustawIkony(ciemny) {
   if (!WIN) return;
   IKONA = ciemny ? IKONA_CIEMNA : IKONA_JASNA;
   const obraz = nativeImage.createFromPath(IKONA);
-  if (win && !win.isDestroyed()) win.setIcon(obraz);
+  for (const o of okna) if (zywe(o)) o.win.setIcon(obraz);
   if (tray) tray.setImage(obraz);
   odswiezSkrot();
 }
@@ -3454,29 +3638,90 @@ function naKtorymsEkranie(b) {
 }
 
 function zapamietajOkno() {
-  if (!win || win.isDestroyed() || win.isFullScreen()) return;
+  if (!zywe(glowne) || win.isFullScreen()) return;
   ustawienia.okno = { ...win.getNormalBounds(), zmaksymalizowane: win.isMaximized() };
   zapiszUstawienia();
 }
 
-function utworzOkno() {
-  const kol = kolory();
-  const o = ustawienia.okno && naKtorymsEkranie(ustawienia.okno) ? ustawienia.okno : null;
-  win = new BrowserWindow({
-    width: o ? o.width : 1440,
-    height: o ? o.height : 920,
-    x: o ? o.x : undefined,
-    y: o ? o.y : undefined,
+// nowe okno przesunięte względem tego, w którym ktoś jest (jak w Chrome), albo w miejscu z zapisu sesji
+function miejsceNowegoOkna(granice) {
+  if (granice && Number.isFinite(granice.x) && naKtorymsEkranie(granice)) return granice;
+  const z = obecne();
+  if (!zywe(z)) return null;
+  const b = z.win.getNormalBounds();
+  const p = { x: b.x + 32, y: b.y + 32, width: b.width, height: b.height };
+  // kolejne nowe okno nie przykrywa dokładnie poprzedniego: schodkami w dół i w prawo
+  const zajete = (q) => okna.some(o => zywe(o) && o.win.isVisible() && !o.win.isMaximized() &&
+    Math.abs(o.win.getNormalBounds().x - q.x) < 8 && Math.abs(o.win.getNormalBounds().y - q.y) < 8);
+  for (let i = 0; i < 10 && zajete(p); i++) { p.x += 32; p.y += 32; }
+  return naKtorymsEkranie(p) ? p : { ...b };
+}
+
+// ---------------------------------------------------------------- incognito
+// Osobna sesja w pamięci (bez „persist:”): ciasteczka, logowania i dane stron giną po zamknięciu ostatniego okna
+// incognito. Kolejne okna incognito otwarte w tym czasie dzielą tę sesję (jak w Chrome), a następne
+// incognito po zamknięciu wszystkich zaczyna od zera, z nową nazwą sesji.
+let nrIncognito = 0;
+let partycjaInc = null;
+
+function partycjaIncognito() {
+  if (!partycjaInc) {
+    partycjaInc = 'livepl-incognito-' + (++nrIncognito);
+    przygotujSesje(session.fromPartition(partycjaInc), { incognito: true });
+  }
+  return partycjaInc;
+}
+
+function koniecIncognito() {
+  if (!partycjaInc) return;
+  const ses = session.fromPartition(partycjaInc);
+  partycjaInc = null;
+  ses.clearStorageData().catch(() => {});
+  ses.clearCache().catch(() => {});
+  try { ses.clearAuthCache().catch(() => {}); } catch { /* starszy Electron */ }
+  // pobrane w incognito pliki zostają w folderze, ale znikają z listy pobranych
+  for (let i = pobrane.length - 1; i >= 0; i--) if (pobrane[i].incognito) pobrane.splice(i, 1);
+}
+
+// Sesja stron: słowniki, tłumacz, pytania o zgody, urządzenia, pobieranie, certyfikaty urzędu LivePL.
+// Incognito bez wtyczek (Rozszerzenia Chrome) i bez zapisywania haseł; zgody „Zawsze” działają tam tylko do zamknięcia karty.
+function przygotujSesje(ses, { incognito = false } = {}) {
+  try { ses.setSpellCheckerLanguages(['pl', 'en-US']); } catch { /* słowniki dociągną się później */ }
+  // tłumacz stron: osobny skrypt w odizolowanym świecie każdej strony (obok preload-strona.js)
+  ses.registerPreloadScript({ type: 'frame', id: 'livepl-tlumacz', filePath: path.join(__dirname, 'preload-tlumacz.js') });
+  uprawnienia(ses);
+  urzadzeniaStron(ses);
+  obslugaPobierania(ses, { incognito });
+  naszeCA.wlacz(ses);
+}
+
+// ---------------------------------------------------------------- okna
+
+function utworzOkno({ incognito = false, granice = null, pokaz = true } = {}) {
+  const czyGlowne = !glowne;
+  const o = {
+    id: licznikOkien++, win: null, dodatkowe: [], aktywnaId: null, pelnyEkran: null,
+    incognito: !!incognito, glowne: czyGlowne, partycja: incognito ? partycjaIncognito() : PARTYCJA
+  };
+  const kol = koloryOkna(o);
+  const m = czyGlowne
+    ? (ustawienia.okno && naKtorymsEkranie(ustawienia.okno) ? ustawienia.okno : null)
+    : miejsceNowegoOkna(granice);
+  const w = new BrowserWindow({
+    width: m ? m.width : 1440,
+    height: m ? m.height : 920,
+    x: m ? m.x : undefined,
+    y: m ? m.y : undefined,
     minWidth: 760,
     minHeight: 480,
     show: false,
-    title: 'LivePL',
+    title: incognito ? 'LivePL – incognito' : 'LivePL',
     icon: LINUX ? IKONA_OKNA_LINUX : IKONA,
     backgroundColor: kol.tlo,
     titleBarStyle: 'hidden',
     ...(MAC
       ? { trafficLightPosition: PRZYCISKI_MACA }
-      : { titleBarOverlay: { color: kol.tlo, symbolColor: kol.symbole, height: WYSOKOSC_PRZYCISKOW_OKNA } }),
+      : { titleBarOverlay: { color: kol.tlo, symbolColor: kol.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) } }),
     webPreferences: {
       preload: path.join(__dirname, 'preload-powloka.js'),
       contextIsolation: true,
@@ -3484,110 +3729,235 @@ function utworzOkno() {
       spellcheck: false
     }
   });
-  if (o && o.zmaksymalizowane) win.maximize();
+  o.win = w;
+  okna.push(o);
+  if (czyGlowne) {
+    glowne = o;
+    win = w;
+    ustawBiezace(o);
+  }
+  if (m && m.zmaksymalizowane) w.maximize();
 
-  win.loadFile(path.join(UI, 'powloka.html'));
-  skalaUI = Math.max(1, Math.min(2, Number(ustawienia.skalaUI) || 1));
-  if (skalaUI !== 1) win.webContents.once('did-finish-load', zastosujSkaleUI);
-  win.once('ready-to-show', () => {
-    if (!STARTUJ_W_TLE) win.show();
+  // incognito od pierwszej klatki w swoich kolorach (pasek czyta to z adresu, zanim przyjdzie stan)
+  w.loadFile(path.join(UI, 'powloka.html'), incognito ? { query: { incognito: '1' } } : {});
+  if (czyGlowne) skalaUI = Math.max(1, Math.min(2, Number(ustawienia.skalaUI) || 1));
+  if (skalaUI !== 1) w.webContents.once('did-finish-load', zastosujSkaleUI);
+  w.once('ready-to-show', () => {
+    if (pokaz && !(czyGlowne && STARTUJ_W_TLE)) w.show();
   });
-  win.on('show', poPokazaniuOkna);
-  win.on('restore', poPokazaniuOkna);
-  win.webContents.on('render-process-gone', poAwariiPaska);
+  w.on('show', poPokazaniuOkna);
+  w.on('restore', poPokazaniuOkna);
+  w.webContents.on('render-process-gone', (e, szczegoly) => poAwariiPaska(o, szczegoly));
 
   for (const z of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) {
-    win.on(z, ulozWidoki);
+    w.on(z, () => ulozWidoki(o));
   }
-  win.on('resize', () => schowajPanel(false));
-  win.on('blur', () => {
-    if (!process.env.LIVEPL_PANEL_TEST) schowajPanel(false);
+  w.on('resize', () => { if (panelOkno === o) schowajPanel(false); });
+  w.on('blur', () => {
+    if (panelOkno === o && !process.env.LIVEPL_PANEL_TEST) schowajPanel(false);
     // strażnik schowka: wyjście z LivePL (np. do okna Uruchom), a schowek zmienił się w LivePL i nikt go nie sprawdził
-    const k = karty.get(aktywnaId);
+    const k = aktywnaKarta(o);
     if (k && !k.nowa) {
       skrotSchowka().then((s) => { if (s !== null && s !== schowekPrzyWejsciu) sprawdzSchowek(k.wc, { przyWyjsciu: true }); });
     }
   });
-  win.on('leave-full-screen', () => {
-    const k = pelnyEkran && karty.get(pelnyEkran);
-    pelnyEkran = null;
-    ulozWidoki();
+  w.on('leave-full-screen', () => {
+    const k = o.pelnyEkran && karty.get(o.pelnyEkran);
+    o.pelnyEkran = null;
+    ulozWidoki(o);
     if (k) k.wc.executeJavaScript('document.fullscreenElement && document.exitFullscreen()', true).catch(() => {});
   });
-  win.on('resized', zapamietajOkno);
-  win.on('moved', zapamietajOkno);
-  win.on('maximize', zapamietajOkno);
-  win.on('unmaximize', zapamietajOkno);
+  // miejsce na ekranie: główne w ustawieniach (jak dotąd), pozostałe w zapisie sesji
+  for (const z of ['resized', 'moved', 'maximize', 'unmaximize']) {
+    w.on(z, czyGlowne ? zapamietajOkno : zapiszSesje);
+  }
 
-  win.on('focus', () => {
-    const k = karty.get(aktywnaId);
+  w.on('focus', () => {
+    ustawBiezace(o);
+    const k = aktywnaKarta(o);
     if (k && k.miga) { k.miga = false; wyslijStan(); }
-    if (k && !k.nowa && !win.webContents.isFocused()) k.wc.focus();
+    if (k && !k.nowa && !w.webContents.isFocused()) k.wc.focus();
     skrotSchowka().then((s) => { schowekPrzyWejsciu = s; });
     pokazCzekajaceOstrzezenie();
     pokazCzekajacaAktualizacje();
   });
 
-  win.on('close', (e) => {
+  w.on('close', (e) => {
+    if (!czyGlowne) {
+      // ostatnie widoczne okno (bez chowania przy zegarze): LivePL kończy się tak jak z głównego okna,
+      // a to okno z kartami trafia do sesji i wróci przy następnym starcie
+      if (!wychodzimy && !MAC && !o.incognito && !ustawienia.chowajDoZasobnika &&
+          !okna.some(x => x !== o && zywe(x) && x.win.isVisible())) {
+        e.preventDefault();
+        zakoncz();
+        return;
+      }
+      // dodatkowe okno zamyka się razem ze swoimi kartami; panel zostaje dla innych okien
+      if (panelOkno === o) {
+        schowajPanel(false);
+        try { w.contentView.removeChildView(panel); } catch { /* panelu tu nie było */ }
+        panelOkno = null;
+      }
+      return;
+    }
     zapamietajOkno();
     if (!wychodzimy && MAC) {
       // jak w programach Maca: czerwony przycisk chowa okno, LivePL działa dalej (ikona w Docku je przywraca)
       e.preventDefault();
-      if (win.isFullScreen()) {
-        win.once('leave-full-screen', () => win.hide());
-        win.setFullScreen(false);
-      } else win.hide();
+      if (w.isFullScreen()) {
+        w.once('leave-full-screen', () => w.hide());
+        w.setFullScreen(false);
+      } else w.hide();
       return;
     }
-    if (!wychodzimy && ustawienia.chowajDoZasobnika) {
+    if (wychodzimy) return;
+    // otwarte są inne okna: główne się chowa (programy działają dalej), LivePL kończy się z ostatnim oknem
+    const inne = okna.some(x => x !== o && zywe(x) && x.win.isVisible());
+    if (!ustawienia.chowajDoZasobnika && !inne) {
+      // główne okno to programy z paska: bez niego LivePL się kończy (zamyka też okna schowane)
       e.preventDefault();
-      win.hide();
-      if (!ustawienia.dymekZasobnika && tray && LINUX) {
-        // Linux nie ma dymków przy ikonie: zwykłe powiadomienie systemu
-        const { Notification } = require('electron');
-        if (Notification.isSupported()) {
-          new Notification({ title: 'LivePL działa dalej', body: 'Poczta sprawdza nowe wiadomości w tle. Okno otworzysz ikoną LivePL na górnym pasku albo w menu programów.', icon: IKONA_OKNA_LINUX }).show();
-        }
-        ustawienia.dymekZasobnika = true;
-        zapiszUstawienia();
-      } else if (!ustawienia.dymekZasobnika && tray) {
-        tray.displayBalloon({
-          iconType: 'info',
-          title: 'LivePL działa dalej',
-          content: 'Poczta sprawdza nowe wiadomości w tle. Program zamkniesz prawym przyciskiem na ikonie przy zegarze.'
-        });
-        ustawienia.dymekZasobnika = true;
-        zapiszUstawienia();
+      zakoncz();
+      return;
+    }
+    e.preventDefault();
+    w.hide();
+    if (inne) return;
+    if (!ustawienia.dymekZasobnika && tray && LINUX) {
+      // Linux nie ma dymków przy ikonie: zwykłe powiadomienie systemu
+      const { Notification } = require('electron');
+      if (Notification.isSupported()) {
+        new Notification({ title: 'LivePL działa dalej', body: 'Poczta sprawdza nowe wiadomości w tle. Okno otworzysz ikoną LivePL na górnym pasku albo w menu programów.', icon: IKONA_OKNA_LINUX }).show();
       }
+      ustawienia.dymekZasobnika = true;
+      zapiszUstawienia();
+    } else if (!ustawienia.dymekZasobnika && tray) {
+      tray.displayBalloon({
+        iconType: 'info',
+        title: 'LivePL działa dalej',
+        content: 'Poczta sprawdza nowe wiadomości w tle. Program zamkniesz prawym przyciskiem na ikonie przy zegarze.'
+      });
+      ustawienia.dymekZasobnika = true;
+      zapiszUstawienia();
     }
   });
+  w.on('closed', () => rozbierzOkno(o));
 
-  win.webContents.on('before-input-event', (e, w) => skrot(e, w, win.webContents));
-  win.webContents.on('context-menu', (e, p) => {
-    if (p.isEditable) menuKontekstowe(win.webContents, p, null, win);
+  w.webContents.on('before-input-event', (e, wej) => skrot(e, wej, w.webContents));
+  w.webContents.on('context-menu', (e, p) => {
+    if (p.isEditable) menuKontekstowe(w.webContents, p, null, w);
   });
+  return o;
+}
 
-  nativeTheme.on('updated', () => {
-    const k = kolory();
-    if (!win || win.isDestroyed()) return;
-    if (!MAC) win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) });
-    win.setBackgroundColor(k.tlo);
-    ikonyWedlugTrybu();
-    wyslijStan(); // obrazki programów w wersji dziennej albo nocnej
-  });
+// kolory okien według trybu dziennego albo nocnego (incognito ma swoje stałe)
+function poZmianieMotywu() {
+  for (const o of okna) {
+    if (!zywe(o)) continue;
+    const k = koloryOkna(o);
+    if (!MAC) o.win.setTitleBarOverlay({ color: k.tlo, symbolColor: k.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) });
+    o.win.setBackgroundColor(k.tlo);
+  }
+  ikonyWedlugTrybu();
+  wyslijStan(); // obrazki programów w wersji dziennej albo nocnej
+}
+
+// okno zamknięte: jego karty też (główne zamyka się tylko przy końcu LivePL)
+function rozbierzOkno(o) {
+  const i = okna.indexOf(o);
+  if (i >= 0) okna.splice(i, 1);
+  if (o.glowne) return;
+  for (const id of o.dodatkowe) {
+    const k = karty.get(id);
+    if (!k) continue;
+    karty.delete(id);
+    clearTimeout(k.spadekLicznika);
+    try { k.wc.close(); } catch { /* już zamknięta */ }
+  }
+  o.dodatkowe = [];
+  if (biezace === o) biezace = null;
+  if (ostatnieZwykle === o) ostatnieZwykle = null;
+  if (o.incognito && !okna.some(x => x.incognito)) koniecIncognito();
+  if (wychodzimy) return;
+  usunWiadomosci(w => w.tylkoOkno === o.id);
+  // bez chowania przy zegarze LivePL kończy się z ostatnim widocznym oknem
+  if (!MAC && !ustawienia.chowajDoZasobnika && !okna.some(x => zywe(x) && x.win.isVisible())) {
+    zakoncz();
+    return;
+  }
+  wyslijStan();
+}
+
+// Nowe okno (Ctrl+N) albo okno incognito (Ctrl+Shift+N), od razu ze stroną startową albo z adresem
+function noweOkno({ incognito = false, adres = null } = {}) {
+  const o = utworzOkno({ incognito });
+  nowaKarta(adres && /^https?:/i.test(adres) ? adres : null, { okno: o });
+  ustawBiezace(o);
+  o.win.once('ready-to-show', () => o.win.focus());
+  wyslijStan();
+  return o;
+}
+
+// karta przechodzi do innego okna razem ze stroną (bez ponownego ładowania)
+function przeniesKarte(k, cel) {
+  const z = oknoKarty(k);
+  if (z === cel || !zywe(cel) || z.partycja !== cel.partycja) return;
+  const i = z.dodatkowe.indexOf(k.id);
+  if (i >= 0) z.dodatkowe.splice(i, 1);
+  try { z.win.contentView.removeChildView(k.widok); } catch { /* już odpięty */ }
+  if (z.pelnyEkran === k.id) z.pelnyEkran = null;
+  if (z.aktywnaId === k.id) {
+    z.aktywnaId = null;
+    const nastepna = z.dodatkowe[Math.min(i, z.dodatkowe.length - 1)] || (z.glowne ? (ustawienia.ostatnia || (programy[0] && programy[0].id)) : null);
+    if (nastepna) przejdzDo(nastepna);
+  }
+  k.okno = cel;
+  k.otwartaZ = null;
+  if (!k.program) cel.dodatkowe.push(k.id);
+  cel.win.contentView.addChildView(k.widok);
+  k.widok.setVisible(false);
+  ulozWidoki(cel);
+  if (!z.glowne && !z.dodatkowe.length) z.win.close();
+}
+
+// „Przenieś do nowego okna” z menu karty albo karta wyciągnięta myszą poza pasek (x, y: miejsce na ekranie)
+function przeniesDoNowegoOkna(id, miejsce = null) {
+  const k = karty.get(id);
+  if (!k || k.program) return;
+  const z = oknoKarty(k);
+  let granice = null;
+  if (miejsce && Number.isFinite(miejsce.x) && Number.isFinite(miejsce.y)) {
+    const b = z.win.getNormalBounds();
+    granice = { x: Math.round(miejsce.x - 120), y: Math.round(miejsce.y - 20), width: b.width, height: b.height };
+  }
+  // jedyna karta okna: to już jest osobne okno, więc przesuwa się tylko samo okno
+  if (!z.glowne && z.dodatkowe.length <= 1) {
+    if (granice && naKtorymsEkranie(granice) && !z.win.isMaximized()) z.win.setPosition(granice.x, granice.y);
+    return;
+  }
+  const o = utworzOkno({ incognito: z.incognito, granice });
+  przeniesKarte(k, o);
+  aktywuj(k.id);
+  ustawBiezace(o);
+  o.win.once('ready-to-show', () => o.win.focus());
+  wyslijStan();
 }
 
 // ---------------------------------------------------------------- komunikacja z paskiem
 
 ipcMain.on('powloka', (e, akcja, ...a) => {
-  if (!win || e.sender !== win.webContents) return;
-  const k = karty.get(aktywnaId);
+  const o = okna.find(x => zywe(x) && x.win.webContents === e.sender);
+  if (!o) return;
+  ustawBiezace(o); // kliknięcie na pasku: to okno jest teraz używane
+  const k = aktywnaKarta(o);
   switch (akcja) {
     case 'gotowa': wyslijStan(); break;
     case 'program': kliknietoProgram(a[0]); break;
     case 'karta': przejdzDo(a[0]); break;
     case 'zamknij': zamknij(a[0]); break;
-    case 'nowa': nowaKarta(null); break;
+    case 'nowa': nowaKarta(null, { okno: o }); break;
+    case 'nowe-okno': noweOkno({ incognito: !!a[0] }); break;
+    // karta wyciągnięta myszą poza pasek boczny: nowe okno w miejscu upuszczenia
+    case 'karta-do-okna': przeniesDoNowegoOkna(String(a[0] || ''), { x: sk(a[1]), y: sk(a[2]) }); break;
     case 'start': stronaStartowa(); break;
     case 'wstecz': if (k) k.wc.navigationHistory.goBack(); break;
     case 'dalej': if (k) k.wc.navigationHistory.goForward(); break;
@@ -3638,11 +4008,11 @@ ipcMain.on('powloka', (e, akcja, ...a) => {
       if (p) shell.showItemInFolder(p.sciezka);
       break;
     }
-    case 'nakladka': ustawNakladke(a[0], a[1]); break;
+    case 'nakladka': ustawNakladke(o, a[0], a[1]); break;
     case 'wiadomosc': kliknietoWiadomosc(a[0]); break;
     case 'wiadomosc-usun': usunWiadomosc(a[0]); break;
     case 'oddaj-fokus': if (k && !k.nowa) k.wc.focus(); break;
-    case 'przypnij': przypnijKarte(aktywnaId); break;
+    case 'przypnij': przypnijKarte(o.aktywnaId); break;
     case 'motyw':
       if (!TRYBY_MOTYWU[a[0]] || a[0] === ustawienia.motyw) break;
       ustawienia.motyw = a[0];
@@ -3681,6 +4051,7 @@ ipcMain.on('hasla:proba', (e, d) => {
   const k = kartaDla(e.sender);
   const origin = zrodloKarty(e);
   if (!k || !origin || ustawienia.hasla === false || !hasla.dostepne()) return;
+  if (oknoKarty(k).incognito) return; // incognito: zapisane hasła można wpisać, nowych LivePL nie zapamiętuje
   const login = String((d && d.login) || '').slice(0, 200);
   const haslo = String((d && d.haslo) || '');
   if (!haslo || haslo.length > 500) return;
@@ -3714,10 +4085,11 @@ ipcMain.on('hasla:proba', (e, d) => {
 function pokazPytanieOHaslo(k, haslo, host, login, rodzaj) {
   setTimeout(() => {
     if (!karty.has(k.id) || !k.oczekujaceHaslo || k.oczekujaceHaslo.haslo !== haslo) return;
-    if (aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) return;
+    const o = oknoKarty(k);
+    if (o.aktywnaId !== k.id || !zywe(o) || !o.win.isVisible()) return;
     const b = k.widok.getBounds();
     pokazPanel('haslo', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 },
-      { haslo: { kartaId: k.id, host, login, rodzaj } });
+      { haslo: { kartaId: k.id, host, login, rodzaj }, okno: o });
   }, 1200);
 }
 
@@ -3732,14 +4104,14 @@ ipcMain.handle('hasla:konta', (e) => {
 ipcMain.on('hasla:pole', (e, r) => {
   const k = kartaDla(e.sender);
   const origin = zrodloKarty(e);
-  if (!k || !origin || aktywnaId !== k.id || ustawienia.hasla === false) return;
+  if (!k || !origin || oknoKarty(k).aktywnaId !== k.id || ustawienia.hasla === false) return;
   if (k.zmianaHasla) { pokazZmiane(k, kotwicaPola(k, r)); return; }
   const konta = hasla.konta(origin);
   if (!konta.length) return;
   const b = k.widok.getBounds();
   const z = k.wc.getZoomFactor();
   pokazPanel('hasla-wybor', { lewo: Math.round(b.x + Number(r.x || 0) * z), gora: Math.round(b.y + Number(r.y || 0) * z + 4) },
-    { haslaWybor: { kartaId: k.id, host: new URL(origin).host, konta } });
+    { haslaWybor: { kartaId: k.id, host: new URL(origin).host, konta }, okno: oknoKarty(k) });
 });
 
 function akcjaHasla(nazwa, arg) {
@@ -3923,14 +4295,15 @@ function pokazWyciekGdyMozna(k, proba = 0) {
   if (!d || !karty.has(k.id)) return;
   const pytanie = panelStan && panelStan.rodzaj === 'haslo';
   const zaChwilePytanie = k.oczekujaceHaslo && Date.now() - (k.oczekujaceHaslo.czas || 0) < 2500;
-  const niewidoczna = aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible();
+  const o = oknoKarty(k);
+  const niewidoczna = o.aktywnaId !== k.id || !zywe(o) || !o.win.isVisible();
   if (pytanie || zaChwilePytanie || niewidoczna) {
     if (proba < 40) setTimeout(() => pokazWyciekGdyMozna(k, proba + 1), 1500);
     return;
   }
   k.wyciekCzeka = null;
   const b = k.widok.getBounds();
-  pokazPanel('haslo-wyciek', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, { wyciek: { ...d, kartaId: k.id } });
+  pokazPanel('haslo-wyciek', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, { wyciek: { ...d, kartaId: k.id }, okno: o });
 }
 
 // adres zmiany hasła: /.well-known/change-password (standard W3C), jeśli strona go obsługuje;
@@ -3967,7 +4340,7 @@ async function otworzZmianeHasla() {
   const w = hasla.wpis(z.kolejka[z.i]);
   if (!w) { zmianaHasel = null; return; }
   const { adres, wprost } = await adresZmianyHasla(w.origin);
-  const k = nowaKarta(adres);
+  const k = nowaKarta(adres, { okno: zwykleOkno() }); // zmiana zapisanego hasła: w zwykłym oknie, nie w incognito
   k.zmianaHasla = { id: w.id, nowe: wycieki.noweHaslo(), nr: z.i + 1, z: z.kolejka.length, wprost, uwaga: '' };
   k.wc.once('did-finish-load', () => setTimeout(() => pokazZmiane(k), 700));
 }
@@ -3981,10 +4354,11 @@ function kotwicaPola(k, r) {
 function pokazZmiane(k, kotwica) {
   const z = k && k.zmianaHasla;
   const w = z && hasla.wpis(z.id);
-  if (!w || !karty.has(k.id) || aktywnaId !== k.id || !win || win.isDestroyed() || !win.isVisible()) return;
+  if (!w || !karty.has(k.id) || oknoKarty(k).aktywnaId !== k.id || !zywe(oknoKarty(k)) || !oknoKarty(k).win.isVisible()) return;
   const b = k.widok.getBounds();
   pokazPanel('hasla-zmiana', kotwica || { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, {
-    zmiana: { kartaId: k.id, host: new URL(w.origin).host, login: w.login, nowe: z.nowe, nr: z.nr, z: z.z, wprost: z.wprost, uwaga: z.uwaga }
+    zmiana: { kartaId: k.id, host: new URL(w.origin).host, login: w.login, nowe: z.nowe, nr: z.nr, z: z.z, wprost: z.wprost, uwaga: z.uwaga },
+    okno: oknoKarty(k)
   });
 }
 
@@ -3994,10 +4368,11 @@ function poZmianieHasla(k, host) {
   if (!z || z.i + 1 >= z.kolejka.length) { zmianaHasel = null; return; }
   z.i++;
   const nastepny = hasla.wpis(z.kolejka[z.i]);
-  if (!nastepny || !win || win.isDestroyed() || !win.isVisible()) return;
+  if (!nastepny || !zywe(oknoKarty(k)) || !oknoKarty(k).win.isVisible()) return;
   const b = k.widok.getBounds();
   pokazPanel('hasla-zmiana', { lewo: b.x + b.width - szerPanelu() - 12, gora: b.y + 12 }, {
-    zmiana: { gotowe: true, host, nastepny: new URL(nastepny.origin).host, nr: z.i + 1, z: z.kolejka.length }
+    zmiana: { gotowe: true, host, nastepny: new URL(nastepny.origin).host, nr: z.i + 1, z: z.kolejka.length },
+    okno: oknoKarty(k)
   });
 }
 
@@ -4023,11 +4398,11 @@ ipcMain.on('hasla:zmien-wynik', (e, r) => {
 ipcMain.on('hasla:nowe-pole', (e, r) => {
   const k = kartaDla(e.sender);
   const origin = zrodloKarty(e);
-  if (!k || !origin || aktywnaId !== k.id) return;
+  if (!k || !origin || oknoKarty(k).aktywnaId !== k.id) return;
   if (k.zmianaHasla) { pokazZmiane(k, kotwicaPola(k, r)); return; }
-  if (ustawienia.hasla === false || !hasla.dostepne() || hasla.czyNigdy(origin)) return;
+  if (ustawienia.hasla === false || !hasla.dostepne() || hasla.czyNigdy(origin) || oknoKarty(k).incognito) return;
   k.propozycjaHasla = { origin, haslo: wycieki.noweHaslo() };
-  pokazPanel('hasla-generator', kotwicaPola(k, r), { generator: { kartaId: k.id, host: new URL(origin).host } });
+  pokazPanel('hasla-generator', kotwicaPola(k, r), { generator: { kartaId: k.id, host: new URL(origin).host }, okno: oknoKarty(k) });
 });
 
 function akcjaBezpieczenstwaHasel(nazwa, arg) {
@@ -4091,7 +4466,7 @@ function akcjaBezpieczenstwaHasel(nazwa, arg) {
       if (w) { zacznijZmianeHasel([w.id]).catch(() => {}); return; }
       // hasło niezapisane w LivePL: otwieramy zmianę hasła, a silne hasło zaproponujemy w polu nowego hasła
       adresZmianyHasla(origin).then(({ adres }) => {
-        nowaKarta(adres);
+        nowaKarta(adres, { okno: zwykleOkno() });
         dodajWiadomosc('Zmień hasło na stronie. W polu nowego hasła LivePL zaproponuje silne hasło', {}, 30 * 1000);
       });
       return;
@@ -4223,7 +4598,8 @@ ipcMain.handle('ca-admin:podpisz', async (e, wyzwanie, odcisk) => {
   trwaPodpis = true;
   const podpowiedz = dodajWiadomosc('Wpisz PIN do YubiKey w okienku Windows, potem dotknij klucza', {}, 2 * 60 * 1000);
   try {
-    const uchwyt = win && !win.isDestroyed() ? win.getNativeWindowHandle() : null;
+    const w = rodzic();
+    const uchwyt = w && !w.isDestroyed() ? w.getNativeWindowHandle() : null;
     const okno = uchwyt ? (uchwyt.length >= 8 ? uchwyt.readBigUInt64LE(0) : BigInt(uchwyt.readUInt32LE(0))).toString() : '';
     return await certOsobisty.podpisz(c, host, wyzwanie, okno);
   } finally {
@@ -4373,8 +4749,10 @@ function ostrzez(k, dane, przyWyjsciu = false) {
 
 function pokazCzekajaceOstrzezenie() {
   const c = czekajaceOstrzezenie;
-  if (!c || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) return;
-  if (c.kartaId !== aktywnaId) return; // pokaże się przy otwarciu tej karty
+  const kc = c && karty.get(c.kartaId);
+  const o = kc ? oknoKarty(kc) : null;
+  if (!c || !zywe(o) || !o.win.isVisible() || o.win.isMinimized() || !o.win.isFocused()) return;
+  if (c.kartaId !== o.aktywnaId) return; // pokaże się przy otwarciu tej karty
   czekajaceOstrzezenie = null;
   const k = karty.get(c.kartaId);
   if (!k) return;
@@ -4447,13 +4825,14 @@ ipcMain.handle('nowa:dodaj', (e, adres, nazwa) => {
   let plik = '';
   try { plik = new URL(e.senderFrame ? e.senderFrame.url : '').pathname; } catch { /* zostaje pusty */ }
   if (!k || !k.nowa || !/\/ui\/nowa\.html$/i.test(plik)) return 'Dodawanie działa tylko na stronie nowej karty';
+  if (oknoKarty(k).incognito) return 'W oknie incognito LivePL nie zapisuje stron na pasku';
   return dodajStrone({ adres: String(adres || '').slice(0, 500), nazwa: String(nazwa || '').slice(0, 40) });
 });
 
 ipcMain.on('strona:pokaz', (e) => {
   const k = kartaDla(e.sender);
   if (!k) return;
-  pokazOkno();
+  pokazOkno(oknoKarty(k));
   aktywuj(k.id);
 });
 
@@ -4470,17 +4849,19 @@ function idzDo(tekst, wNowej) {
   const url = naAdres(tekst);
   if (!url) return;
   if (/^mailto:/i.test(url)) return napiszMail(url);
-  const p = programStartowy(url);
-  const k = karty.get(aktywnaId);
+  const o = obecne();
+  // w incognito adres programu (np. Poczty) otwiera się jak zwykła strona, w karcie incognito
+  const p = o.incognito ? null : programStartowy(url);
+  const k = aktywnaKarta(o);
   if (p && (!k || k.nowa || k.program)) {
-    if (k && k.nowa) zamknij(k.id);
+    if (k && k.nowa && moznaZamknacPusta(k)) zamknij(k.id);
     const kp = kartaProgramu(p);
     if (kp.blad) laduj(kp, p.adres);
-    return przejdzDo(p.id);
+    return przejdzDo(p.id, true);
   }
   // w zakładce programu wpisany obcy adres otwiera się obok, żeby program został na miejscu
   if (wNowej || !k || (k.program && !pasujeHost(hostZ(url), k.program.host))) {
-    nowaKarta(url);
+    nowaKarta(url, { okno: k && k.program ? oknoKarty(k) : o });
     return;
   }
   k.nowa = false;
@@ -4489,10 +4870,10 @@ function idzDo(tekst, wNowej) {
   k.wc.focus();
 }
 
-function ustawNakladke(dataUrl, opis) {
-  if (!WIN || !win || win.isDestroyed()) return;
-  if (!dataUrl) return win.setOverlayIcon(null, '');
-  win.setOverlayIcon(nativeImage.createFromDataURL(dataUrl), opis || '');
+function ustawNakladke(o, dataUrl, opis) {
+  if (!WIN || !zywe(o)) return;
+  if (!dataUrl) return o.win.setOverlayIcon(null, '');
+  o.win.setOverlayIcon(nativeImage.createFromDataURL(dataUrl), opis || '');
 }
 
 // ---------------------------------------------------------------- menu Maca
@@ -4503,19 +4884,20 @@ function menuMaca() {
   // Skróty, które już obsługuje skrot() (⌘T, ⌘W, ⌘R, ⌘L, ⌘F, ⌘P, ⌘J, ⌘1…, ⌘+/−/0, ⇧⌘I), menu tylko pokazuje
   // (registerAccelerator: false), żeby nie działały podwójnie. Pozostałe (⌘[, ⌘], ⌘G, ⇧⌘[, ⇧⌘], ⌘,) działają przez menu.
   const pokaz = (accelerator) => ({ accelerator, registerAccelerator: false });
-  const akt = () => karty.get(aktywnaId);
-  const doOkna = (fn) => () => { pokazOkno(); fn(); };
+  const akt = () => aktywnaKarta();
+  const doOkna = (fn) => () => { pokazOkno(obecne()); fn(); };
   const panelNaSrodku = (rodzaj) => doOkna(() => pokazPanel(rodzaj, { srodek: true }));
-  const lista = kolejnosc();
+  // numery programów (⌘1…) jak w głównym oknie; przy starcie, zanim okno powstanie, same programy
+  const lista = glowne ? kolejnosc(glowne) : programy.filter(widoczny).map(p => p.id);
   const programyMenu = programy.filter(widoczny).map((p) => {
     const ile = (karty.get(p.id) || {}).licznik || 0;
     const nr = lista.indexOf(p.id);
     return {
       label: ile ? `${p.nazwa} (${ile})` : p.nazwa,
       type: 'checkbox',
-      checked: aktywnaId === p.id,
+      checked: !!glowne && glowne.aktywnaId === p.id,
       ...(nr >= 0 && nr < 8 ? pokaz('Command+' + (nr + 1)) : {}),
-      click: doOkna(() => przejdzDo(p.id))
+      click: () => { pokazOkno(); przejdzDo(p.id); }
     };
   });
   return Menu.buildFromTemplate([
@@ -4541,10 +4923,13 @@ function menuMaca() {
       label: 'Plik',
       submenu: [
         { label: 'Nowa karta', ...pokaz('Command+T'), click: doOkna(() => nowaKarta(null)) },
+        { label: 'Nowe okno', ...pokaz('Command+N'), click: () => noweOkno() },
+        { label: 'Nowe okno incognito', ...pokaz('Command+Shift+N'), click: () => noweOkno({ incognito: true }) },
         { label: 'Przywróć zamkniętą kartę', ...pokaz('Command+Shift+T'), click: doOkna(otworzZamknieta) },
-        { label: 'Otwórz adres…', ...pokaz('Command+L'), click: doOkna(() => { win.webContents.focus(); wyslij('fokus-adres', adresAktywnej()); }) },
+        { label: 'Otwórz adres…', ...pokaz('Command+L'), click: doOkna(() => { obecne().win.webContents.focus(); wyslij('fokus-adres', adresAktywnej()); }) },
         { type: 'separator' },
         { label: 'Zamknij kartę', ...pokaz('Command+W'), click: () => { const k = akt(); if (k && !k.program) zamknij(k.id); } },
+        { label: 'Zamknij okno', ...pokaz('Command+Shift+W'), click: () => { const o = obecne(); if (zywe(o)) o.win.close(); } },
         { type: 'separator' },
         { label: 'Drukuj…', ...pokaz('Command+P'), click: () => { const k = akt(); if (k) drukuj(k.wc); } }
       ]
@@ -4562,9 +4947,9 @@ function menuMaca() {
         { role: 'delete', label: 'Usuń' },
         { role: 'selectAll', label: 'Zaznacz wszystko' },
         { type: 'separator' },
-        { label: 'Znajdź na stronie…', ...pokaz('Command+F'), click: doOkna(() => { win.webContents.focus(); wyslij('szukaj-otworz'); }) },
-        { label: 'Znajdź następne', accelerator: 'Command+G', click: doOkna(() => { win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: false }); }) },
-        { label: 'Znajdź poprzednie', accelerator: 'Command+Shift+G', click: doOkna(() => { win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: true }); }) }
+        { label: 'Znajdź na stronie…', ...pokaz('Command+F'), click: doOkna(() => { obecne().win.webContents.focus(); wyslij('szukaj-otworz'); }) },
+        { label: 'Znajdź następne', accelerator: 'Command+G', click: doOkna(() => { obecne().win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: false }); }) },
+        { label: 'Znajdź poprzednie', accelerator: 'Command+Shift+G', click: doOkna(() => { obecne().win.webContents.focus(); wyslij('szukaj-otworz', { dalej: true, wstecz: true }); }) }
       ]
     },
     {
@@ -4623,9 +5008,12 @@ function menuMaca() {
 
 // ---------------------------------------------------------------- start
 
-app.on('second-instance', pokazOkno);
-app.on('activate', pokazOkno);
+app.on('second-instance', () => pokazOkno());
+app.on('activate', () => pokazOkno());
 app.on('before-quit', () => {
+  // zapis okien i kart, zanim okna zaczną się zamykać (potem zapis sesji już się nie zmienia)
+  zapiszSesje();
+  sesjaZamknieta = true;
   wychodzimy = true;
   zapiszUstawieniaTeraz();
 });
@@ -4660,18 +5048,12 @@ app.whenReady().then(() => {
   app.userAgentFallback = app.userAgentFallback.replace(/\s*Electron\/\S+/, '');
 
   const ses = session.fromPartition(PARTYCJA);
-  try { ses.setSpellCheckerLanguages(['pl', 'en-US']); } catch { /* słowniki dociągną się później */ }
-  // tłumacz stron: osobny skrypt w odizolowanym świecie każdej strony (obok preload-strona.js)
-  ses.registerPreloadScript({ type: 'frame', id: 'livepl-tlumacz', filePath: path.join(__dirname, 'preload-tlumacz.js') });
-  uprawnienia(ses);
-  urzadzeniaStron(ses);
+  przygotujSesje(ses);
   // zainstalowane dodatki LivePL (np. Rozszerzenia Chrome): tylko te, które ktoś sam dograł, z poprawnym podpisem
   dodatki.start({ sesja: ses, livepl: pomocnikDodatkow() }).then(() => {
     if (!skalaOdDodatku && skalaUI !== 1) ustawSkaleUI(1, false); // wtyczki już nie ma: LivePL w zwykłym rozmiarze
     wyslijStan();
   });
-  obslugaPobierania(ses);
-  naszeCA.wlacz(ses);
   // błąd certyfikatu: domyślnie blokada; wejście mimo to tylko po świadomej decyzji na stronie błędu
   wyjatki.uruchom({ ustawienia: () => ustawienia, zapiszUstawienia, sesja: () => ses });
   app.on('certificate-error', wyjatki.bladCertyfikatu);
@@ -4680,6 +5062,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(MAC ? menuMaca() : null);
   ikonyWedlugTrybuOdRazu();
   utworzOkno();
+  nativeTheme.on('updated', poZmianieMotywu);
   // proces grafiki padł: jeśli sam nie wróci, okno byłoby szare (zob. sekcja „samonaprawa szarego okna”)
   app.on('child-process-gone', (e, d) => {
     if (d.type === 'GPU' && d.reason !== 'clean-exit') zaplanujSprawdzenieGrafiki();
@@ -4727,7 +5110,7 @@ app.whenReady().then(() => {
   // 2. gdy przeglądarka jest zarejestrowana, a Windows nie ufa urzędowi: „Zainstaluj certyfikat urzędu”
   const DOBA = 24 * 60 * 60 * 1000;
   const okienkoPoStarcie = (rodzaj, tekst) => {
-    if (panelStan || !win || win.isDestroyed() || !win.isVisible()) {
+    if (panelStan || !zywe(obecne()) || !obecne().win.isVisible()) {
       dodajWiadomosc(tekst, { akcja: rodzaj });
       return;
     }
@@ -4759,7 +5142,7 @@ app.whenReady().then(() => {
 
   // po włączeniu strona startowa (nowa karta); Poczta ładuje się w tle, żeby działały powiadomienia
   for (const p of programy) if (p.przyStarcie) kartaProgramu(p);
-  if (!przywrocSesje()) nowaKarta(null);
+  if (!przywrocSesje()) nowaKarta(null, { okno: glowne });
   // przypięte komunikatory i poczty (Messenger, WhatsApp, Gmail…): w tle, po kolei, żeby liczyły nowe wiadomości
   setTimeout(wczytajKomunikatory, 4000);
 
@@ -4768,13 +5151,32 @@ app.whenReady().then(() => {
     ustawienia: () => ustawienia,
     zapiszUstawienia,
     userData: () => app.getPath('userData'),
-    okno: () => win,
-    karty: () => karty,
-    dodatkowe: () => dodatkowe,
-    aktywnaId: () => aktywnaId,
+    // AI widzi tylko zwykłe okna: karty incognito są dla niego niewidoczne
+    okno: () => zwykleOkno().win,
+    karty: () => new Map([...karty].filter(([, k]) => !oknoKarty(k).incognito)),
+    dodatkowe: () => okna.filter(o => !o.incognito).flatMap(o => o.dodatkowe),
+    aktywnaId: () => zwykleOkno().aktywnaId,
     programy: () => programy,
     wszystkieProgramy: () => [...programy, ...programyUkryte],
-    aktywuj, przejdzDo, nowaKarta, zamknij, laduj, dodajWiadomosc, wyslijStan, folderPobranych
+    // karta w innym oknie: AI pokazuje to okno (użytkownik widzi, co AI robi)
+    aktywuj: (id) => {
+      const k = karty.get(id);
+      if (!k || oknoKarty(k).incognito) return;
+      const o = oknoKarty(k);
+      if (o !== zwykleOkno()) { ostatnieZwykle = o; if (o.win.isVisible()) o.win.moveTop(); }
+      aktywuj(id);
+    },
+    przejdzDo: (id) => {
+      const k = karty.get(id);
+      if (k && oknoKarty(k).incognito) return;
+      przejdzDo(id);
+      const kk = karty.get(id);
+      const o = kk ? oknoKarty(kk) : null;
+      if (o && o !== zwykleOkno()) { ostatnieZwykle = o; if (o.win.isVisible()) o.win.moveTop(); }
+    },
+    nowaKarta: (url, opcje = {}) => nowaKarta(url, { ...opcje, okno: zwykleOkno() }),
+    zamknij: (id) => { const k = karty.get(id); if (k && !oknoKarty(k).incognito) zamknij(id); },
+    laduj, dodajWiadomosc, wyslijStan, folderPobranych
   });
 
   // tłumacz stron: w komputerze (Mozilla) domyślnie, DeepL tylko po włączeniu w ustawieniach

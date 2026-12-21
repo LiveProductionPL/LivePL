@@ -53,6 +53,51 @@
   }
 }
 
+/* okno incognito: zawsze ciemne, w odcieniu śliwki, żeby nie pomylić go nocą ze zwykłym oknem (projekt w Figmie) */
+html.incognito {
+  --tlo: #1f1c24;
+  --tekst: #ece9f1;
+  --slaby: #a39cae;
+  --bardzo-slaby: #6f6879;
+  --kanal: #a39cae;
+  --kanal-aktywny-tlo: #322d3a;
+  --hover: rgba(255, 255, 255, 0.05);
+  --wcisniety: rgba(255, 255, 255, 0.1);
+  --ramka: #3a3542;
+  --kreska: rgba(255, 255, 255, 0.1);
+  --pole: #2b2732;
+  --pole-ramka: #3a3542;
+  --pole-fokus: #3dbfe0;
+  --czerwony: #c42b23;
+  --kropka: #e3463a;
+  --miga-tlo: rgba(227, 70, 58, 0.22);
+  --miga-ramka: rgba(227, 70, 58, 0.7);
+  --x: #4a4354;
+  --turkus: #3dbfe0;
+  --ssl-ok: #45c486;
+  --ssl-uwaga: #e0a23a;
+  color-scheme: dark;
+}
+
+#znak-incognito {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border-radius: 6px;
+  background: #38323f;
+  color: var(--tekst);
+  font-weight: 600;
+  font-size: 12px;
+  pointer-events: auto;
+}
+#znak-incognito[hidden] { display: none; }
+#znak-incognito .ik { width: 16px; height: 16px; }
+/* w incognito tryb dzień/noc nic nie zmienia */
+html.incognito #motyw { display: none; }
+
 * { box-sizing: border-box; }
 
 html, body {

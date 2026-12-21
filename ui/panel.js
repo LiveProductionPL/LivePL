@@ -48,6 +48,7 @@ P.na((dane) => {
     if (ekran === 'zaproszenie') { zaproszenieId = dane.panelDodatku; dodatekWstecz = null; } // przycisk na pasku przed instalacją
   }
   D = dane;
+  document.documentElement.classList.toggle('incognito', !!D.incognito);
   rysuj();
   // LivePL przy każdym otwarciu zaczyna od wysokości domyślnej, a ResizeObserver milczy,
   // gdy menu ma tę samą wysokość co ostatnio: wtedy dół menu był ucięty. Podajemy ją zawsze,
@@ -152,7 +153,10 @@ function ekranMenu() {
   const f = document.createDocumentFragment();
   f.appendChild(marka());
   f.appendChild(poz('plus', 'Nowa karta', { skrot: 'Ctrl+T', akcja: 'nowa' }));
-  f.appendChild(poz('przywroc', 'Przywróć zamkniętą kartę', { skrot: 'Ctrl+Shift+T', akcja: 'przywroc', wylaczona: !D.zamkniete }));
+  f.appendChild(poz('okno', 'Nowe okno', { skrot: 'Ctrl+N', akcja: 'nowe-okno' }));
+  f.appendChild(poz('incognito', 'Nowe okno incognito', { skrot: 'Ctrl+Shift+N', akcja: 'nowe-okno-incognito' }));
+  // w incognito LivePL nie pamięta zamkniętych kart
+  if (!D.incognito) f.appendChild(poz('przywroc', 'Przywróć zamkniętą kartę', { skrot: 'Ctrl+Shift+T', akcja: 'przywroc', wylaczona: !D.zamkniete }));
   f.appendChild(kreska());
 
   f.appendChild(poz('drukuj', 'Drukuj', { skrot: 'Ctrl+P', akcja: 'drukuj', wylaczona: !D.adres }));
@@ -175,7 +179,7 @@ function ekranMenu() {
   w.appendChild(s);
   f.appendChild(w);
   f.appendChild(poz('kopiuj', 'Kopiuj adres strony', { akcja: 'kopiuj', wylaczona: !D.adres }));
-  f.appendChild(poz('pinezka', 'Dodaj stronę do paska', { akcja: 'przypnij', wylaczona: !D.moznaPrzypiac }));
+  if (!D.incognito) f.appendChild(poz('pinezka', 'Dodaj stronę do paska', { akcja: 'przypnij', wylaczona: !D.moznaPrzypiac }));
   f.appendChild(kreska());
 
   f.appendChild(poz('pobrane', 'Pobrane pliki', { skrot: 'Ctrl+J', dalej: true, klik: () => { ekran = 'pobrane'; rysuj(); } }));
@@ -1055,7 +1059,8 @@ function ekranKarta() {
   if (!k) return f;
   f.appendChild(poz('odswiez', 'Odśwież', { akcja: 'karta-odswiez', arg: k.id }));
   f.appendChild(poz('kopiuj', 'Kopiuj adres', { akcja: 'karta-kopiuj', arg: k.id, wylaczona: !k.adres || k.nowa }));
-  f.appendChild(poz('pinezka', 'Dodaj do paska', { akcja: 'karta-przypnij', arg: k.id, wylaczona: !k.przypinalna }));
+  if (!D.incognito) f.appendChild(poz('pinezka', 'Dodaj do paska', { akcja: 'karta-przypnij', arg: k.id, wylaczona: !k.przypinalna }));
+  if (k.doOkna) f.appendChild(poz('zewnetrzna', 'Przenieś do nowego okna', { akcja: 'karta-do-okna', arg: k.id }));
   f.appendChild(kreska());
   f.appendChild(poz('zamknij', 'Zamknij kartę', { skrot: 'Ctrl+W', akcja: 'karta-zamknij', arg: k.id }));
   f.appendChild(poz('karty', 'Zamknij pozostałe karty', { akcja: 'karta-zamknij-inne', arg: k.id, wylaczona: !k.inne }));

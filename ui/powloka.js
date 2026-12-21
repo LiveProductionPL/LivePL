@@ -18,6 +18,21 @@ if (NA_MACU) {
 }
 const $ = (s) => document.querySelector(s);
 
+// okno incognito: kolory i znak od pierwszej klatki (main.js dopisuje ?incognito=1), potem potwierdza w stanie
+function ustawIncognito(tak) {
+  document.documentElement.classList.toggle('incognito', tak);
+  const znak = $('#znak-incognito');
+  znak.hidden = !tak;
+  if (tak && !znak.firstChild) znak.innerHTML = ikona('incognito') + '<span>Incognito</span>';
+  // logo zawsze w wersji na ciemne tło
+  const zrodlo = document.querySelector('#logo-start source');
+  const img = document.querySelector('#logo-start img');
+  if (zrodlo && img) {
+    if (tak) { zrodlo.media = 'all'; } else { zrodlo.media = '(prefers-color-scheme: dark)'; }
+  }
+}
+ustawIncognito(new URLSearchParams(location.search).get('incognito') === '1');
+
 let S = null;
 let ostatniaNakladka = -1;
 
@@ -190,21 +205,24 @@ function rysujKarty() {
     el.classList.toggle('laduje', k.laduje);
     const miejsce = el.querySelector('.ikonka');
     const zrodlo = k.ikonka || '';
-    if (miejsce.dataset.zrodlo !== zrodlo) {
-      miejsce.dataset.zrodlo = zrodlo;
+    // karta bez ikonki strony: globus, a w oknie incognito kapelusz z okularami (projekt w Figmie)
+    const zastepcza = S.okno && S.okno.incognito ? 'incognito' : 'strona';
+    if (miejsce.dataset.zrodlo !== zrodlo + '|' + zastepcza) {
+      miejsce.dataset.zrodlo = zrodlo + '|' + zastepcza;
       if (zrodlo) {
         const img = new Image();
         img.alt = '';
         img.draggable = false;
-        img.onerror = () => { miejsce.innerHTML = ikona('strona'); };
+        img.onerror = () => { miejsce.innerHTML = ikona(zastepcza); };
         img.src = zrodlo;
         miejsce.replaceChildren(img);
       } else {
-        miejsce.innerHTML = ikona('strona');
+        miejsce.innerHTML = ikona(zastepcza);
       }
     }
   });
-  $('#kreska').hidden = S.karty.length === 0;
+  // kreska dzieli programy i karty: w nowym oknie (bez programów) jej nie ma
+  $('#kreska').hidden = S.karty.length === 0 || S.programy.length === 0;
   pokazAktywna(nav, '.karta.aktywna');
   odswiezWskazniki();
 }
@@ -408,12 +426,20 @@ for (const l of LISTY) {
     if (przed !== przeciagany.nextSibling) nav.insertBefore(przeciagany, przed);
   });
   nav.addEventListener('drop', (e) => { if (przeciagany) e.preventDefault(); });
-  nav.addEventListener('dragend', () => {
+  nav.addEventListener('dragend', (e) => {
     const el = przeciagany;
     przeciagany = null;
     if (!el) return;
     el.classList.remove('przeciagana');
     nav.classList.remove('przeciaganie');
+    // karta upuszczona poza oknem LivePL otwiera się w nowym oknie, w miejscu upuszczenia (projekt w Figmie, 16.12)
+    const pozaOknem = (e.screenX || e.screenY) && (e.screenX < window.screenX || e.screenY < window.screenY ||
+      e.screenX > window.screenX + window.outerWidth || e.screenY > window.screenY + window.outerHeight);
+    if (nav.id === 'karty' && e.dataTransfer.dropEffect === 'none' && pozaOknem) {
+      api.wyslij('karta-do-okna', el.dataset.id, Math.round(e.screenX), Math.round(e.screenY));
+      odswiezWskazniki();
+      return;
+    }
     const ids = idsListy(nav);
     if (ids.join(',') !== kolejnoscPrzed) {
       if (nav.id === 'programy') api.wyslij('kolejnosc-programow', ids);
@@ -489,7 +515,8 @@ function rysujDol() {
     pole.value = a.adres || '';
   }
 
-  document.title = a && a.tytul ? `${a.tytul} – LivePL` : 'LivePL';
+  const nazwaOkna = S.okno && S.okno.incognito ? 'LivePL (incognito)' : 'LivePL';
+  document.title = a && a.tytul ? `${a.tytul} – ${nazwaOkna}` : nazwaOkna;
 }
 
 // tłumacz przy adresie: widać go tylko na stronach w innym języku (albo już przetłumaczonych).
@@ -934,6 +961,7 @@ function rysujNakladke() {
 
 api.na('stan', (s) => {
   S = s;
+  ustawIncognito(!!(S.okno && S.okno.incognito));
   if (!ciagniecie) wysokoscProgramow = S.wysokoscProgramow || null;
   rysujProgramy();
   rysujKarty();
