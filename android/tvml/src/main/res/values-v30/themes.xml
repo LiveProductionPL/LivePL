@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TVML 2.16 (Paski.kt): od Androida 11 treść obok wycięcia aparatu przy każdej krawędzi (tryb „always”,
+         bez wycofanego w Androidzie 15 „shortEdges”); belka pod paskami jak w values-v29 -->
+    <style name="PodstawaTVML" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>

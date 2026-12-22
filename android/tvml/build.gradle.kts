@@ -123,6 +123,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // TVML 2.16: Google Play zgłaszał wycofaną androidx.fragment 1.1.0, którą dociąga play-services-basement
+    // (Firebase Cloud Messaging); aplikacja sama fragmentów nie używa, a tu wybiera nowszą wersję dla całej budowy
+    implementation("androidx.fragment:fragment:1.9.2")
     implementation("androidx.core:core-ktx:1.19.1")
     // strony tvml.pl (formularze, ogłoszenia, regulamin) w karcie przeglądarki, jak Safari na iPhonie
     implementation("androidx.browser:browser:1.8.0")

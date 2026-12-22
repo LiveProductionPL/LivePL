@@ -9,10 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -124,8 +122,11 @@ class WidzetMiejsce : ComponentActivity() {
         zgoda.value = Lokalizator.maZgode(this)
         val rozmiar = if (demo) rozmiarZNazwy(i?.getStringExtra("rozmiar")) else rozmiarWidzetu(id)
         val przewin = demo && i?.getBooleanExtra("przewin", false) == true
-        // jasne ikony paska stanu: nad podglądem jest tapeta telefonu
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // jasne ikony paska stanu: nad podglądem jest tapeta telefonu; ikony paska nawigacji jak tryb ciemny telefonu,
+        // pod nimi systemowa belka (Theme.TVML.UstawieniaWidzetu), tak jak wcześniej enableEdgeToEdge() bez stylu nawigacji
+        val nocTelefonu = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        paskiPrzezroczyste(jasneIkonyStanu = true, jasneIkonyNawigacji = nocTelefonu)
         setContent {
             val ciemny = isSystemInDarkTheme()
             val barwy = if (ciemny) Barwy.noc else Barwy.dzien

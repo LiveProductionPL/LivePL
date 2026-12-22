@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TVML" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- TVML 2.16 (Paski.kt): podstawa motywu telefonu; values-v28, values-v29 i values-v30 dodają w niej to, co wcześniej
+         ustawiała w kodzie enableEdgeToEdge(): treść obok wycięcia aparatu i brak systemowej belki pod paskami -->
+    <style name="PodstawaTVML" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.TVML" parent="PodstawaTVML">
         <item name="android:windowBackground">@color/tlo</item>
         <item name="android:colorAccent">@color/zloto</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
@@ -8,9 +12,12 @@
     </style>
 
     <!-- TVML 2.13: ustawienia widżetu pogody (WidzetMiejsce.kt): podgląd widżetu na prawdziwej tapecie telefonu -->
+    <!-- pasek nawigacji na Androidzie 8–9: półprzezroczysta belka (values-night: ciemna), żeby przyciski były widoczne
+         na każdej tapecie; od Androida 10 robi to system (values-v29) -->
     <style name="Theme.TVML.UstawieniaWidzetu">
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/belka_widzetu</item>
     </style>
 
     <!-- ekran startowy: granat z logo, jak na iPhonie -->

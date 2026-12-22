@@ -8,4 +8,6 @@
     <color name="widzet_tlo">#FFFFFF</color>
     <!-- tło wersji na telewizor (TvActivity), jak tło nocne aplikacji -->
     <color name="tlo_tv">#0B1220</color>
+    <!-- TVML 2.16: belka pod paskiem nawigacji w ustawieniach widżetu na Androidzie 8–9 (themes.xml) -->
+    <color name="belka_widzetu">#E6FFFFFF</color>
 </resources>

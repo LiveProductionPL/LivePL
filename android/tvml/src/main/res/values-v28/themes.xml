@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TVML 2.16 (Paski.kt): Android 9: treść także obok wycięcia aparatu, jak wcześniej enableEdgeToEdge() -->
+    <style name="PodstawaTVML" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

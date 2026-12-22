@@ -1,12 +1,9 @@
 package pl.tvml
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -86,10 +83,8 @@ class MainActivity : ComponentActivity() {
             val ciemnyPasek = ciemny || m.przeglad != null
             LaunchedEffect(ciemnyPasek) {
                 // baner jest zawsze ciemny, więc jasne ikony paska stanu; pasek nawigacji jak tło zakładek
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                    navigationBarStyle = if (ciemnyPasek) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-                )
+                // (TVML 2.16: własne paskiPrzezroczyste z Paski.kt zamiast enableEdgeToEdge, bez funkcji wycofanych w Androidzie 15)
+                paskiPrzezroczyste(jasneIkonyStanu = true, jasneIkonyNawigacji = ciemnyPasek)
             }
             LaunchedEffect(m.konfiguracjaPush) { if (m.konfiguracjaPush > 0) powiadomienia() }
             // granice okien motywów (np. Andrzejki 28.11 od 16:00): scena zmienia się od razu, a config dociąga etap motywu

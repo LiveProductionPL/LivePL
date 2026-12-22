@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TVML 2.16 (Paski.kt): Android 10: jak values-v28 i bez systemowej półprzezroczystej belki pod paskami;
+         paski są przezroczyste, a tło pod nimi rysuje aplikacja -->
+    <style name="PodstawaTVML" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+
+    <!-- ustawienia widżetu: nad tapetą telefonu systemowa belka pod przyciskami nawigacji zostaje -->
+    <style name="Theme.TVML.UstawieniaWidzetu">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">true</item>
+    </style>
+</resources>
