@@ -154,6 +154,20 @@ if (rev && rev.data) {
 console.log('Notatka dla App Review: wpisana' + (recenzja.contactEmail ? ' (kontakt jak w wersji na iPhone\'a)' : ''));
 }
 
+// 5b. tekst polityki prywatności: na Apple TV wymagany (telewizor nie otwiera linków). Pole jest we wspólnych informacjach
+// o aplikacji, ale iPhone go nie używa. Zmieniamy tylko informacje w przygotowaniu, nigdy te w recenzji ani w sprzedaży.
+for (const info of (await api('GET', `/v1/apps/${app.id}/appInfos?limit=10`)).data) {
+  const stan = info.attributes.state || info.attributes.appStoreState;
+  if (!EDYTOWALNE.includes(stan)) { console.log(`Informacje o aplikacji w stanie ${stan}: bez zmian`); continue; }
+  for (const l of (await api('GET', `/v1/appInfos/${info.id}/appInfoLocalizations`)).data) {
+    if (l.attributes.privacyPolicyText === TV.privacyPolicyText) continue;
+    await patch('appInfoLocalizations', l.id, { privacyPolicyText: TV.privacyPolicyText });
+    console.log(`Tekst polityki prywatności dla Apple TV: wpisany (${l.attributes.locale}, ${stan})`);
+  }
+}
+const ios = (await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=2`)).data;
+console.log('iPhone (bez zmian): ' + ios.map((v) => `${v.attributes.versionString} ${v.attributes.appStoreState}`).join(', '));
+
 // 6. recenzja (przed wysyłką krótki stan wersji: same tak/nie, bez danych kontaktowych, bo log CI jest publiczny)
 {
   const b = await api('GET', `/v1/appStoreVersions/${wersja.id}/build`).catch(() => null);
