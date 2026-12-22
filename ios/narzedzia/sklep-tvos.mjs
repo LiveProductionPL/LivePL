@@ -40,7 +40,12 @@ async function api(metoda, sciezka, cialo) {
   });
   if (odp.status === 204) return null;
   const j = await odp.json().catch(() => ({}));
-  if (!odp.ok) throw new Error(`${metoda} ${sciezka.split('?')[0]} → ${odp.status} ${(j.errors || []).map((e) => e.detail || e.title).join('; ')}`);
+  if (!odp.ok) {
+    // Apple przy 409 podaje szczegóły w meta.associatedErrors (kody i opisy pól, bez danych osobowych)
+    const powiazane = (j.errors || []).flatMap((e) => Object.entries((e.meta && e.meta.associatedErrors) || {})
+      .flatMap(([zasob, lista]) => lista.map((x) => `\n  · ${zasob.replace(/^\/v1\//, '')}: ${x.code} ${x.detail || x.title || ''}`)));
+    throw new Error(`${metoda} ${sciezka.split('?')[0]} → ${odp.status} ${(j.errors || []).map((e) => e.detail || e.title).join('; ')}${powiazane.join('')}`);
+  }
   return j;
 }
 const patch = (typ, id, attributes) => api('PATCH', `/v1/${typ}/${id}`, { data: { type: typ, id, attributes } });
@@ -149,7 +154,16 @@ if (rev && rev.data) {
 console.log('Notatka dla App Review: wpisana' + (recenzja.contactEmail ? ' (kontakt jak w wersji na iPhone\'a)' : ''));
 }
 
-// 6. recenzja
+// 6. recenzja (przed wysyłką krótki stan wersji: same tak/nie, bez danych kontaktowych, bo log CI jest publiczny)
+{
+  const b = await api('GET', `/v1/appStoreVersions/${wersja.id}/build`).catch(() => null);
+  const r = await api('GET', `/v1/appStoreVersions/${wersja.id}/appStoreReviewDetail`).catch(() => null);
+  const a = (r && r.data && r.data.attributes) || {};
+  const l = (await api('GET', `/v1/appStoreVersions/${wersja.id}/appStoreVersionLocalizations`)).data;
+  console.log(`Stan: ${wersja.attributes.appStoreState || '?'}; budowa ${b && b.data ? b.data.attributes.version + ' (' + b.data.attributes.processingState + ')' : 'BRAK'}; ` +
+    `kontakt: imię ${a.contactFirstName ? 'tak' : 'NIE'}, nazwisko ${a.contactLastName ? 'tak' : 'NIE'}, telefon ${a.contactPhone ? 'tak' : 'NIE'}, e-mail ${a.contactEmail ? 'tak' : 'NIE'}; ` +
+    `języki: ${l.map((x) => x.attributes.locale + (x.attributes.description ? '' : ' (bez opisu)')).join(', ')}`);
+}
 if (!wyslij) {
   console.log('Gotowe bez wysyłki do recenzji (brak --wyslij).');
   process.exit(0);
@@ -164,4 +178,4 @@ if (!pozycje.length) {
       appStoreVersion: { data: { type: 'appStoreVersions', id: wersja.id } } } } });
 }
 await patch('reviewSubmissions', zgloszenie.id, { submitted: true });
-console.log(`Wysłane do recenzji Apple: TVML ${TV.wersja} na Apple TV (budowa ${numer}).`);
+console.log(`Wysłane do recenzji Apple: TVML ${TV.wersja} na Apple TV` + (tylkoWyslij ? '.' : ` (budowa ${numer}).`));
