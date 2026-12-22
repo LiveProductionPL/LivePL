@@ -19,6 +19,9 @@
     <!-- TVML 2.15: ta sama aplikacja na telewizorach z Android TV i Google TV (TvActivity.kt, pilot zamiast dotyku) -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- ekran telewizora (TvActivity) ma screenOrientation="landscape", co Google Play czyta jako wymóg poziomego
+         ekranu; bez tej linii 2.15 (budowa 127) odcinała 16 urządzeń z ekranem tylko pionowym, w tym 9 samochodów -->
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 
     <!-- karta przeglądarki dla stron tvml.pl (Custom Tabs) -->
     <queries>
