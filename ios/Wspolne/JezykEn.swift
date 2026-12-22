@@ -159,4 +159,7 @@ Egzamin	Exam
 Panel serwera	Server panel
 Serwer	Server
 DirectAdmin: domeny, poczta, pliki	DirectAdmin: domains, mail, files
+otwarty	open
+np. livepl.eu	e.g. livepl.eu
+O programie	About
 """#

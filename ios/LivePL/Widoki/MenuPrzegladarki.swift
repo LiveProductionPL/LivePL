@@ -44,7 +44,7 @@ struct MenuPrzegladarki: View {
             Label(tr("Certyfikat LivePL dla iPhone'a"), systemImage: "checkmark.shield")
         }
         Button { p.pokazInformacje = true } label: {
-            Label("O programie", systemImage: "info.circle")
+            Label(tr("O programie"), systemImage: "info.circle")
         }
         Button(role: .destructive) { p.pokazCzyszczenie = true } label: {
             Label(tr("Wyczyść dane przeglądania…"), systemImage: "trash")
@@ -154,7 +154,7 @@ struct OProgramie: View {
                     Text("© 2026 Live Production · Karol Kowalski")
                 }
             }
-            .navigationTitle("O programie")
+            .navigationTitle(tr("O programie"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

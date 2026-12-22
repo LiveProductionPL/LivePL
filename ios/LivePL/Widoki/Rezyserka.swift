@@ -231,7 +231,7 @@ struct KafelProgramu: View {
                     IkonaProgramu(program: program, rozmiar: 30)
                     Spacer(minLength: 4)
                     if otwarty {
-                        Text("otwarty")
+                        Text(tr("otwarty"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(Kolor.ok)
                     }

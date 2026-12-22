@@ -18,7 +18,7 @@ struct DodajStrone: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("np. livepl.eu", text: $adres)
+                    TextField(tr("np. livepl.eu"), text: $adres)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
