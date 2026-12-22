@@ -190,4 +190,6 @@ Adres: {1}	Address: {1}
 Urząd	Authority
 Klient	Client
 Serwer	Server
+otwarty	open
+np. livepl.eu	e.g. livepl.eu
 """

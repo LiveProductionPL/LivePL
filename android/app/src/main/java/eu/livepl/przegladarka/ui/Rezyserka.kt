@@ -307,7 +307,7 @@ private fun KafelProgramu(p: Przegladarka, program: Program) {
             Row(verticalAlignment = Alignment.Top) {
                 IkonaProgramu(program, 30.dp)
                 Spacer(Modifier.weight(1f))
-                if (otwarty) Text("otwarty", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Kolor.ok)
+                if (otwarty) Text(tr("otwarty"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Kolor.ok)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

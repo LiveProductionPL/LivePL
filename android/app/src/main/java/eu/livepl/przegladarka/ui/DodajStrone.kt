@@ -71,7 +71,7 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
                         blad = null
                     },
                     label = { Text(tr("Adres")) },
-                    placeholder = { Text("np. livepl.eu") },
+                    placeholder = { Text(tr("np. livepl.eu")) },
                     singleLine = true,
                     isError = blad != null,
                     keyboardOptions = KeyboardOptions(
