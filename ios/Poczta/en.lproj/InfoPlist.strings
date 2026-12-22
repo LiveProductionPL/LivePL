@@ -1,0 +1,5 @@
+/* Poczta LivePL po angielsku: nazwa pod ikoną i pytania iOS o zgodę (po polsku są w project.yml) */
+"CFBundleDisplayName" = "LivePL Mail";
+"NSCameraUsageDescription" = "Mail asks for the camera when you want to attach a photo to a message.";
+"NSMicrophoneUsageDescription" = "Mail asks for the microphone when you record a video for a message.";
+"NSPhotoLibraryAddUsageDescription" = "Mail saves to Photos an image from a message that you choose to save.";

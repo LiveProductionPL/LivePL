@@ -154,7 +154,7 @@ final class Karta: NSObject, ObservableObject, Identifiable, WKNavigationDelegat
             jezykStrony = nil
             return
         }
-        let stan = await LanguageAvailability().status(from: Locale.Language(identifier: kod), to: Locale.Language(identifier: "pl"))
+        let stan = await LanguageAvailability().status(from: Locale.Language(identifier: kod), to: Locale.Language(identifier: Jezyk.kod))
         guard stan != .unsupported else {
             jezykStrony = nil
             return
@@ -234,7 +234,7 @@ final class Karta: NSObject, ObservableObject, Identifiable, WKNavigationDelegat
             tlumaczy = false
             if tlumaczenieWlaczone {
                 zakonczTlumaczenie()
-                bladTlumaczenia = "Nie udało się przetłumaczyć strony. \(error.localizedDescription)"
+                bladTlumaczenia = tr("Nie udało się przetłumaczyć strony. \(error.localizedDescription)")
             }
         }
     }
@@ -342,19 +342,19 @@ final class Karta: NSObject, ObservableObject, Identifiable, WKNavigationDelegat
         let opis: String
         switch (e.domain, e.code) {
         case (NSURLErrorDomain, NSURLErrorNotConnectedToInternet), (NSURLErrorDomain, NSURLErrorNetworkConnectionLost):
-            opis = "Brak połączenia z internetem. Sprawdź Wi-Fi albo dane komórkowe."
+            opis = tr("Brak połączenia z internetem. Sprawdź Wi-Fi albo dane komórkowe.")
         case (NSURLErrorDomain, NSURLErrorCannotFindHost), (NSURLErrorDomain, NSURLErrorDNSLookupFailed):
-            opis = "Nie ma takiej strony. Sprawdź, czy adres jest dobrze wpisany."
+            opis = tr("Nie ma takiej strony. Sprawdź, czy adres jest dobrze wpisany.")
         case (NSURLErrorDomain, NSURLErrorTimedOut):
-            opis = "Strona nie odpowiada. Spróbuj za chwilę."
+            opis = tr("Strona nie odpowiada. Spróbuj za chwilę.")
         case (NSURLErrorDomain, NSURLErrorCannotConnectToHost):
-            opis = "Serwer strony nie przyjmuje połączeń."
+            opis = tr("Serwer strony nie przyjmuje połączeń.")
         case (NSURLErrorDomain, NSURLErrorServerCertificateUntrusted),
              (NSURLErrorDomain, NSURLErrorServerCertificateHasUnknownRoot),
              (NSURLErrorDomain, NSURLErrorServerCertificateHasBadDate),
              (NSURLErrorDomain, NSURLErrorServerCertificateNotYetValid),
              (NSURLErrorDomain, NSURLErrorSecureConnectionFailed):
-            opis = "Połączenie nie jest bezpieczne: certyfikat strony się nie zgadza. LivePL jej nie otworzy."
+            opis = tr("Połączenie nie jest bezpieczne: certyfikat strony się nie zgadza. LivePL jej nie otworzy.")
         default:
             opis = e.localizedDescription
         }
@@ -435,6 +435,6 @@ final class Karta: NSObject, ObservableObject, Identifiable, WKNavigationDelegat
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         pobierane.removeValue(forKey: download)
-        Okna.komunikat("Nie udało się pobrać pliku", error.localizedDescription) {}
+        Okna.komunikat(tr("Nie udało się pobrać pliku"), error.localizedDescription) {}
     }
 }

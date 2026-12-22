@@ -15,7 +15,7 @@ struct OknoStrony: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Gotowe") { p.zamknij(karta) }
+                    Button(tr("Gotowe")) { p.zamknij(karta) }
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     if let url = karta.adres {

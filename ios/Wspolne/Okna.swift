@@ -24,7 +24,7 @@ enum Okna {
     static func potwierdzenie(_ tytul: String?, _ tresc: String, gotowe: @escaping (Bool) -> Void) {
         guard let vc = najwyzszy() else { gotowe(false); return }
         let okno = UIAlertController(title: tytul, message: tresc, preferredStyle: .alert)
-        okno.addAction(UIAlertAction(title: "Anuluj", style: .cancel) { _ in gotowe(false) })
+        okno.addAction(UIAlertAction(title: tr("Anuluj"), style: .cancel) { _ in gotowe(false) })
         okno.addAction(UIAlertAction(title: "OK", style: .default) { _ in gotowe(true) })
         vc.present(okno, animated: true)
     }
@@ -33,7 +33,7 @@ enum Okna {
         guard let vc = najwyzszy() else { gotowe(nil); return }
         let okno = UIAlertController(title: tytul, message: tresc, preferredStyle: .alert)
         okno.addTextField { $0.text = domyslnie }
-        okno.addAction(UIAlertAction(title: "Anuluj", style: .cancel) { _ in gotowe(nil) })
+        okno.addAction(UIAlertAction(title: tr("Anuluj"), style: .cancel) { _ in gotowe(nil) })
         okno.addAction(UIAlertAction(title: "OK", style: .default) { [weak okno] _ in
             gotowe(okno?.textFields?.first?.text ?? "")
         })

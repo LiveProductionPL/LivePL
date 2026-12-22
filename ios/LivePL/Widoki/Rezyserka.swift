@@ -32,11 +32,11 @@ struct Rezyserka: View {
             try? await Task.sleep(for: .milliseconds(350))
             fokus = true
         }
-        .confirmationDialog("Usunąć stronę z Moich stron?",
+        .confirmationDialog(tr("Usunąć stronę z Moich stron?"),
                             isPresented: Binding(get: { doUsuniecia != nil }, set: { if !$0 { doUsuniecia = nil } }),
                             titleVisibility: .visible,
                             presenting: doUsuniecia) { strona in
-            Button("Usuń „\(strona.wyswietlanaNazwa)”", role: .destructive) { p.usunStrone(strona) }
+            Button(tr("Usuń „\(strona.wyswietlanaNazwa)”"), role: .destructive) { p.usunStrone(strona) }
         }
     }
 
@@ -53,7 +53,7 @@ struct Rezyserka: View {
                         Text("PL").foregroundStyle(Kolor.czerwony)
                     }
                     .font(.system(size: 18, weight: .bold))
-                    Text("Przeglądarka")
+                    Text(tr("Przeglądarka"))
                         .font(.system(size: 11))
                         .foregroundStyle(Kolor.slaby)
                 }
@@ -70,7 +70,7 @@ struct Rezyserka: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Menu przeglądarki")
+            .accessibilityLabel(tr("Menu przeglądarki"))
         }
         .padding(.top, 6)
     }
@@ -79,7 +79,7 @@ struct Rezyserka: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Kolor.slaby)
-            TextField("Adres albo szukaj", text: $tekst)
+            TextField(tr("Adres albo szukaj"), text: $tekst)
                 .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -95,7 +95,7 @@ struct Rezyserka: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Kolor.bardzoSlaby)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Wyczyść")
+                .accessibilityLabel(tr("Wyczyść"))
             }
         }
         .padding(.horizontal, 14)
@@ -107,7 +107,7 @@ struct Rezyserka: View {
 
     private var programy: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TytulSekcji(tekst: "Programy")
+            TytulSekcji(tekst: tr("Programy"))
             LazyVGrid(columns: siatka, spacing: 10) {
                 ForEach(p.widoczneProgramy) { KafelProgramu(program: $0) }
             }
@@ -116,7 +116,7 @@ struct Rezyserka: View {
                     withAnimation(.snappy) { wiecejProgramow.toggle() }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(wiecejProgramow ? "Mniej programów" : "Więcej programów")
+                        Text(wiecejProgramow ? tr("Mniej programów") : tr("Więcej programów"))
                         Image(systemName: "chevron.down")
                             .rotationEffect(.degrees(wiecejProgramow ? 180 : 0))
                     }
@@ -136,7 +136,7 @@ struct Rezyserka: View {
 
     private var otwarteKarty: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TytulSekcji(tekst: "Otwarte karty")
+            TytulSekcji(tekst: tr("Otwarte karty"))
             VStack(spacing: 0) {
                 ForEach(p.zwykleKarty) { karta in
                     WierszKarty(karta: karta)
@@ -152,19 +152,19 @@ struct Rezyserka: View {
     private var mojeStrony: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                TytulSekcji(tekst: "Moje strony")
+                TytulSekcji(tekst: tr("Moje strony"))
                 Spacer()
                 Button {
                     p.dodawanaStrona = MojaStrona(adres: "", nazwa: "")
                 } label: {
-                    Label("Dodaj", systemImage: "plus")
+                    Label(tr("Dodaj"), systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             }
             if p.mojeStrony.isEmpty {
-                Text("Dodaj dowolną stronę, a pojawi się tutaj.")
+                Text(tr("Dodaj dowolną stronę, a pojawi się tutaj."))
                     .font(.subheadline)
                     .foregroundStyle(Kolor.slaby)
             } else {
@@ -197,7 +197,7 @@ struct Rezyserka: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Kolor.slaby)
-            .accessibilityLabel("Tryb: \(p.motyw.opis). Stuknij: \(p.motyw.nastepny.opis)")
+            .accessibilityLabel(tr("Tryb: \(p.motyw.opis). Stuknij: \(p.motyw.nastepny.opis)"))
             TimelineView(.everyMinute) { chwila in
                 Text(chwila.date, style: .time)
                     .font(.footnote.monospacedDigit())
@@ -241,7 +241,7 @@ struct KafelProgramu: View {
                         .font(.headline)
                         .foregroundStyle(Kolor.tekst)
                         .lineLimit(1)
-                    Text(program.opis ?? Adres.host(program.adresNaTelefonie))
+                    Text(program.opis.map(tr) ?? Adres.host(program.adresNaTelefonie))
                         .font(.caption)
                         .foregroundStyle(Kolor.slaby)
                         .lineLimit(2, reservesSpace: true)
@@ -258,11 +258,11 @@ struct KafelProgramu: View {
             if !program.schowany {
                 if p.naPasku(program) {
                     Button { withAnimation(.snappy) { p.ustawNaPasku(program, false) } } label: {
-                        Label("Usuń z dolnego paska", systemImage: "minus.circle")
+                        Label(tr("Usuń z dolnego paska"), systemImage: "minus.circle")
                     }
                 } else {
                     Button { withAnimation(.snappy) { p.ustawNaPasku(program, true) } } label: {
-                        Label("Dodaj do dolnego paska", systemImage: "plus.circle")
+                        Label(tr("Dodaj do dolnego paska"), systemImage: "plus.circle")
                     }
                 }
             }
@@ -311,7 +311,7 @@ struct WierszKarty: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Zamknij kartę \(tytul)")
+            .accessibilityLabel(tr("Zamknij kartę \(tytul)"))
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)
@@ -343,8 +343,8 @@ struct WierszStrony: View {
             .contextMenu {
                 Button {
                     if let url = strona.url { UIPasteboard.general.url = url }
-                } label: { Label("Kopiuj adres", systemImage: "doc.on.doc") }
-                Button(role: .destructive, action: usun) { Label("Usuń", systemImage: "trash") }
+                } label: { Label(tr("Kopiuj adres"), systemImage: "doc.on.doc") }
+                Button(role: .destructive, action: usun) { Label(tr("Usuń"), systemImage: "trash") }
             }
             Button(action: usun) {
                 Image(systemName: "trash")
@@ -354,7 +354,7 @@ struct WierszStrony: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Usuń \(strona.wyswietlanaNazwa)")
+            .accessibilityLabel(tr("Usuń \(strona.wyswietlanaNazwa)"))
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)

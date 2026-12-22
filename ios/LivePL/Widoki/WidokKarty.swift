@@ -39,7 +39,7 @@ struct WidokKarty: View {
         HStack(spacing: 4) {
             if edycja {
                 poleEdycji
-                Button("Anuluj") {
+                Button(tr("Anuluj")) {
                     fokus = false
                     edycja = false
                 }
@@ -55,7 +55,7 @@ struct WidokKarty: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(karta.mozeWstecz ? Kolor.tekst : Kolor.bardzoSlaby)
                 .disabled(!karta.mozeWstecz)
-                .accessibilityLabel("Wstecz")
+                .accessibilityLabel(tr("Wstecz"))
 
                 adres
                 menu
@@ -85,8 +85,8 @@ struct WidokKarty: View {
             .contentShape(Rectangle())
             .onTapGesture { zacznijEdycje() }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Adres: \(Adres.host(karta.wyswietlanyAdres))")
-            .accessibilityHint("Stuknij, żeby wpisać inny adres")
+            .accessibilityLabel(tr("Adres: \(Adres.host(karta.wyswietlanyAdres))"))
+            .accessibilityHint(tr("Stuknij, żeby wpisać inny adres"))
             .accessibilityAddTraits(.isButton)
 
             Button {
@@ -99,7 +99,7 @@ struct WidokKarty: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(karta.laduje ? "Zatrzymaj" : "Odśwież")
+            .accessibilityLabel(karta.laduje ? tr("Zatrzymaj") : tr("Odśwież"))
         }
         .padding(.leading, 12)
         .padding(.trailing, 4)
@@ -113,7 +113,7 @@ struct WidokKarty: View {
             Image(systemName: "magnifyingglass")
                 .font(.footnote)
                 .foregroundStyle(Kolor.slaby)
-            TextField("Adres albo szukaj", text: $tekst)
+            TextField(tr("Adres albo szukaj"), text: $tekst)
                 .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -125,7 +125,7 @@ struct WidokKarty: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Kolor.bardzoSlaby)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Wyczyść")
+                .accessibilityLabel(tr("Wyczyść"))
             }
         }
         .padding(.horizontal, 12)
@@ -137,26 +137,26 @@ struct WidokKarty: View {
     private var menu: some View {
         Menu {
             Button { karta.webView.goForward() } label: {
-                Label("Dalej", systemImage: "chevron.right")
+                Label(tr("Dalej"), systemImage: "chevron.right")
             }
             .disabled(!karta.mozeDalej)
             if let url = karta.adres {
                 ShareLink(item: url) {
-                    Label("Udostępnij", systemImage: "square.and.arrow.up")
+                    Label(tr("Udostępnij"), systemImage: "square.and.arrow.up")
                 }
             }
             Button {
                 karta.webView.findInteraction?.presentFindNavigator(showingReplace: false)
             } label: {
-                Label("Znajdź na stronie", systemImage: "doc.text.magnifyingglass")
+                Label(tr("Znajdź na stronie"), systemImage: "doc.text.magnifyingglass")
             }
             if karta.przetlumaczona || karta.tlumaczy {
                 Button { karta.pokazOryginal() } label: {
-                    Label("Pokaż oryginał", systemImage: "arrow.uturn.backward")
+                    Label(tr("Pokaż oryginał"), systemImage: "arrow.uturn.backward")
                 }
             } else {
                 Button { karta.tlumacz() } label: {
-                    Label("Przetłumacz na polski", systemImage: "translate")
+                    Label(tr("Przetłumacz na polski"), systemImage: "translate")
                 }
                 .disabled(karta.adres == nil)
             }
@@ -166,27 +166,27 @@ struct WidokKarty: View {
                     p.dodawanaStrona = MojaStrona(adres: url.absoluteString, nazwa: String(karta.tytul.prefix(24)))
                 }
             } label: {
-                Label("Dodaj do Moich stron", systemImage: "plus")
+                Label(tr("Dodaj do Moich stron"), systemImage: "plus")
             }
             .disabled(karta.adres == nil)
             Button {
                 if let url = karta.adres { UIPasteboard.general.url = url }
             } label: {
-                Label("Kopiuj adres", systemImage: "doc.on.doc")
+                Label(tr("Kopiuj adres"), systemImage: "doc.on.doc")
             }
             Button {
                 if let url = karta.adres { UIApplication.shared.open(url) }
             } label: {
-                Label("Otwórz w Safari", systemImage: "safari")
+                Label(tr("Otwórz w Safari"), systemImage: "safari")
             }
             if karta.programID == "poczta" {
                 if AplikacjaPoczty.zainstalowana {
                     Button { UIApplication.shared.open(AplikacjaPoczty.otworz) } label: {
-                        Label("Otwórz w aplikacji Poczta", systemImage: "envelope")
+                        Label(tr("Otwórz w aplikacji Poczta"), systemImage: "envelope")
                     }
                 } else {
                     Button { UIApplication.shared.open(AplikacjaPoczty.instaluj) } label: {
-                        Label("Zainstaluj aplikację Poczta LivePL", systemImage: "arrow.down.app")
+                        Label(tr("Zainstaluj aplikację Poczta LivePL"), systemImage: "arrow.down.app")
                     }
                 }
             }
@@ -194,11 +194,11 @@ struct WidokKarty: View {
             Menu {
                 MenuPrzegladarki()
             } label: {
-                Label("Przeglądarka", systemImage: "gearshape")
+                Label(tr("Przeglądarka"), systemImage: "gearshape")
             }
             Divider()
             Button(role: .destructive) { p.zamknij(karta) } label: {
-                Label(karta.programID == nil ? "Zamknij kartę" : "Zamknij program", systemImage: "xmark")
+                Label(karta.programID == nil ? tr("Zamknij kartę") : tr("Zamknij program"), systemImage: "xmark")
             }
         } label: {
             Image(systemName: "ellipsis.circle")
@@ -207,7 +207,7 @@ struct WidokKarty: View {
                 .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Menu")
+        .accessibilityLabel(tr("Menu"))
     }
 
     private func zacznijEdycje() {

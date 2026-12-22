@@ -24,31 +24,31 @@ struct DodajStrone: View {
                         .autocorrectionDisabled()
                         .focused($fokusAdresu)
                 } header: {
-                    Text("Adres")
+                    Text(tr("Adres"))
                 }
                 Section {
-                    TextField("np. Strona firmy", text: $nazwa)
+                    TextField(tr("np. Strona firmy"), text: $nazwa)
                         .onChange(of: nazwa) { _, nowa in
                             if nowa.count > 24 { nazwa = String(nowa.prefix(24)) }
                         }
                 } header: {
-                    Text("Nazwa")
+                    Text(tr("Nazwa"))
                 } footer: {
                     if let blad {
                         Text(blad).foregroundStyle(Kolor.czerwony)
                     } else {
-                        Text("Strona pojawi się na ekranie Start, w „Moich stronach”. Lista zostaje tylko w tym telefonie.")
+                        Text(tr("Strona pojawi się na ekranie Start, w „Moich stronach”. Lista zostaje tylko w tym telefonie."))
                     }
                 }
             }
-            .navigationTitle("Dodaj stronę")
+            .navigationTitle(tr("Dodaj stronę"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Anuluj") { zamknijOkno() }
+                    Button(tr("Anuluj")) { zamknijOkno() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Dodaj") { dodaj() }
+                    Button(tr("Dodaj")) { dodaj() }
                         .disabled(adres.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -61,7 +61,7 @@ struct DodajStrone: View {
 
     private func dodaj() {
         guard let pelny = Adres.adresStrony(adres) else {
-            blad = "To nie wygląda na adres strony (np. livepl.eu)."
+            blad = tr("To nie wygląda na adres strony (np. livepl.eu).")
             return
         }
         let strona = MojaStrona(adres: pelny, nazwa: nazwa.trimmingCharacters(in: .whitespaces))

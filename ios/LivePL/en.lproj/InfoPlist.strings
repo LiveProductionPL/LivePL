@@ -1,0 +1,5 @@
+/* LivePL po angielsku: pytania iOS o zgodę (po polsku są w project.yml). Teksty aplikacji: Wspolne/JezykEn.swift */
+"NSCameraUsageDescription" = "A site open in LivePL asks for the camera, for example for a photo in a form or a video call.";
+"NSMicrophoneUsageDescription" = "A site open in LivePL asks for the microphone, for example for a call or a recording.";
+"NSPhotoLibraryAddUsageDescription" = "LivePL saves to Photos an image that you choose to save from a site.";
+"NSLocationWhenInUseUsageDescription" = "A site open in LivePL asks for your location. It gets it only with your permission.";

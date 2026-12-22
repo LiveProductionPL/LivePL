@@ -53,16 +53,16 @@ struct PropozycjaPoczty: View {
                         .scaledToFit()
                         .frame(width: 26, height: 26)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Poczta ma własną aplikację")
+                        Text(tr("Poczta ma własną aplikację"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Kolor.tekst)
-                        Text("Poczta LivePL: osobna ikona i liczba nieprzeczytanych")
+                        Text(tr("Poczta LivePL: osobna ikona i liczba nieprzeczytanych"))
                             .font(.caption)
                             .foregroundStyle(Kolor.slaby)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 4)
-                    Button("Zainstaluj") { UIApplication.shared.open(AplikacjaPoczty.instaluj) }
+                    Button(tr("Zainstaluj")) { UIApplication.shared.open(AplikacjaPoczty.instaluj) }
                         .font(.subheadline.weight(.semibold))
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -77,7 +77,7 @@ struct PropozycjaPoczty: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Nie teraz")
+                    .accessibilityLabel(tr("Nie teraz"))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)

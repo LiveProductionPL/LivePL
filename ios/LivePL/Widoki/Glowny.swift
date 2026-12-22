@@ -48,7 +48,7 @@ struct PasekProgramow: View {
         VStack(spacing: 0) {
             Rectangle().fill(Kolor.ramka).frame(height: 0.5)
             HStack(spacing: 2) {
-                PrzyciskPaska(podpis: "Start", aktywny: p.aktywnaID == nil, otwarty: false) {
+                PrzyciskPaska(podpis: tr("Start"), aktywny: p.aktywnaID == nil, otwarty: false) {
                     p.pokazRezyserke()
                 } tresc: {
                     Image("Wstega").resizable().scaledToFit().frame(width: 36, height: 26)
@@ -70,11 +70,11 @@ struct PasekProgramow: View {
                             .contextMenu {
                                 if let karta {
                                     Button(role: .destructive) { p.zamknij(karta) } label: {
-                                        Label("Zamknij \(program.krotkaNazwa)", systemImage: "xmark")
+                                        Label(tr("Zamknij \(program.krotkaNazwa)"), systemImage: "xmark")
                                     }
                                 }
                                 Button { withAnimation(.snappy) { p.ustawNaPasku(program, false) } } label: {
-                                    Label("Usuń z paska", systemImage: "minus.circle")
+                                    Label(tr("Usuń z paska"), systemImage: "minus.circle")
                                 }
                             }
                         }
@@ -84,7 +84,7 @@ struct PasekProgramow: View {
 
                 Rectangle().fill(Kolor.ramka).frame(width: 0.5, height: 30)
 
-                PrzyciskPaska(podpis: "Karty", aktywny: false, otwarty: false) {
+                PrzyciskPaska(podpis: tr("Karty"), aktywny: false, otwarty: false) {
                     p.pokazListeKart = true
                 } tresc: {
                     LicznikKart(liczba: p.karty.count)

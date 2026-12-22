@@ -43,7 +43,14 @@ zrzut() {
   shift 2
   xcrun simctl ui "$UDID" appearance "$wyglad"
   xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
-  xcrun simctl launch "$UDID" "$ID" "$@"
+  # JEZYK=pl albo JEZYK=en przed zrzut: LivePL w tym języku (Wspolne/Jezyk.swift); bez niego język symulatora
+  local jezyk=()
+  case "${JEZYK:-}" in
+    pl) jezyk=(-AppleLanguages "(pl)" -AppleLocale pl_PL) ;;
+    en) jezyk=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+  esac
+  # bash 3.2 na Macach: pusta tablica z set -u tylko w tej postaci
+  xcrun simctl launch "$UDID" "$ID" ${jezyk[@]+"${jezyk[@]}"} "$@"
   sleep 14
   xcrun simctl io "$UDID" screenshot "$WYJSCIE/$nazwa.png"
   echo "zrzut: $nazwa"
@@ -54,7 +61,11 @@ zrzut 2-start-noc dark
 zrzut 3-poczta-dzien light -otworz poczta
 zrzut 4-tvml-noc dark -otworz tvml
 zrzut 5-liveproduction-dzien light -otworz liveproduction
-zrzut 6-tlumacz-dzien light -otworz https://en.wikipedia.org/wiki/Poland
+JEZYK=pl zrzut 6-tlumacz-dzien light -otworz https://en.wikipedia.org/wiki/Poland
+# po angielsku (jak na iPhonie w Wielkiej Brytanii) i po polsku
+JEZYK=en zrzut 6b-tlumacz-angielski light -otworz https://de.wikipedia.org/wiki/Polen
+JEZYK=en zrzut 1b-start-angielski light
+JEZYK=pl zrzut 1c-start-polski light
 # okienko „Domyślna przeglądarka” z menu (w sklepie dopiero z uprawnieniem Apple, tu wymuszone)
 zrzut 7-domyslna-dzien light -pokazDomyslna YES -oknoDomyslnej YES
 

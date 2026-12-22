@@ -23,9 +23,9 @@ enum Motyw: String, CaseIterable {
 
     var opis: String {
         switch self {
-        case .auto: return "automatycznie, jak telefon"
-        case .dzien: return "dzień"
-        case .noc: return "noc"
+        case .auto: return tr("automatycznie, jak telefon")
+        case .dzien: return tr("dzień")
+        case .noc: return tr("noc")
         }
     }
 
@@ -253,10 +253,10 @@ final class Przegladarka: ObservableObject {
     /// Zwraca opis błędu albo nil, gdy strona została dodana.
     func dodajStrone(_ strona: MojaStrona) -> String? {
         guard let url = strona.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            return "To nie wygląda na adres strony (np. livepl.eu)."
+            return tr("To nie wygląda na adres strony (np. livepl.eu).")
         }
         if mojeStrony.contains(where: { Adres.taSamaStrona($0.adres, strona.adres) }) {
-            return "Ta strona już jest na liście."
+            return tr("Ta strona już jest na liście.")
         }
         mojeStrony.append(strona)
         return nil

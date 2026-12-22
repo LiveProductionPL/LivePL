@@ -1,0 +1,2 @@
+/* LivePL Connect po angielsku: pytanie iOS o zgodę (po polsku jest w project.yml) */
+"NSLocalNetworkUsageDescription" = "Connect links directly to the computer. On the same Wi-Fi network the picture travels faster over the local network.";

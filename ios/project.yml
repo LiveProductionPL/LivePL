@@ -49,7 +49,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: pl
-        CFBundleLocalizations: [pl]
+        # po angielsku z Wspolne/Jezyk.swift i en.lproj/InfoPlist.strings, gdy telefon nie jest po polsku
+        CFBundleLocalizations: [pl, en]
         LSRequiresIPhoneOS: true
         LSApplicationCategoryType: public.app-category.productivity
         # tylko HTTPS z systemu: zwolnione z deklaracji eksportowej
@@ -123,7 +124,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: pl
-        CFBundleLocalizations: [pl]
+        # po angielsku z Wspolne/Jezyk.swift i en.lproj/InfoPlist.strings, gdy telefon nie jest po polsku
+        CFBundleLocalizations: [pl, en]
         LSRequiresIPhoneOS: true
         LSApplicationCategoryType: public.app-category.business
         ITSAppUsesNonExemptEncryption: false
@@ -177,7 +179,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: pl
-        CFBundleLocalizations: [pl]
+        # po angielsku z Wspolne/Jezyk.swift i en.lproj/InfoPlist.strings, gdy telefon nie jest po polsku
+        CFBundleLocalizations: [pl, en]
         LSRequiresIPhoneOS: true
         LSApplicationCategoryType: public.app-category.utilities
         # WebRTC (DTLS) i HTTPS z WebKit, czyli standardowe szyfrowanie systemu: zwolnione z deklaracji eksportowej

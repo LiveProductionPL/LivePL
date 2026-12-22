@@ -28,7 +28,7 @@ struct WidokBledu: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 42))
                 .foregroundStyle(Kolor.czerwony)
-            Text("Nie udało się otworzyć strony")
+            Text(tr("Nie udało się otworzyć strony"))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Kolor.tekst)
             Text(blad.opis)
@@ -39,7 +39,7 @@ struct WidokBledu: View {
                     .font(.footnote)
                     .foregroundStyle(Kolor.bardzoSlaby)
             }
-            Button("Spróbuj ponownie", action: ponow)
+            Button(tr("Spróbuj ponownie"), action: ponow)
                 .buttonStyle(.borderedProminent)
                 .padding(.top, 6)
         }

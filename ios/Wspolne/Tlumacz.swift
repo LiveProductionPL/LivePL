@@ -106,7 +106,7 @@ enum Tlumacz {
         }
     }
 
-    /// Kod języka strony (np. „en”) albo nil, gdy strona jest po polsku albo nie da się tego ustalić.
+    /// Kod języka strony (np. „en”) albo nil, gdy strona jest w języku LivePL (Jezyk.kod) albo nie da się tego ustalić.
     /// Przy dłuższym tekście decyduje rozpoznanie z treści, przy krótkim atrybut lang strony.
     static func jezyk(lang: String, tekst: String) -> String? {
         var kod: String?
@@ -120,12 +120,12 @@ enum Tlumacz {
         if kod == nil, let zLang = lang.split(separator: "-").first, !zLang.isEmpty {
             kod = String(zLang)
         }
-        guard let kod, kod != "pl", kod != "und" else { return nil }
+        guard let kod, kod != Jezyk.kod, kod != "und" else { return nil }
         return kod
     }
 
     static func nazwaJezyka(_ kod: String) -> String {
-        Locale(identifier: "pl").localizedString(forIdentifier: kod) ?? kod
+        Locale(identifier: Jezyk.kod).localizedString(forIdentifier: kod) ?? kod
     }
 
     /// Języki, z których LivePL tłumaczy od razu, bez pytania.
@@ -190,7 +190,7 @@ private struct TlumaczKarty: ViewModifier {
         if let obecna = konfiguracja, obecna.source == zrodlo {
             konfiguracja?.invalidate()
         } else {
-            konfiguracja = TranslationSession.Configuration(source: zrodlo, target: Locale.Language(identifier: "pl"))
+            konfiguracja = TranslationSession.Configuration(source: zrodlo, target: Locale.Language(identifier: Jezyk.kod))
         }
     }
 }
@@ -211,26 +211,26 @@ struct PasekTlumaczenia: View {
                 przyciskZamknij { karta.bladTlumaczenia = nil }
             }
         } else if karta.tlumaczy {
-            pasek(ikona: "translate", tekst: "Tłumaczę na polski…") {
+            pasek(ikona: "translate", tekst: tr("Tłumaczę na polski…")) {
                 ProgressView().controlSize(.small)
             }
         } else if karta.przetlumaczona {
-            pasek(ikona: "translate", tekst: "Przetłumaczono na polski") {
-                Button("Pokaż oryginał") { karta.pokazOryginal() }
+            pasek(ikona: "translate", tekst: tr("Przetłumaczono na polski")) {
+                Button(tr("Pokaż oryginał")) { karta.pokazOryginal() }
                     .font(.subheadline.weight(.semibold))
             }
         } else if karta.pokazPropozycje, let kod = karta.jezykStrony {
-            pasek(ikona: "translate", tekst: "Język strony: \(Tlumacz.nazwaJezyka(kod))") {
-                Button("Przetłumacz") { karta.tlumacz() }
+            pasek(ikona: "translate", tekst: tr("Język strony: \(Tlumacz.nazwaJezyka(kod))")) {
+                Button(tr("Przetłumacz")) { karta.tlumacz() }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 Menu {
                     Button { karta.zawszeTlumacz() } label: {
-                        Label("Zawsze tłumacz: \(Tlumacz.nazwaJezyka(kod))", systemImage: "checkmark.circle")
+                        Label(tr("Zawsze tłumacz: \(Tlumacz.nazwaJezyka(kod))"), systemImage: "checkmark.circle")
                     }
                     Button { karta.nigdyNaTejStronie() } label: {
-                        Label("Nigdy na \(Adres.host(karta.adres))", systemImage: "nosign")
+                        Label(tr("Nigdy na \(Adres.host(karta.adres))"), systemImage: "nosign")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -238,7 +238,7 @@ struct PasekTlumaczenia: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(Kolor.slaby)
-                .accessibilityLabel("Więcej opcji tłumaczenia")
+                .accessibilityLabel(tr("Więcej opcji tłumaczenia"))
                 przyciskZamknij { karta.pokazPropozycje = false }
             }
         }
@@ -272,6 +272,6 @@ struct PasekTlumaczenia: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Zamknij")
+        .accessibilityLabel(tr("Zamknij"))
     }
 }

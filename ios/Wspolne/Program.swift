@@ -12,7 +12,8 @@ struct Program: Identifiable, Decodable, Hashable {
     let szeroki: Bool?
     let tylkoZYubiKey: Bool?
 
-    var krotkaNazwa: String { skrot ?? nazwa }
+    /// Nazwa na pasku w języku telefonu (Jezyk.swift).
+    var krotkaNazwa: String { tr(skrot ?? nazwa) }
     /// Schowane: „ukryty” z programy.json oraz programy tylko z kluczem YubiKey (Urząd), bo na telefonie
     /// otwierają tylko stronę publiczną. Nie ma ich na dolnym pasku, są pod „Więcej programów”.
     var schowany: Bool { (ukryty ?? false) || (tylkoZYubiKey ?? false) }

@@ -65,10 +65,10 @@ final class Urzadzenie: ObservableObject {
                 "tpm": z.sprzetowy
             ])
             guard status == 200, let id = dane["id"] as? String else {
-                throw Problem((dane["blad"] as? String) ?? "Urząd nie przyjął wniosku (\(status)).")
+                throw Problem((dane["blad"] as? String) ?? tr("Urząd nie przyjął wniosku (\(status))."))
             }
             if let kod = dane["kod"] as? String, kod != z.kod {
-                throw Problem("Kod z urzędu nie zgadza się z kluczem tego iPhone'a.")
+                throw Problem(tr("Kod z urzędu nie zgadza się z kluczem tego iPhone'a."))
             }
             z.id = id
             z.stan = "wyslany"
@@ -158,7 +158,7 @@ final class Urzadzenie: ObservableObject {
     private func opis(_ e: Error) -> String {
         if let p = e as? Problem { return p.tekst }
         let n = e as NSError
-        if n.domain == NSURLErrorDomain { return "Brak połączenia z urzędem LivePL. Spróbuj za chwilę." }
+        if n.domain == NSURLErrorDomain { return tr("Brak połączenia z urzędem LivePL. Spróbuj za chwilę.") }
         return e.localizedDescription
     }
 
@@ -167,7 +167,7 @@ final class Urzadzenie: ObservableObject {
     // MARK: - Urząd (HTTPS, cert.livepl.eu ma certyfikat publiczny)
 
     private static func zapytaj(_ sciezka: String, metoda: String = "GET", cialo: [String: Any]? = nil) async throws -> (Int, [String: Any]) {
-        guard let url = URL(string: adres + sciezka) else { throw Problem("Zły adres urzędu.") }
+        guard let url = URL(string: adres + sciezka) else { throw Problem(tr("Zły adres urzędu.")) }
         var prosba = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         prosba.httpMethod = metoda
         prosba.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -176,7 +176,7 @@ final class Urzadzenie: ObservableObject {
         let status = (odpowiedz as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: dane)) as? [String: Any] ?? [:]
         if status >= 400 && status != 404 {
-            throw Problem((json["blad"] as? String) ?? "Urząd odpowiedział \(status).")
+            throw Problem((json["blad"] as? String) ?? tr("Urząd odpowiedział \(status)."))
         }
         return (status, json)
     }
@@ -204,7 +204,7 @@ final class Urzadzenie: ObservableObject {
             guard let dostep = SecAccessControlCreateWithFlags(kCFAllocatorDefault,
                                                                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
                                                                .privateKeyUsage, &blad)
-            else { throw Problem("Nie udało się przygotować klucza w Secure Enclave.") }
+            else { throw Problem(tr("Nie udało się przygotować klucza w Secure Enclave.")) }
             prywatne[kSecAttrAccessControl as String] = dostep
             atrybuty[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
         } else {
@@ -212,7 +212,7 @@ final class Urzadzenie: ObservableObject {
         }
         atrybuty[kSecPrivateKeyAttrs as String] = prywatne
         guard let klucz = SecKeyCreateRandomKey(atrybuty as CFDictionary, &blad) else {
-            throw Problem("Nie udało się utworzyć klucza: \(blad?.takeRetainedValue().localizedDescription ?? "nieznany błąd").")
+            throw Problem(tr("Nie udało się utworzyć klucza: \(blad?.takeRetainedValue().localizedDescription ?? tr("nieznany błąd"))."))
         }
         return (klucz, sprzetowy)
     }
@@ -238,7 +238,7 @@ final class Urzadzenie: ObservableObject {
         var blad: Unmanaged<CFError>?
         guard let publiczny = SecKeyCopyPublicKey(klucz),
               let punkt = SecKeyCopyExternalRepresentation(publiczny, &blad) as Data?
-        else { throw Problem("Nie udało się odczytać klucza publicznego.") }
+        else { throw Problem(tr("Nie udało się odczytać klucza publicznego.")) }
         let algorytm = DER.sekwencja([DER.oid([0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01]),      // ecPublicKey
                                       DER.oid([0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07])]) // prime256v1
         return DER.sekwencja([algorytm, DER.bity(Array(punkt))])
@@ -279,7 +279,7 @@ final class Urzadzenie: ObservableObject {
         let info = DER.sekwencja([[0x02, 0x01, 0x00], temat, spki, [0xA0, 0x00]])
         var blad: Unmanaged<CFError>?
         guard let podpis = SecKeyCreateSignature(klucz, .ecdsaSignatureMessageX962SHA256, Data(info) as CFData, &blad) as Data? else {
-            throw Problem("Nie udało się podpisać wniosku: \(blad?.takeRetainedValue().localizedDescription ?? "nieznany błąd").")
+            throw Problem(tr("Nie udało się podpisać wniosku: \(blad?.takeRetainedValue().localizedDescription ?? tr("nieznany błąd"))."))
         }
         let algorytm = DER.sekwencja([DER.oid([0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02])]) // ecdsa-with-SHA256
         let calosc = DER.sekwencja([info, algorytm, DER.bity(Array(podpis))])
@@ -291,23 +291,23 @@ final class Urzadzenie: ObservableObject {
 
     /// Certyfikat musi pasować do klucza tego iPhone'a i pochodzić od LivePL CA 1 (łańcuch do LivePL Root CA R1).
     private static func sprawdzCertyfikat(_ pem: String) throws -> SecCertificate {
-        guard let cert = certyfikat(pem: pem) else { throw Problem("Urząd przysłał uszkodzony certyfikat.") }
+        guard let cert = certyfikat(pem: pem) else { throw Problem(tr("Urząd przysłał uszkodzony certyfikat.")) }
         guard let klucz = znajdzKlucz(), let naszPubliczny = SecKeyCopyPublicKey(klucz),
               let nasz = SecKeyCopyExternalRepresentation(naszPubliczny, nil) as Data?,
               let jegoKlucz = SecCertificateCopyKey(cert),
               let jego = SecKeyCopyExternalRepresentation(jegoKlucz, nil) as Data?,
               nasz == jego
-        else { throw Problem("Certyfikat z urzędu nie pasuje do klucza tego iPhone'a.") }
+        else { throw Problem(tr("Certyfikat z urzędu nie pasuje do klucza tego iPhone'a.")) }
         guard let root = zasob("livepl-root-ca-r1"), let ca1 = zasob("livepl-ca-1") else {
-            throw Problem("Brak certyfikatów urzędu w aplikacji.")
+            throw Problem(tr("Brak certyfikatów urzędu w aplikacji."))
         }
         var zaufanie: SecTrust?
         SecTrustCreateWithCertificates([cert, ca1] as CFArray, SecPolicyCreateBasicX509(), &zaufanie)
-        guard let zaufanie else { throw Problem("Nie udało się sprawdzić certyfikatu.") }
+        guard let zaufanie else { throw Problem(tr("Nie udało się sprawdzić certyfikatu.")) }
         SecTrustSetAnchorCertificates(zaufanie, [root] as CFArray)
         SecTrustSetAnchorCertificatesOnly(zaufanie, true)
         guard SecTrustEvaluateWithError(zaufanie, nil) else {
-            throw Problem("Certyfikat nie pochodzi z urzędu LivePL.")
+            throw Problem(tr("Certyfikat nie pochodzi z urzędu LivePL."))
         }
         return cert
     }

@@ -11,7 +11,7 @@ struct ListaKart: View {
                 let programowe = p.kartyProgramow
                 let zwykle = p.zwykleKarty
                 if !programowe.isEmpty {
-                    Section("Programy") {
+                    Section(tr("Programy")) {
                         ForEach(programowe) { karta in
                             WierszListyKart(karta: karta, program: p.program(karta.programID)) { wybierz(karta) }
                         }
@@ -20,9 +20,9 @@ struct ListaKart: View {
                         }
                     }
                 }
-                Section("Karty") {
+                Section(tr("Karty")) {
                     if zwykle.isEmpty {
-                        Text("Brak otwartych kart.")
+                        Text(tr("Brak otwartych kart."))
                             .foregroundStyle(Kolor.slaby)
                     }
                     ForEach(zwykle) { karta in
@@ -33,18 +33,18 @@ struct ListaKart: View {
                     }
                 }
             }
-            .navigationTitle("Otwarte")
+            .navigationTitle(tr("Otwarte"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Zamknij wszystkie", role: .destructive) {
+                    Button(tr("Zamknij wszystkie"), role: .destructive) {
                         p.zamknijWszystkie()
                         zamknijOkno()
                     }
                     .disabled(p.karty.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Gotowe") { zamknijOkno() }
+                    Button(tr("Gotowe")) { zamknijOkno() }
                         .fontWeight(.semibold)
                 }
                 ToolbarItem(placement: .bottomBar) {
@@ -52,7 +52,7 @@ struct ListaKart: View {
                         p.nowaKarta()
                         zamknijOkno()
                     } label: {
-                        Label("Nowa karta", systemImage: "plus")
+                        Label(tr("Nowa karta"), systemImage: "plus")
                             .labelStyle(.titleAndIcon)
                     }
                 }
