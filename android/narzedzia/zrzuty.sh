@@ -41,8 +41,9 @@ zrzutAplikacji() {
   adb shell cmd uimode night "$noc" > /dev/null
   adb shell am force-stop "$id"
   adb shell pm clear "$id" > /dev/null
-  # aplikacja po polsku, jak u użytkowników: strony (np. Poczta) dostają Accept-Language: pl
-  adb shell cmd locale set-app-locales "$id" --locales pl-PL > /dev/null 2>&1 || true
+  # aplikacja po polsku, jak u użytkowników: strony (np. Poczta) dostają Accept-Language: pl.
+  # JEZYK=en-GB przed zrzut: LivePL po angielsku (Jezyk.kt), jak na telefonie w Wielkiej Brytanii
+  adb shell cmd locale set-app-locales "$id" --locales "${JEZYK:-pl-PL}" > /dev/null 2>&1 || true
   adb shell am start -W -n "$id/eu.livepl.przegladarka.$aktywnosc" "$@" > /dev/null
   sleep "$CZEKAJ"
   adb exec-out screencap -p > "$WYJSCIE/$nazwa.png"
@@ -56,6 +57,9 @@ zrzut 4-poczta-noc yes --es otworz poczta
 # domyślna przeglądarka: okienko Androida z pytaniem i link z innej aplikacji (nowa karta pod tym adresem)
 zrzut 20-domyslna-pytanie no --ez pytajODomyslna true
 zrzut 21-link-z-innej-aplikacji no -a android.intent.action.VIEW -d https://livepl.eu/
+# po angielsku
+JEZYK=en-GB zrzut 30-start-angielski no
+JEZYK=en-GB zrzut 31-link-angielski no -a android.intent.action.VIEW -d https://livepl.eu/
 
 # Poczta LivePL: osobna aplikacja, poczta na cały ekran
 if [ -n "$APK_POCZTY" ]; then

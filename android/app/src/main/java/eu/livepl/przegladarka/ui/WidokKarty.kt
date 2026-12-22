@@ -84,6 +84,7 @@ import eu.livepl.przegladarka.Przegladarka
 import eu.livepl.przegladarka.R
 import eu.livepl.przegladarka.Tlumacz
 import eu.livepl.przegladarka.StanTlumaczenia
+import eu.livepl.przegladarka.tr
 
 /** Otwarta karta: u góry wstecz, adres z kłódką, odśwież i menu; pod spodem strona. */
 @Composable
@@ -108,11 +109,11 @@ fun WidokKarty(p: Przegladarka, karta: Karta) {
             ) {
                 if (edycja) {
                     PoleEdycji(p, karta, Modifier.weight(1f).padding(start = 4.dp)) { edycja = false }
-                    TextButton(onClick = { edycja = false }) { Text("Anuluj", fontSize = 15.sp) }
+                    TextButton(onClick = { edycja = false }) { Text(tr("Anuluj"), fontSize = 15.sp) }
                 } else {
                     IconButton(onClick = { karta.webViewJesli?.goBack() }, enabled = karta.mozeWstecz) {
                         Ikona(
-                            R.drawable.ic_wstecz, "Wstecz",
+                            R.drawable.ic_wstecz, tr("Wstecz"),
                             if (karta.mozeWstecz) Kolor.tekst else Kolor.bardzoSlaby, 22.dp,
                         )
                     }
@@ -156,8 +157,8 @@ private fun PasekAdresu(karta: Karta, modifier: Modifier, edytuj: () -> Unit) {
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clickable(onClickLabel = "wpisz inny adres", role = Role.Button, onClick = edytuj)
-                .semantics(mergeDescendants = true) { contentDescription = "Adres: $host" }
+                .clickable(onClickLabel = tr("wpisz inny adres"), role = Role.Button, onClick = edytuj)
+                .semantics(mergeDescendants = true) { contentDescription = tr("Adres: $host") }
                 .padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -181,7 +182,7 @@ private fun PasekAdresu(karta: Karta, modifier: Modifier, edytuj: () -> Unit) {
         ) {
             Ikona(
                 if (karta.laduje) R.drawable.ic_zamknij else R.drawable.ic_odswiez,
-                if (karta.laduje) "Zatrzymaj" else "Odśwież",
+                if (karta.laduje) tr("Zatrzymaj") else tr("Odśwież"),
                 Kolor.slaby, 18.dp,
             )
         }
@@ -239,11 +240,11 @@ private fun PoleEdycji(p: Przegladarka, karta: Karta, modifier: Modifier, koniec
                 .onFocusChanged {
                     if (it.isFocused) mialFokus = true else if (mialFokus) koniec()
                 }
-                .semantics { contentDescription = "Adres albo szukaj" },
+                .semantics { contentDescription = tr("Adres albo szukaj") },
         )
         if (wartosc.text.isNotEmpty()) {
             IconButton(onClick = { wartosc = TextFieldValue("") }, modifier = Modifier.size(32.dp)) {
-                Ikona(R.drawable.ic_wyczysc, "Wyczyść", Kolor.bardzoSlaby, 18.dp)
+                Ikona(R.drawable.ic_wyczysc, tr("Wyczyść"), Kolor.bardzoSlaby, 18.dp)
             }
         }
     }
@@ -261,35 +262,35 @@ private fun MenuKarty(p: Przegladarka, karta: Karta, szukaj: () -> Unit) {
             przegladarka = false
             otwarte = true
         }) {
-            Ikona(R.drawable.ic_menu, "Menu", Kolor.tekst, 22.dp)
+            Ikona(R.drawable.ic_menu, tr("Menu"), Kolor.tekst, 22.dp)
         }
         DropdownMenu(expanded = otwarte, onDismissRequest = { otwarte = false }) {
             if (przegladarka) {
                 // podmenu „Przeglądarka”: to samo menu co na ekranie Start
                 DropdownMenuItem(
-                    text = { Text("Przeglądarka", fontWeight = FontWeight.SemiBold) },
-                    leadingIcon = { Ikona(R.drawable.ic_wstecz, "Wróć do menu strony", Kolor.tekst, 20.dp) },
+                    text = { Text(tr("Przeglądarka"), fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = { Ikona(R.drawable.ic_wstecz, tr("Wróć do menu strony"), Kolor.tekst, 20.dp) },
                     onClick = { przegladarka = false },
                 )
                 HorizontalDivider(color = Kolor.ramka)
                 PozycjeMenuPrzegladarki(p) { otwarte = false }
                 return@DropdownMenu
             }
-            Pozycja("Dalej", R.drawable.ic_dalej, karta.mozeDalej) {
+            Pozycja(tr("Dalej"), R.drawable.ic_dalej, karta.mozeDalej) {
                 otwarte = false
                 karta.webViewJesli?.goForward()
             }
-            Pozycja("Udostępnij", R.drawable.ic_udostepnij, adres != null) {
+            Pozycja(tr("Udostępnij"), R.drawable.ic_udostepnij, adres != null) {
                 otwarte = false
                 adres?.let { udostepnij(kontekst, it, karta.tytul) }
             }
-            Pozycja("Znajdź na stronie", R.drawable.ic_znajdz, karta.webViewJesli != null) {
+            Pozycja(tr("Znajdź na stronie"), R.drawable.ic_znajdz, karta.webViewJesli != null) {
                 otwarte = false
                 szukaj()
             }
             val przetlumaczona = karta.tlumaczenie.aktywne
             Pozycja(
-                if (przetlumaczona) "Pokaż oryginał" else "Przetłumacz z Google",
+                if (przetlumaczona) tr("Pokaż oryginał") else tr("Przetłumacz z Google"),
                 R.drawable.ic_tlumacz,
                 karta.webViewJesli != null && karta.blad == null,
             ) {
@@ -298,33 +299,33 @@ private fun MenuKarty(p: Przegladarka, karta: Karta, szukaj: () -> Unit) {
             }
             HorizontalDivider(color = Kolor.ramka)
             if (karta.programId == "poczta" && p.pocztaZainstalowana) {
-                Pozycja("Otwórz w aplikacji Poczta", R.drawable.ic_poczta, true) {
+                Pozycja(tr("Otwórz w aplikacji Poczta"), R.drawable.ic_poczta, true) {
                     otwarte = false
                     AplikacjaPoczty.otworz(kontekst)
                 }
             }
-            Pozycja("Dodaj do Moich stron", R.drawable.ic_dodaj, adres != null) {
+            Pozycja(tr("Dodaj do Moich stron"), R.drawable.ic_dodaj, adres != null) {
                 otwarte = false
                 adres?.let { p.dodawanaStrona = MojaStrona(it, karta.tytul.take(24)) }
             }
-            Pozycja("Kopiuj adres", R.drawable.ic_kopiuj, adres != null) {
+            Pozycja(tr("Kopiuj adres"), R.drawable.ic_kopiuj, adres != null) {
                 otwarte = false
                 adres?.let { kopiuj(kontekst, it, p) }
             }
-            Pozycja("Otwórz w przeglądarce", R.drawable.ic_przegladarka, adres != null) {
+            Pozycja(tr("Otwórz w przeglądarce"), R.drawable.ic_przegladarka, adres != null) {
                 otwarte = false
                 adres?.let { otworzGdzieIndziej(kontekst, it, p) }
             }
             HorizontalDivider(color = Kolor.ramka)
             DropdownMenuItem(
-                text = { Text("Przeglądarka") },
+                text = { Text(tr("Przeglądarka")) },
                 leadingIcon = { Ikona(R.drawable.wstega, null, Color.Unspecified, 22.dp) },
                 trailingIcon = { Ikona(R.drawable.ic_dalej, null, Kolor.slaby, 18.dp) },
                 onClick = { przegladarka = true },
             )
             HorizontalDivider(color = Kolor.ramka)
             DropdownMenuItem(
-                text = { Text(if (karta.programId == null) "Zamknij kartę" else "Zamknij program", color = Kolor.czerwony) },
+                text = { Text(if (karta.programId == null) tr("Zamknij kartę") else tr("Zamknij program"), color = Kolor.czerwony) },
                 leadingIcon = { Ikona(R.drawable.ic_zamknij, null, Kolor.czerwony, 20.dp) },
                 onClick = {
                     otwarte = false
@@ -357,14 +358,14 @@ private fun udostepnij(kontekst: Context, adres: String, tytul: String) {
 /** „Otwórz w przeglądarce”: wybór innej przeglądarki, bez samego LivePL. */
 private fun otworzGdzieIndziej(kontekst: Context, adres: String, p: Przegladarka) {
     val widok = Intent(Intent.ACTION_VIEW, Uri.parse(adres)).addCategory(Intent.CATEGORY_BROWSABLE)
-    val wybor = Intent.createChooser(widok, "Otwórz w przeglądarce").apply {
+    val wybor = Intent.createChooser(widok, tr("Otwórz w przeglądarce")).apply {
         // bez samej przeglądarki LivePL (jej aktywność jest tylko w wariancie przegladarka)
         putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(kontekst.packageName, "eu.livepl.przegladarka.MainActivity")))
     }
     try {
         kontekst.startActivity(wybor)
     } catch (e: Exception) {
-        p.komunikat("Na tym telefonie nie ma innej przeglądarki.")
+        p.komunikat(tr("Na tym telefonie nie ma innej przeglądarki."))
     }
 }
 
@@ -393,7 +394,7 @@ private fun PasekSzukania(karta: Karta, zamknij: () -> Unit) {
             Ikona(R.drawable.ic_znajdz, null, Kolor.slaby, 16.dp)
             Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (tekst.isEmpty()) Text("Znajdź na stronie", fontSize = 16.sp, color = Kolor.bardzoSlaby)
+                if (tekst.isEmpty()) Text(tr("Znajdź na stronie"), fontSize = 16.sp, color = Kolor.bardzoSlaby)
                 BasicTextField(
                     value = tekst,
                     onValueChange = {
@@ -413,13 +414,13 @@ private fun PasekSzukania(karta: Karta, zamknij: () -> Unit) {
             }
         }
         IconButton(onClick = { karta.nastepny(false) }, enabled = ile > 0) {
-            Ikona(R.drawable.ic_w_gore, "Poprzedni", if (ile > 0) Kolor.tekst else Kolor.bardzoSlaby)
+            Ikona(R.drawable.ic_w_gore, tr("Poprzedni"), if (ile > 0) Kolor.tekst else Kolor.bardzoSlaby)
         }
         IconButton(onClick = { karta.nastepny(true) }, enabled = ile > 0) {
-            Ikona(R.drawable.ic_w_dol, "Następny", if (ile > 0) Kolor.tekst else Kolor.bardzoSlaby)
+            Ikona(R.drawable.ic_w_dol, tr("Następny"), if (ile > 0) Kolor.tekst else Kolor.bardzoSlaby)
         }
         IconButton(onClick = zamknij) {
-            Ikona(R.drawable.ic_zamknij, "Zamknij szukanie", Kolor.tekst, 20.dp)
+            Ikona(R.drawable.ic_zamknij, tr("Zamknij szukanie"), Kolor.tekst, 20.dp)
         }
     }
 }
@@ -436,9 +437,9 @@ private fun PropozycjaPoczty(p: Przegladarka) {
             Image(painterResource(R.drawable.program_poczta), contentDescription = null, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Poczta ma własną aplikację", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Kolor.tekst)
+                Text(tr("Poczta ma własną aplikację"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Kolor.tekst)
                 Text(
-                    "Poczta LivePL: osobna ikona i poczta na cały ekran",
+                    tr("Poczta LivePL: osobna ikona i poczta na cały ekran"),
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                     color = Kolor.slaby,
@@ -450,9 +451,9 @@ private fun PropozycjaPoczty(p: Przegladarka) {
                 onClick = { AplikacjaPoczty.instaluj(p) },
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.height(34.dp),
-            ) { Text("Zainstaluj", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(tr("Zainstaluj"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             IconButton(onClick = { p.odrzucPropozycjePoczty() }, modifier = Modifier.size(40.dp)) {
-                Ikona(R.drawable.ic_zamknij, "Nie teraz", Kolor.slaby, 18.dp)
+                Ikona(R.drawable.ic_zamknij, tr("Nie teraz"), Kolor.slaby, 18.dp)
             }
         }
     }
@@ -466,11 +467,11 @@ private fun PasekTlumaczenia(karta: Karta, stan: StanTlumaczenia) {
     val t = karta.tlumaczenie
     fun nazwa(jezyk: String) = Tlumacz.nazwa(jezyk)
     val opis = when (stan) {
-        is StanTlumaczenia.Propozycja -> "Język strony: ${nazwa(stan.jezyk)}"
-        StanTlumaczenia.Sprawdzanie -> "Sprawdzam język strony…"
-        is StanTlumaczenia.PobieranieSlownika -> "Pobieram słownik Google: ${nazwa(stan.jezyk)} → polski (ok. 30 MB, tylko raz)…"
-        is StanTlumaczenia.Trwa -> "Tłumacz Google: ${nazwa(stan.jezyk)} → polski"
-        is StanTlumaczenia.Gotowe -> "Przetłumaczono przez Google: ${nazwa(stan.jezyk)} → polski"
+        is StanTlumaczenia.Propozycja -> tr("Język strony: ${nazwa(stan.jezyk)}")
+        StanTlumaczenia.Sprawdzanie -> tr("Sprawdzam język strony…")
+        is StanTlumaczenia.PobieranieSlownika -> tr("Pobieram słownik Google: ${nazwa(stan.jezyk)} → polski (ok. 30 MB, tylko raz)…")
+        is StanTlumaczenia.Trwa -> tr("Tłumacz Google: ${nazwa(stan.jezyk)} → polski")
+        is StanTlumaczenia.Gotowe -> tr("Przetłumaczono przez Google: ${nazwa(stan.jezyk)} → polski")
         is StanTlumaczenia.Blad -> stan.opis
     }
     Column(Modifier.fillMaxWidth()) {
@@ -491,14 +492,14 @@ private fun PasekTlumaczenia(karta: Karta, stan: StanTlumaczenia) {
             )
             when (stan) {
                 is StanTlumaczenia.Propozycja -> TextButton(onClick = { t.przetlumacz() }) {
-                    Text("Przetłumacz z Google", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Przetłumacz z Google"), fontWeight = FontWeight.SemiBold)
                 }
-                is StanTlumaczenia.Blad -> TextButton(onClick = { t.przetlumacz() }) { Text("Ponów") }
+                is StanTlumaczenia.Blad -> TextButton(onClick = { t.przetlumacz() }) { Text(tr("Ponów")) }
                 StanTlumaczenia.Sprawdzanie -> Unit
-                else -> TextButton(onClick = { t.oryginal() }) { Text("Oryginał") }
+                else -> TextButton(onClick = { t.oryginal() }) { Text(tr("Oryginał")) }
             }
             IconButton(onClick = { t.odrzuc() }, modifier = Modifier.size(40.dp)) {
-                Ikona(R.drawable.ic_zamknij, "Zamknij pasek tłumaczenia", Kolor.slaby, 18.dp)
+                Ikona(R.drawable.ic_zamknij, tr("Zamknij pasek tłumaczenia"), Kolor.slaby, 18.dp)
             }
         }
         if (stan is StanTlumaczenia.Trwa && stan.wszystkie > 0) {
@@ -547,7 +548,7 @@ internal fun WidokBledu(blad: BladStrony, ponow: () -> Unit) {
             Spacer(Modifier.height(40.dp))
             Ikona(R.drawable.ic_brak_sieci, null, Kolor.czerwony, 46.dp)
             Text(
-                "Nie udało się otworzyć strony",
+                tr("Nie udało się otworzyć strony"),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Kolor.tekst,
@@ -555,7 +556,7 @@ internal fun WidokBledu(blad: BladStrony, ponow: () -> Unit) {
             )
             Text(blad.opis, fontSize = 16.sp, lineHeight = 22.sp, color = Kolor.slaby, textAlign = TextAlign.Center)
             blad.adres?.let { Text(Adres.host(it), fontSize = 13.sp, color = Kolor.bardzoSlaby) }
-            Button(onClick = ponow, modifier = Modifier.padding(top = 6.dp)) { Text("Spróbuj ponownie") }
+            Button(onClick = ponow, modifier = Modifier.padding(top = 6.dp)) { Text(tr("Spróbuj ponownie")) }
         }
     }
 }

@@ -27,6 +27,7 @@
         android:fullBackupContent="@xml/kopia_stara"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/jezyki"
         android:roundIcon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/siec"
         android:supportsRtl="true"

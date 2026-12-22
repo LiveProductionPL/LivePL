@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import eu.livepl.przegladarka.tr
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.rememberTooltipState
@@ -115,7 +116,7 @@ fun PasekProgramow(p: Przegladarka) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PrzyciskPaska("Start", aktywny = p.aktywnaId == null, otwarty = false, onClick = { p.pokazRezyserke() }) {
+            PrzyciskPaska(tr("Start"), aktywny = p.aktywnaId == null, otwarty = false, onClick = { p.pokazRezyserke() }) {
                 Image(painterResource(R.drawable.wstega), contentDescription = null, modifier = Modifier.size(36.dp, 26.dp))
             }
             Kreska()
@@ -141,7 +142,7 @@ fun PasekProgramow(p: Przegladarka) {
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (karta != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Zamknij ${program.krotkaNazwa}") },
+                                        text = { Text(tr("Zamknij ${program.krotkaNazwa}")) },
                                         leadingIcon = { Ikona(R.drawable.ic_zamknij, null, Kolor.tekst, 20.dp) },
                                         onClick = {
                                             menu = false
@@ -154,8 +155,8 @@ fun PasekProgramow(p: Przegladarka) {
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                if (naPasku) "Usuń „${program.krotkaNazwa}” z paska"
-                                                else "Dodaj „${program.krotkaNazwa}” do paska",
+                                                if (naPasku) tr("Usuń „${program.krotkaNazwa}” z paska")
+                                                else tr("Dodaj „${program.krotkaNazwa}” do paska"),
                                             )
                                         },
                                         leadingIcon = { Ikona(R.drawable.ic_pasek, null, Kolor.tekst, 20.dp) },
@@ -171,7 +172,7 @@ fun PasekProgramow(p: Przegladarka) {
                 }
             }
             Kreska()
-            PrzyciskPaska("Karty", aktywny = false, otwarty = false, onClick = { p.pokazListeKart = true }) {
+            PrzyciskPaska(tr("Karty"), aktywny = false, otwarty = false, onClick = { p.pokazListeKart = true }) {
                 LicznikKart(p.karty.size)
             }
         }

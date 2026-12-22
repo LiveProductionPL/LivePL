@@ -30,21 +30,22 @@ interface Tlumacz {
     /** Język tekstu (kod) albo null. */
     fun rozpoznaj(tekst: String, gotowe: (String?) -> Unit)
 
-    /** Czy słownik z tego języka na polski jest już w telefonie. */
+    /** Czy słownik z tego języka na język telefonu (Tlumacz.CEL) jest już w telefonie. */
     fun maSlownik(zJezyka: String, gotowe: (Boolean) -> Unit)
 
     /** Pobiera słownik, jeśli go nie ma. */
     fun pobierzSlownik(zJezyka: String, gotowe: () -> Unit, blad: () -> Unit)
 
-    /** Tłumaczy teksty na polski; tekst, którego nie udało się przetłumaczyć, wraca bez zmian. */
+    /** Tłumaczy teksty na język telefonu (polski albo angielski); tekst, którego nie udało się przetłumaczyć, wraca bez zmian. */
     fun przetlumacz(zJezyka: String, teksty: List<String>, gotowe: (List<String>) -> Unit)
 
     companion object {
-        const val CEL = "pl"
+        /** Na jaki język tłumaczymy strony: język LivePL w tym telefonie (Jezyk.kt). */
+        val CEL: String get() = Jezyk.kod
 
-        /** „angielski”, „niemiecki”… */
+        /** „angielski”, „niemiecki”… (po angielsku: „English”, „German”…) */
         fun nazwa(jezyk: String): String =
-            Locale.forLanguageTag(jezyk).getDisplayLanguage(Locale.forLanguageTag("pl")).ifBlank { jezyk }
+            Locale.forLanguageTag(jezyk).getDisplayLanguage(Locale.forLanguageTag(CEL)).ifBlank { jezyk }
     }
 }
 
@@ -112,10 +113,10 @@ class Tlumaczenie(private val karta: Karta, private val p: Przegladarka) {
                 if (nr != pokolenie) return@rozpoznaj
                 val jezyk = SilnikTlumaczenia.obslugiwany(wykryty) ?: SilnikTlumaczenia.obslugiwany(lang)
                 when {
-                    jezyk == null -> stan = StanTlumaczenia.Blad("Nie udało się rozpoznać języka tej strony.")
+                    jezyk == null -> stan = StanTlumaczenia.Blad(tr("Nie udało się rozpoznać języka tej strony."))
                     jezyk == Tlumacz.CEL -> {
                         stan = null
-                        p.komunikat("Ta strona już jest po polsku.")
+                        p.komunikat(tr("Ta strona już jest po polsku."))
                     }
                     else -> zacznij(jezyk)
                 }
@@ -183,7 +184,7 @@ class Tlumaczenie(private val karta: Karta, private val p: Przegladarka) {
                 },
                 blad = {
                     if (nr == pokolenie) {
-                        stan = StanTlumaczenia.Blad("Nie udało się pobrać słownika. Sprawdź internet i spróbuj jeszcze raz.")
+                        stan = StanTlumaczenia.Blad(tr("Nie udało się pobrać słownika. Sprawdź internet i spróbuj jeszcze raz."))
                     }
                 },
             )

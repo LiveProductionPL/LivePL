@@ -64,11 +64,11 @@ data class Program(
                 val o = tablica.getJSONObject(i)
                 Program(
                     id = o.getString("id"),
-                    nazwa = o.getString("nazwa"),
-                    skrot = o.tekst("skrot"),
+                    nazwa = tr(o.getString("nazwa")),
+                    skrot = o.tekst("skrot")?.let { tr(it) },
                     adres = o.getString("adres"),
                     ikona = o.tekst("ikona"),
-                    opis = o.tekst("opis"),
+                    opis = o.tekst("opis")?.let { tr(it) },
                     ukryty = o.optBoolean("ukryty", false),
                     szeroki = o.optBoolean("szeroki", false),
                     tylkoZYubiKey = o.optBoolean("tylkoZYubiKey", false),

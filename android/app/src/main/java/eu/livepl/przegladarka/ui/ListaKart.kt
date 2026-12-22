@@ -39,6 +39,7 @@ import eu.livepl.przegladarka.Program
 import eu.livepl.przegladarka.Przegladarka
 import eu.livepl.przegladarka.R
 import eu.livepl.przegladarka.kartaLivePL
+import eu.livepl.przegladarka.tr
 import kotlinx.coroutines.launch
 
 /** Lista otwartych programów i kart (przycisk „Karty” na dolnym pasku). */
@@ -71,12 +72,12 @@ fun ListaKart(p: Przegladarka) {
                 enabled = p.karty.isNotEmpty(),
             ) {
                 Text(
-                    "Zamknij wszystkie",
+                    tr("Zamknij wszystkie"),
                     color = if (p.karty.isNotEmpty()) Kolor.czerwony else Kolor.bardzoSlaby,
                 )
             }
             Text(
-                "Otwarte",
+                tr("Otwarte"),
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 fontSize = 17.sp,
@@ -84,7 +85,7 @@ fun ListaKart(p: Przegladarka) {
                 color = Kolor.tekst,
             )
             TextButton(onClick = { zamknijOkno() }) {
-                Text("Gotowe", fontWeight = FontWeight.SemiBold)
+                Text(tr("Gotowe"), fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -95,7 +96,7 @@ fun ListaKart(p: Przegladarka) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (programowe.isNotEmpty()) {
-                item { TytulSekcji("Programy", Modifier.padding(top = 8.dp)) }
+                item { TytulSekcji(tr("Programy"), Modifier.padding(top = 8.dp)) }
                 item {
                     Grupa {
                         programowe.forEachIndexed { i, karta ->
@@ -108,10 +109,10 @@ fun ListaKart(p: Przegladarka) {
                     }
                 }
             }
-            item { TytulSekcji("Karty", Modifier.padding(top = 8.dp)) }
+            item { TytulSekcji(tr("Karty"), Modifier.padding(top = 8.dp)) }
             item {
                 if (zwykle.isEmpty()) {
-                    Text("Brak otwartych kart.", fontSize = 15.sp, color = Kolor.slaby, modifier = Modifier.padding(start = 2.dp))
+                    Text(tr("Brak otwartych kart."), fontSize = 15.sp, color = Kolor.slaby, modifier = Modifier.padding(start = 2.dp))
                 } else {
                     Grupa {
                         zwykle.forEachIndexed { i, karta ->
@@ -132,7 +133,7 @@ fun ListaKart(p: Przegladarka) {
         ) {
             Ikona(R.drawable.ic_dodaj, null, Color.White, 20.dp)
             Spacer(Modifier.width(8.dp))
-            Text("Nowa karta", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Nowa karta"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -181,11 +182,11 @@ private fun WierszListyKart(p: Przegladarka, karta: Karta, program: Program?, wy
                 )
             }
             if (karta.id == p.aktywnaId) {
-                Ikona(R.drawable.ic_ok, "Otwarta teraz", Kolor.czerwony, 18.dp, Modifier.padding(start = 6.dp))
+                Ikona(R.drawable.ic_ok, tr("Otwarta teraz"), Kolor.czerwony, 18.dp, Modifier.padding(start = 6.dp))
             }
         }
         IconButton(onClick = { p.zamknij(karta) }) {
-            Ikona(R.drawable.ic_zamknij, "Zamknij $tytul", Kolor.slaby, 18.dp)
+            Ikona(R.drawable.ic_zamknij, tr("Zamknij $tytul"), Kolor.slaby, 18.dp)
         }
     }
 }

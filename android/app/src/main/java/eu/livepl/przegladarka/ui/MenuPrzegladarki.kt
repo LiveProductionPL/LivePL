@@ -59,6 +59,7 @@ import eu.livepl.przegladarka.Motyw
 import eu.livepl.przegladarka.Przegladarka
 import eu.livepl.przegladarka.R
 import eu.livepl.przegladarka.Urzadzenie
+import eu.livepl.przegladarka.tr
 import java.text.DateFormat
 import java.util.Date
 
@@ -68,7 +69,7 @@ fun PrzyciskMenuPrzegladarki(p: Przegladarka) {
     var otwarte by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { otwarte = true }) {
-            Ikona(R.drawable.ic_menu, "Menu przeglądarki", Kolor.tekst, 24.dp)
+            Ikona(R.drawable.ic_menu, tr("Menu przeglądarki"), Kolor.tekst, 24.dp)
         }
         DropdownMenu(expanded = otwarte, onDismissRequest = { otwarte = false }) {
             PozycjeMenuPrzegladarki(p) { otwarte = false }
@@ -79,25 +80,25 @@ fun PrzyciskMenuPrzegladarki(p: Przegladarka) {
 /** Pozycje menu przeglądarki: na ekranie Start i w podmenu „Przeglądarka” otwartej strony. */
 @Composable
 fun PozycjeMenuPrzegladarki(p: Przegladarka, zamknij: () -> Unit) {
-    PozycjaMenu("Nowa karta", R.drawable.ic_nowa_karta) {
+    PozycjaMenu(tr("Nowa karta"), R.drawable.ic_nowa_karta) {
         zamknij()
         p.nowaKarta()
     }
-    PozycjaMenu("Otwarte karty", R.drawable.ic_karty) {
+    PozycjaMenu(tr("Otwarte karty"), R.drawable.ic_karty) {
         zamknij()
         p.pokazListeKart = true
     }
-    PozycjaMenu("Dodaj stronę do Moich stron", R.drawable.ic_dodaj) {
+    PozycjaMenu(tr("Dodaj stronę do Moich stron"), R.drawable.ic_dodaj) {
         zamknij()
         p.dodawanaStrona = MojaStrona("", "")
     }
-    PozycjaMenu("Ikony na dolnym pasku", R.drawable.ic_pasek) {
+    PozycjaMenu(tr("Ikony na dolnym pasku"), R.drawable.ic_pasek) {
         zamknij()
         p.pokazPasek = true
     }
     HorizontalDivider(color = Kolor.ramka)
     Text(
-        "Wygląd",
+        tr("Wygląd"),
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
@@ -119,25 +120,25 @@ fun PozycjeMenuPrzegladarki(p: Przegladarka, zamknij: () -> Unit) {
     // znika, gdy LivePL już jest domyślną przeglądarką (sprawdzane przy każdym otwarciu menu)
     val ctx = LocalContext.current
     if (DomyslnaPrzegladarka.dotyczy && remember { !DomyslnaPrzegladarka.jest(ctx) }) {
-        PozycjaMenu("Ustaw jako domyślną przeglądarkę", R.drawable.ic_przegladarka) {
+        PozycjaMenu(tr("Ustaw jako domyślną przeglądarkę"), R.drawable.ic_przegladarka) {
             zamknij()
             p.pytajODomyslna = true
         }
     }
-    PozycjaMenu("Certyfikat LivePL dla telefonu", R.drawable.ic_tarcza) {
+    PozycjaMenu(tr("Certyfikat LivePL dla telefonu"), R.drawable.ic_tarcza) {
         zamknij()
         p.pokazCertyfikat = true
     }
-    PozycjaMenu("Urządzenie LivePL", R.drawable.ic_telefon) {
+    PozycjaMenu(tr("Urządzenie LivePL"), R.drawable.ic_telefon) {
         zamknij()
         p.pokazUrzadzenie = true
     }
-    PozycjaMenu("O programie", R.drawable.ic_informacje) {
+    PozycjaMenu(tr("O programie"), R.drawable.ic_informacje) {
         zamknij()
         p.pokazInformacje = true
     }
     DropdownMenuItem(
-        text = { Text("Wyczyść dane przeglądania…", color = Kolor.czerwony) },
+        text = { Text(tr("Wyczyść dane przeglądania…"), color = Kolor.czerwony) },
         leadingIcon = { Ikona(R.drawable.ic_usun, null, Kolor.czerwony, 20.dp) },
         onClick = {
             zamknij()
@@ -163,11 +164,11 @@ fun OknaMenuPrzegladarki(p: Przegladarka) {
         // programy wyłączone tutaj znikają tylko z dolnego paska; zostają na ekranie Start
         AlertDialog(
             onDismissRequest = { p.pokazPasek = false },
-            title = { Text("Ikony na dolnym pasku") },
+            title = { Text(tr("Ikony na dolnym pasku")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Odznacz programy, których nie chcesz na pasku. Zostaną na ekranie Start.",
+                        tr("Odznacz programy, których nie chcesz na pasku. Zostaną na ekranie Start."),
                         fontSize = 14.sp,
                         color = Kolor.slaby,
                     )
@@ -194,7 +195,7 @@ fun OknaMenuPrzegladarki(p: Przegladarka) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { p.pokazPasek = false }) { Text("Gotowe") } },
+            confirmButton = { TextButton(onClick = { p.pokazPasek = false }) { Text(tr("Gotowe")) } },
         )
     }
 
@@ -229,13 +230,15 @@ fun OknaMenuPrzegladarki(p: Przegladarka) {
         // LivePL ufa naszym certyfikatom sam (res/xml/siec.xml). Certyfikat w całym telefonie przyda się tylko innym aplikacjom.
         AlertDialog(
             onDismissRequest = { p.pokazCertyfikat = false },
-            title = { Text("Certyfikat dla całego telefonu") },
+            title = { Text(tr("Certyfikat dla całego telefonu")) },
             text = {
                 Text(
-                    "LivePL ufa certyfikatom LivePL sam i niczego nie trzeba instalować. Certyfikat w telefonie " +
-                        "przyda się tylko innym aplikacjom, np. programowi pocztowemu przy podpisanych mailach.\n\n" +
-                        "Android pozwala go dodać w Ustawieniach (zwykle: Bezpieczeństwo → Szyfrowanie i dane logowania → " +
-                        "Zainstaluj certyfikat → Certyfikat CA). Instrukcja krok po kroku jest na cert.livepl.eu.",
+                    tr(
+                        "LivePL ufa certyfikatom LivePL sam i niczego nie trzeba instalować. Certyfikat w telefonie " +
+                            "przyda się tylko innym aplikacjom, np. programowi pocztowemu przy podpisanych mailach.\n\n" +
+                            "Android pozwala go dodać w Ustawieniach (zwykle: Bezpieczeństwo → Szyfrowanie i dane logowania → " +
+                            "Zainstaluj certyfikat → Certyfikat CA). Instrukcja krok po kroku jest na cert.livepl.eu.",
+                    ),
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
@@ -243,26 +246,26 @@ fun OknaMenuPrzegladarki(p: Przegladarka) {
                 TextButton(onClick = {
                     p.pokazCertyfikat = false
                     p.otworz("https://cert.livepl.eu/instalacja#android")
-                }) { Text("Otwórz instrukcję") }
+                }) { Text(tr("Otwórz instrukcję")) }
             },
-            dismissButton = { TextButton(onClick = { p.pokazCertyfikat = false }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { p.pokazCertyfikat = false }) { Text(tr("Anuluj")) } },
         )
     }
 
     if (p.pokazCzyszczenie) {
         AlertDialog(
             onDismissRequest = { p.pokazCzyszczenie = false },
-            title = { Text("Wyczyścić dane przeglądania?") },
+            title = { Text(tr("Wyczyścić dane przeglądania?")) },
             text = {
-                Text("Wylogujesz się ze wszystkich stron, także z Poczty, a otwarte karty się zamkną. Moje strony i wygląd zostają.")
+                Text(tr("Wylogujesz się ze wszystkich stron, także z Poczty, a otwarte karty się zamkną. Moje strony i wygląd zostają."))
             },
             confirmButton = {
                 TextButton(onClick = {
                     p.pokazCzyszczenie = false
                     p.wyczyscDane()
-                }) { Text("Wyczyść i zamknij karty", color = Kolor.czerwony) }
+                }) { Text(tr("Wyczyść i zamknij karty"), color = Kolor.czerwony) }
             },
-            dismissButton = { TextButton(onClick = { p.pokazCzyszczenie = false }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { p.pokazCzyszczenie = false }) { Text(tr("Anuluj")) } },
         )
     }
 
@@ -278,21 +281,23 @@ private fun OknoUrzadzenia(p: Przegladarka) {
     val z = u.zapis
     val zamknij = { p.pokazUrzadzenie = false }
     val (tytul, opis, ikona, kolor) = when (z.stan) {
-        "gotowe" -> Quad("Zarejestrowany w urzędzie LivePL",
-            "Ten telefon ma certyfikat „Urządzenie LivePL”, a jego klucz jest w sprzęcie telefonu, jak TPM w komputerze.",
+        "gotowe" -> Quad(tr("Zarejestrowany w urzędzie LivePL"),
+            tr("Ten telefon ma certyfikat „Urządzenie LivePL”, a jego klucz jest w sprzęcie telefonu, jak TPM w komputerze."),
             R.drawable.ic_tarcza, Kolor.ok)
-        "wyslany" -> Quad("Wniosek wysłany",
-            "Urząd jeszcze nie wystawił certyfikatu. LivePL sprawdzi to sam przy następnym otwarciu.",
+        "wyslany" -> Quad(tr("Wniosek wysłany"),
+            tr("Urząd jeszcze nie wystawił certyfikatu. LivePL sprawdzi to sam przy następnym otwarciu."),
             R.drawable.ic_telefon, Kolor.slaby)
-        "odrzucony" -> Quad("Urząd odrzucił wniosek",
-            "Ten telefon nie jest zaufanym urządzeniem LivePL. Możesz zarejestrować go od nowa, z nowym kluczem.",
+        "odrzucony" -> Quad(tr("Urząd odrzucił wniosek"),
+            tr("Ten telefon nie jest zaufanym urządzeniem LivePL. Możesz zarejestrować go od nowa, z nowym kluczem."),
             R.drawable.ic_uwaga, Kolor.czerwony)
-        "uniewazniony" -> Quad("Rejestracja unieważniona",
-            "Ten telefon nie jest już zaufanym urządzeniem LivePL. Możesz zarejestrować go od nowa, z nowym kluczem.",
+        "uniewazniony" -> Quad(tr("Rejestracja unieważniona"),
+            tr("Ten telefon nie jest już zaufanym urządzeniem LivePL. Możesz zarejestrować go od nowa, z nowym kluczem."),
             R.drawable.ic_uwaga, Kolor.czerwony)
-        else -> Quad("Niezarejestrowany",
-            "LivePL rejestruje ten telefon sam przy uruchomieniu. Klucz powstaje w Android Keystore i nigdy go nie opuszcza. " +
-                "Urząd dostaje nazwę urządzenia, model, wersję Androida i wersję LivePL.",
+        else -> Quad(tr("Niezarejestrowany"),
+            tr(
+                "LivePL rejestruje ten telefon sam przy uruchomieniu. Klucz powstaje w Android Keystore i nigdy go nie opuszcza. " +
+                    "Urząd dostaje nazwę urządzenia, model, wersję Androida i wersję LivePL.",
+            ),
             R.drawable.ic_telefon, Kolor.slaby)
     }
     AlertDialog(
@@ -304,25 +309,25 @@ private fun OknoUrzadzenia(p: Przegladarka) {
                 Text(opis, fontSize = 14.sp, lineHeight = 19.sp, color = Kolor.slaby)
                 u.blad?.let { Text(it, fontSize = 14.sp, color = Kolor.czerwony) }
                 if (z.kod != null && z.stan != "brak") {
-                    Wiersz("Kod", z.kod)
+                    Wiersz(tr("Kod"), z.kod)
                     Wiersz(
-                        "Klucz",
+                        tr("Klucz"),
                         when {
-                            z.strongbox -> "StrongBox, nie do skopiowania"
-                            z.sprzetowy -> "w sprzęcie telefonu (TEE), nie do skopiowania"
-                            else -> "programowy (bez sprzętowego magazynu)"
+                            z.strongbox -> tr("StrongBox, nie do skopiowania")
+                            z.sprzetowy -> tr("w sprzęcie telefonu (TEE), nie do skopiowania")
+                            else -> tr("programowy (bez sprzętowego magazynu)")
                         },
                     )
-                    z.waznyDo?.let { Wiersz("Ważny do", DateFormat.getDateInstance(DateFormat.LONG).format(Date(it))) }
-                    z.raport?.let { Wiersz("Ostatni kontakt", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
-                    z.polaczenie?.let { Wiersz("Połączenie", it) }
-                    Text("Ten sam kod widać w urzędzie LivePL, w „Urządzenia LivePL”.", fontSize = 12.sp, color = Kolor.bardzoSlaby)
+                    z.waznyDo?.let { Wiersz(tr("Ważny do"), DateFormat.getDateInstance(DateFormat.LONG).format(Date(it))) }
+                    z.raport?.let { Wiersz(tr("Ostatni kontakt"), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
+                    z.polaczenie?.let { Wiersz(tr("Połączenie"), it) }
+                    Text(tr("Ten sam kod widać w urzędzie LivePL, w „Urządzenia LivePL”."), fontSize = 12.sp, color = Kolor.bardzoSlaby)
                 }
                 if (u.trwa) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("Rejestruję w urzędzie LivePL…", fontSize = 14.sp)
+                        Text(tr("Rejestruję w urzędzie LivePL…"), fontSize = 14.sp)
                     }
                 }
             }
@@ -331,12 +336,12 @@ private fun OknoUrzadzenia(p: Przegladarka) {
             when {
                 u.trwa -> Unit
                 z.stan == "brak" || z.stan == "odrzucony" || z.stan == "uniewazniony" ->
-                    TextButton(onClick = { u.zarejestruj() }) { Text(if (z.stan == "brak") "Zarejestruj teraz" else "Zarejestruj ponownie") }
-                z.stan == "wyslany" -> TextButton(onClick = { u.sprawdzTeraz() }) { Text("Sprawdź") }
-                else -> TextButton(onClick = zamknij) { Text("Gotowe") }
+                    TextButton(onClick = { u.zarejestruj() }) { Text(if (z.stan == "brak") tr("Zarejestruj teraz") else tr("Zarejestruj ponownie")) }
+                z.stan == "wyslany" -> TextButton(onClick = { u.sprawdzTeraz() }) { Text(tr("Sprawdź")) }
+                else -> TextButton(onClick = zamknij) { Text(tr("Gotowe")) }
             }
         },
-        dismissButton = if (z.stan == "gotowe") null else ({ TextButton(onClick = zamknij) { Text("Zamknij") } }),
+        dismissButton = if (z.stan == "gotowe") null else ({ TextButton(onClick = zamknij) { Text(tr("Zamknij")) } }),
     )
 }
 
@@ -379,28 +384,30 @@ private fun OProgramie(p: Przegladarka) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "Przeglądarka · wersja ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        tr("Przeglądarka · wersja ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"),
                         fontSize = 14.sp,
                         color = Kolor.slaby,
                         textAlign = TextAlign.Center,
                     )
                 }
                 Text(
-                    "Twoje dane (Moje strony, logowania, karty) zostają w tym telefonie. Strony tłumaczy Tłumacz Google " +
-                        "w telefonie, bez wysyłania ich tekstu. LivePL ufa certyfikatom urzędu LivePL tylko na naszych stronach.",
+                    tr(
+                        "Twoje dane (Moje strony, logowania, karty) zostają w tym telefonie. Strony tłumaczy Tłumacz Google " +
+                            "w telefonie, bez wysyłania ich tekstu. LivePL ufa certyfikatom urzędu LivePL tylko na naszych stronach.",
+                    ),
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
                     color = Kolor.slaby,
                 )
                 Column {
-                    Odnosnik("Strona LivePL", R.drawable.ic_strona) { otworz("https://livepl.eu/") }
-                    Odnosnik("Kod źródłowy (licencja MIT)", R.drawable.ic_kod) { otworz("https://github.com/LiveProductionPL/LivePL") }
-                    Odnosnik("Tłumacz Google (ML Kit)", R.drawable.ic_tlumacz) { otworz("https://cloud.google.com/translate") }
+                    Odnosnik(tr("Strona LivePL"), R.drawable.ic_strona) { otworz("https://livepl.eu/") }
+                    Odnosnik(tr("Kod źródłowy (licencja MIT)"), R.drawable.ic_kod) { otworz("https://github.com/LiveProductionPL/LivePL") }
+                    Odnosnik(tr("Tłumacz Google (ML Kit)"), R.drawable.ic_tlumacz) { otworz("https://cloud.google.com/translate") }
                 }
                 Text("© 2026 Live Production · Karol Kowalski", fontSize = 12.sp, color = Kolor.bardzoSlaby)
             }
         },
-        confirmButton = { TextButton(onClick = { p.pokazInformacje = false }) { Text("Gotowe") } },
+        confirmButton = { TextButton(onClick = { p.pokazInformacje = false }) { Text(tr("Gotowe")) } },
     )
 }
 

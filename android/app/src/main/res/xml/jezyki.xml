@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Języki LivePL do wyboru w Ustawieniach Androida 13+ (Aplikacje, LivePL, Język). Teksty: Jezyk.kt i JezykEn.kt -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="pl" />
+    <locale android:name="en" />
+</locale-config>

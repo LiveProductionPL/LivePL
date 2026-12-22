@@ -284,10 +284,10 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
                 } catch (_: ActivityNotFoundException) {
                 }
             }
-            komunikat("Na tym telefonie nie ma aplikacji, która to otworzy.")
+            komunikat(tr("Na tym telefonie nie ma aplikacji, która to otworzy."))
             return false
         } catch (e: SecurityException) {
-            komunikat("Android nie pozwolił otworzyć tego adresu.")
+            komunikat(tr("Android nie pozwolił otworzyć tego adresu."))
             return false
         }
     }
@@ -329,12 +329,12 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
         val aparat = PermissionRequest.RESOURCE_VIDEO_CAPTURE in media
         val mikrofon = PermissionRequest.RESOURCE_AUDIO_CAPTURE in media
         val co = when {
-            aparat && mikrofon -> "aparatu i mikrofonu"
-            aparat -> "aparatu"
-            else -> "mikrofonu"
+            aparat && mikrofon -> tr("aparatu i mikrofonu")
+            aparat -> tr("aparatu")
+            else -> tr("mikrofonu")
         }
         pokazOkno(
-            Okno.Zgoda(karta, "Dostęp do $co", "$host prosi o dostęp do $co. Zezwolić?", prosba) { zgoda ->
+            Okno.Zgoda(karta, tr("Dostęp do $co"), tr("$host prosi o dostęp do $co. Zezwolić?"), prosba) { zgoda ->
                 if (zgoda) {
                     zgody += klucz
                     przyznajZSystemem(prosba, media + chronione)
@@ -359,7 +359,7 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
                 prosba.grant(dozwolone.toTypedArray())
             } else {
                 prosba.deny()
-                komunikat("Bez zgody Androida strona nie dostanie aparatu ani mikrofonu.")
+                komunikat(tr("Bez zgody Androida strona nie dostanie aparatu ani mikrofonu."))
             }
         }
     }
@@ -386,7 +386,7 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
             return
         }
         pokazOkno(
-            Okno.Zgoda(karta, "Twoja lokalizacja", "$host prosi o Twoją lokalizację. Zezwolić?", zwrot) { zgoda ->
+            Okno.Zgoda(karta, tr("Twoja lokalizacja"), tr("$host prosi o Twoją lokalizację. Zezwolić?"), zwrot) { zgoda ->
                 if (zgoda) {
                     zgody += klucz
                     przyznaj()
@@ -429,8 +429,8 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
     /** Zwraca opis błędu albo null, gdy strona została dodana. */
     fun dodajStrone(strona: MojaStrona): String? {
         val schemat = Uri.parse(strona.adres).scheme?.lowercase()
-        if (schemat != "http" && schemat != "https") return "To nie wygląda na adres strony (np. livepl.eu)."
-        if (mojeStrony.any { Adres.taSamaStrona(it.adres, strona.adres) }) return "Ta strona już jest na liście."
+        if (schemat != "http" && schemat != "https") return tr("To nie wygląda na adres strony (np. livepl.eu).")
+        if (mojeStrony.any { Adres.taSamaStrona(it.adres, strona.adres) }) return tr("Ta strona już jest na liście.")
         mojeStrony += strona
         zapiszStrony()
         return null
@@ -482,7 +482,7 @@ class Przegladarka private constructor(kontekstAplikacji: Context) {
             clearFormData()
             destroy()
         }
-        komunikat("Wyczyszczono dane przeglądania.")
+        komunikat(tr("Wyczyszczono dane przeglądania."))
     }
 
     // MARK: - Tryb dzień i noc

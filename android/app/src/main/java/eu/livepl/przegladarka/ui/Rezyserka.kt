@@ -83,6 +83,7 @@ import eu.livepl.przegladarka.Program
 import eu.livepl.przegladarka.Przegladarka
 import eu.livepl.przegladarka.R
 import eu.livepl.przegladarka.kartaLivePL
+import eu.livepl.przegladarka.tr
 import kotlinx.coroutines.delay
 import java.util.Date
 import kotlin.math.max
@@ -125,15 +126,15 @@ fun Rezyserka(p: Przegladarka) {
     doUsuniecia?.let { strona ->
         AlertDialog(
             onDismissRequest = { doUsuniecia = null },
-            title = { Text("Usunąć stronę z Moich stron?") },
-            text = { Text("„${strona.wyswietlanaNazwa}” zniknie z ekranu Start.") },
+            title = { Text(tr("Usunąć stronę z Moich stron?")) },
+            text = { Text(tr("„${strona.wyswietlanaNazwa}” zniknie z ekranu Start.")) },
             confirmButton = {
                 TextButton(onClick = {
                     p.usunStrone(strona)
                     doUsuniecia = null
-                }) { Text("Usuń", color = Kolor.czerwony) }
+                }) { Text(tr("Usuń"), color = Kolor.czerwony) }
             },
-            dismissButton = { TextButton(onClick = { doUsuniecia = null }) { Text("Anuluj") } },
+            dismissButton = { TextButton(onClick = { doUsuniecia = null }) { Text(tr("Anuluj")) } },
         )
     }
 }
@@ -156,7 +157,7 @@ private fun Naglowek(p: Przegladarka) {
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text("Przeglądarka", fontSize = 11.sp, lineHeight = 13.sp, color = Kolor.slaby)
+            Text(tr("Przeglądarka"), fontSize = 11.sp, lineHeight = 13.sp, color = Kolor.slaby)
         }
         PrzyciskMenuPrzegladarki(p)
     }
@@ -191,7 +192,7 @@ private fun PoleAdresu(p: Przegladarka) {
         Ikona(R.drawable.ic_szukaj, null, Kolor.slaby, 20.dp)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (tekst.isEmpty()) Text("Adres albo szukaj", fontSize = 17.sp, color = Kolor.bardzoSlaby)
+            if (tekst.isEmpty()) Text(tr("Adres albo szukaj"), fontSize = 17.sp, color = Kolor.bardzoSlaby)
             BasicTextField(
                 value = tekst,
                 onValueChange = { tekst = it },
@@ -208,12 +209,12 @@ private fun PoleAdresu(p: Przegladarka) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fokus)
-                    .semantics { contentDescription = "Adres albo szukaj" },
+                    .semantics { contentDescription = tr("Adres albo szukaj") },
             )
         }
         if (tekst.isNotEmpty()) {
             IconButton(onClick = { tekst = "" }, modifier = Modifier.size(40.dp)) {
-                Ikona(R.drawable.ic_wyczysc, "Wyczyść", Kolor.bardzoSlaby, 18.dp)
+                Ikona(R.drawable.ic_wyczysc, tr("Wyczyść"), Kolor.bardzoSlaby, 18.dp)
             }
         } else {
             Spacer(Modifier.width(10.dp))
@@ -245,7 +246,7 @@ private fun Programy(p: Przegladarka) {
     var wiecej by rememberSaveable { mutableStateOf(false) }
     val obrot by animateFloatAsState(if (wiecej) 180f else 0f, label = "strzalka")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TytulSekcji("Programy")
+        TytulSekcji(tr("Programy"))
         Siatka(p.widoczneProgramy) { KafelProgramu(p, it) }
         if (p.pozostaleProgramy.isNotEmpty()) {
             Row(
@@ -256,7 +257,7 @@ private fun Programy(p: Przegladarka) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (wiecej) "Mniej programów" else "Więcej programów",
+                    if (wiecej) tr("Mniej programów") else tr("Więcej programów"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = Kolor.slaby,
@@ -282,7 +283,7 @@ private fun KafelProgramu(p: Przegladarka, program: Program) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 val naPasku = p.naPasku(program)
                 DropdownMenuItem(
-                    text = { Text(if (naPasku) "Usuń z dolnego paska" else "Dodaj do dolnego paska") },
+                    text = { Text(if (naPasku) tr("Usuń z dolnego paska") else tr("Dodaj do dolnego paska")) },
                     leadingIcon = { Ikona(R.drawable.ic_pasek, null, Kolor.tekst, 20.dp) },
                     onClick = {
                         menu = false
@@ -344,7 +345,7 @@ private fun Rozdzielacz() {
 @Composable
 private fun OtwarteKarty(p: Przegladarka) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TytulSekcji("Otwarte karty")
+        TytulSekcji(tr("Otwarte karty"))
         val karty = p.zwykleKarty
         Lista {
             karty.forEachIndexed { i, karta ->
@@ -375,7 +376,7 @@ private fun WierszKarty(p: Przegladarka, karta: Karta) {
             }
         }
         IconButton(onClick = { p.zamknij(karta) }) {
-            Ikona(R.drawable.ic_zamknij, "Zamknij kartę $tytul", Kolor.slaby, 18.dp)
+            Ikona(R.drawable.ic_zamknij, tr("Zamknij kartę $tytul"), Kolor.slaby, 18.dp)
         }
     }
 }
@@ -384,12 +385,12 @@ private fun WierszKarty(p: Przegladarka, karta: Karta) {
 private fun MojeStrony(p: Przegladarka, usun: (MojaStrona) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TytulSekcji("Moje strony")
+            TytulSekcji(tr("Moje strony"))
             Spacer(Modifier.weight(1f))
-            MalyPrzycisk("Dodaj", R.drawable.ic_dodaj) { p.dodawanaStrona = MojaStrona("", "") }
+            MalyPrzycisk(tr("Dodaj"), R.drawable.ic_dodaj) { p.dodawanaStrona = MojaStrona("", "") }
         }
         if (p.mojeStrony.isEmpty()) {
-            Text("Dodaj dowolną stronę, a pojawi się tutaj.", fontSize = 15.sp, color = Kolor.slaby)
+            Text(tr("Dodaj dowolną stronę, a pojawi się tutaj."), fontSize = 15.sp, color = Kolor.slaby)
         } else {
             Lista {
                 p.mojeStrony.forEachIndexed { i, strona ->
@@ -424,7 +425,7 @@ private fun WierszStrony(p: Przegladarka, strona: MojaStrona, usun: () -> Unit) 
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text("Kopiuj adres") },
+                    text = { Text(tr("Kopiuj adres")) },
                     leadingIcon = { Ikona(R.drawable.ic_kopiuj, null, Kolor.tekst, 20.dp) },
                     onClick = {
                         menu = false
@@ -432,7 +433,7 @@ private fun WierszStrony(p: Przegladarka, strona: MojaStrona, usun: () -> Unit) 
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Usuń", color = Kolor.czerwony) },
+                    text = { Text(tr("Usuń"), color = Kolor.czerwony) },
                     leadingIcon = { Ikona(R.drawable.ic_usun, null, Kolor.czerwony, 20.dp) },
                     onClick = {
                         menu = false
@@ -442,15 +443,15 @@ private fun WierszStrony(p: Przegladarka, strona: MojaStrona, usun: () -> Unit) 
             }
         }
         IconButton(onClick = usun) {
-            Ikona(R.drawable.ic_usun, "Usuń ${strona.wyswietlanaNazwa}", Kolor.slaby, 18.dp)
+            Ikona(R.drawable.ic_usun, tr("Usuń ${strona.wyswietlanaNazwa}"), Kolor.slaby, 18.dp)
         }
     }
 }
 
 fun kopiuj(kontekst: android.content.Context, adres: String, p: Przegladarka) {
-    kontekst.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Adres", adres))
+    kontekst.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(tr("Adres"), adres))
     // Android 13 i nowszy sam pokazuje, że coś skopiowano
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) p.komunikat("Skopiowano adres")
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) p.komunikat(tr("Skopiowano adres"))
 }
 
 @Composable
@@ -466,7 +467,7 @@ private fun Stopka(p: Przegladarka) {
             onClick = { p.ustawMotyw(p.motyw.nastepny) },
             modifier = Modifier
                 .size(40.dp)
-                .semantics { contentDescription = "Tryb: ${p.motyw.opis}. Stuknij: ${p.motyw.nastepny.opis}" },
+                .semantics { contentDescription = tr("Tryb: ${p.motyw.opis}. Stuknij: ${p.motyw.nastepny.opis}") },
         ) {
             Ikona(p.motyw.ikona, null, Kolor.slaby, 20.dp)
         }

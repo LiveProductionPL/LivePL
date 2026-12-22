@@ -27,6 +27,7 @@ import eu.livepl.przegladarka.Adres
 import eu.livepl.przegladarka.Kolor
 import eu.livepl.przegladarka.MojaStrona
 import eu.livepl.przegladarka.Przegladarka
+import eu.livepl.przegladarka.tr
 import kotlinx.coroutines.delay
 
 /** Dodawanie strony do „Moich stron” (z Reżyserki albo z menu otwartej strony). */
@@ -47,7 +48,7 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
     fun dodaj() {
         val pelny = Adres.adresStrony(adres)
         if (pelny == null) {
-            blad = "To nie wygląda na adres strony (np. livepl.eu)."
+            blad = tr("To nie wygląda na adres strony (np. livepl.eu).")
             return
         }
         val problem = p.dodajStrone(MojaStrona(pelny, nazwa.trim()))
@@ -60,7 +61,7 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
 
     AlertDialog(
         onDismissRequest = { p.dodawanaStrona = null },
-        title = { Text("Dodaj stronę") },
+        title = { Text(tr("Dodaj stronę")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -69,7 +70,7 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
                         adres = it
                         blad = null
                     },
-                    label = { Text("Adres") },
+                    label = { Text(tr("Adres")) },
                     placeholder = { Text("np. livepl.eu") },
                     singleLine = true,
                     isError = blad != null,
@@ -84,8 +85,8 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
                 OutlinedTextField(
                     value = nazwa,
                     onValueChange = { nazwa = it.take(24) },
-                    label = { Text("Nazwa") },
-                    placeholder = { Text("np. Strona firmy") },
+                    label = { Text(tr("Nazwa")) },
+                    placeholder = { Text(tr("np. Strona firmy")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
@@ -95,7 +96,7 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    blad ?: "Strona pojawi się na ekranie Start, w „Moich stronach”. Lista zostaje tylko w tym telefonie.",
+                    blad ?: tr("Strona pojawi się na ekranie Start, w „Moich stronach”. Lista zostaje tylko w tym telefonie."),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = if (blad != null) Kolor.czerwony else Kolor.slaby,
@@ -103,10 +104,10 @@ fun DodajStrone(p: Przegladarka, strona: MojaStrona) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { dodaj() }, enabled = adres.isNotBlank()) { Text("Dodaj") }
+            TextButton(onClick = { dodaj() }, enabled = adres.isNotBlank()) { Text(tr("Dodaj")) }
         },
         dismissButton = {
-            TextButton(onClick = { p.dodawanaStrona = null }) { Text("Anuluj") }
+            TextButton(onClick = { p.dodawanaStrona = null }) { Text(tr("Anuluj")) }
         },
     )
 }

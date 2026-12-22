@@ -192,7 +192,7 @@ private fun OknoNadStrona(p: Przegladarka, karta: Karta) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { karta.adres?.let { udostepnij(p, it) } }, enabled = karta.adres != null) {
-                Ikona(R.drawable.ic_udostepnij, "Udostępnij", Kolor.tekst, 22.dp)
+                Ikona(R.drawable.ic_udostepnij, tr("Udostępnij"), Kolor.tekst, 22.dp)
             }
             Text(
                 karta.tytul.ifEmpty { Adres.host(karta.adres) },
@@ -204,7 +204,7 @@ private fun OknoNadStrona(p: Przegladarka, karta: Karta) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = { p.zamknij(karta) }) { Text("Gotowe", fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = { p.zamknij(karta) }) { Text(tr("Gotowe"), fontWeight = FontWeight.SemiBold) }
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Kolor.ramka))
         Box(Modifier.weight(1f).fillMaxWidth()) {

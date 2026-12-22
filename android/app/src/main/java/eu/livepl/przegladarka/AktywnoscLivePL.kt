@@ -118,7 +118,7 @@ abstract class AktywnoscLivePL : ComponentActivity() {
 
         fun uruchom(zAparatem: Boolean) {
             val aparat = if (zAparatem) aparat() else null
-            val okno = Intent.createChooser(wybor, "Wybierz plik").apply {
+            val okno = Intent.createChooser(wybor, tr("Wybierz plik")).apply {
                 if (aparat != null) putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(aparat))
             }
             try {

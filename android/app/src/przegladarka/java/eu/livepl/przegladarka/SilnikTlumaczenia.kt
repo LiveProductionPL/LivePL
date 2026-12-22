@@ -20,9 +20,12 @@ object SilnikTlumaczenia : Tlumacz {
     }
     private val tlumacze = mutableMapOf<String, Translator>()
 
-    private fun tlumacz(zJezyka: String): Translator = tlumacze.getOrPut(zJezyka) {
+    /** Język telefonu: polski albo angielski (Jezyk.kt). */
+    private val cel: String get() = if (Jezyk.angielski) TranslateLanguage.ENGLISH else TranslateLanguage.POLISH
+
+    private fun tlumacz(zJezyka: String): Translator = tlumacze.getOrPut("$zJezyka>$cel") {
         Translation.getClient(
-            TranslatorOptions.Builder().setSourceLanguage(zJezyka).setTargetLanguage(TranslateLanguage.POLISH).build(),
+            TranslatorOptions.Builder().setSourceLanguage(zJezyka).setTargetLanguage(cel).build(),
         )
     }
 
@@ -43,7 +46,7 @@ object SilnikTlumaczenia : Tlumacz {
         RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel::class.java)
             .addOnSuccessListener { modele ->
                 val kody = modele.map { it.language }
-                gotowe(zJezyka in kody && TranslateLanguage.POLISH in kody)
+                gotowe(zJezyka in kody && cel in kody)
             }
             .addOnFailureListener { gotowe(false) }
     }

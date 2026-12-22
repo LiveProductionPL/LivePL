@@ -150,8 +150,8 @@ class Urzadzenie private constructor(kontekst: Context) {
                 .put("tpm", z.sprzetowy),
         )
         val id = dane.tekst("id")
-        if (status != 200 || id == null) throw Problem(dane.tekst("blad") ?: "Urząd nie przyjął wniosku ($status).")
-        dane.tekst("kod")?.let { if (it != z.kod) throw Problem("Kod z urzędu nie zgadza się z kluczem tego telefonu.") }
+        if (status != 200 || id == null) throw Problem(dane.tekst("blad") ?: tr("Urząd nie przyjął wniosku ($status)."))
+        dane.tekst("kod")?.let { if (it != z.kod) throw Problem(tr("Kod z urzędu nie zgadza się z kluczem tego telefonu.")) }
         ustaw(z.copy(id = id, stan = "wyslany"))
         // urząd wystawia certyfikat od razu (rejestracja automatyczna)
         sprawdz()
@@ -224,7 +224,7 @@ class Urzadzenie private constructor(kontekst: Context) {
             } catch (_: Exception) {
                 JSONObject()
             }
-            if (status >= 400 && status != 404) throw Problem(json.tekst("blad") ?: "Urząd odpowiedział $status.")
+            if (status >= 400 && status != 404) throw Problem(json.tekst("blad") ?: tr("Urząd odpowiedział $status."))
             return status to json
         } finally {
             polaczenie.disconnect()
@@ -333,20 +333,20 @@ class Urzadzenie private constructor(kontekst: Context) {
         val cert = try {
             fabryka.generateCertificate(pem.byteInputStream()) as X509Certificate
         } catch (e: Exception) {
-            throw Problem("Urząd przysłał uszkodzony certyfikat.")
+            throw Problem(tr("Urząd przysłał uszkodzony certyfikat."))
         }
         val nasz = (magazyn().getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry)?.certificate?.publicKey
         if (nasz == null || !nasz.encoded.contentEquals(cert.publicKey.encoded)) {
-            throw Problem("Certyfikat z urzędu nie pasuje do klucza tego telefonu.")
+            throw Problem(tr("Certyfikat z urzędu nie pasuje do klucza tego telefonu."))
         }
         try {
             cert.checkValidity()
         } catch (e: Exception) {
-            throw Problem("Certyfikat z urzędu jest nieważny.")
+            throw Problem(tr("Certyfikat z urzędu jest nieważny."))
         }
         val rooty = certyfikaty("ca")
         val posrednie = certyfikaty("ca/posrednie")
-        if (rooty.isEmpty()) throw Problem("Brak certyfikatów urzędu w aplikacji.")
+        if (rooty.isEmpty()) throw Problem(tr("Brak certyfikatów urzędu w aplikacji."))
         fun wystawil(c: X509Certificate, wystawca: X509Certificate) =
             c.issuerX500Principal == wystawca.subjectX500Principal && runCatching { c.verify(wystawca.publicKey) }.isSuccess
         fun wazny(c: X509Certificate) = runCatching { c.checkValidity() }.isSuccess
@@ -356,7 +356,7 @@ class Urzadzenie private constructor(kontekst: Context) {
             val root = rooty.firstOrNull { wazny(it) && wystawil(posredni, it) } ?: continue
             return cert to listOf(posredni, root)
         }
-        throw Problem("Certyfikat nie pochodzi z urzędu LivePL.")
+        throw Problem(tr("Certyfikat nie pochodzi z urzędu LivePL."))
     }
 
     private fun certyfikaty(folder: String): List<X509Certificate> {
@@ -395,7 +395,7 @@ class Urzadzenie private constructor(kontekst: Context) {
 
     private fun opis(e: Throwable): String = when (e) {
         is Problem -> e.message.orEmpty()
-        is java.io.IOException -> "Brak połączenia z urzędem LivePL. Spróbuj za chwilę."
+        is java.io.IOException -> tr("Brak połączenia z urzędem LivePL. Spróbuj za chwilę.")
         else -> e.message ?: e.toString()
     }
 

@@ -293,17 +293,17 @@ class Karta(val programId: String?, private val p: Przegladarka) {
         // przerwane celowo: kolejne kliknięcie, pobieranie pliku, link do innej aplikacji
         if (opis?.contains("ERR_ABORTED") == true) return
         val tekst = when {
-            !p.jestInternet() -> "Brak połączenia z internetem. Sprawdź Wi-Fi albo dane komórkowe."
-            kod == WebViewClient.ERROR_HOST_LOOKUP -> "Nie ma takiej strony. Sprawdź, czy adres jest dobrze wpisany."
-            kod == WebViewClient.ERROR_TIMEOUT -> "Strona nie odpowiada. Spróbuj za chwilę."
-            kod == WebViewClient.ERROR_CONNECT -> "Serwer strony nie przyjmuje połączeń."
+            !p.jestInternet() -> tr("Brak połączenia z internetem. Sprawdź Wi-Fi albo dane komórkowe.")
+            kod == WebViewClient.ERROR_HOST_LOOKUP -> tr("Nie ma takiej strony. Sprawdź, czy adres jest dobrze wpisany.")
+            kod == WebViewClient.ERROR_TIMEOUT -> tr("Strona nie odpowiada. Spróbuj za chwilę.")
+            kod == WebViewClient.ERROR_CONNECT -> tr("Serwer strony nie przyjmuje połączeń.")
             kod == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ->
-                "Połączenie nie jest bezpieczne: certyfikat strony się nie zgadza. LivePL jej nie otworzy."
-            kod == WebViewClient.ERROR_REDIRECT_LOOP -> "Strona przekierowuje w kółko i nie da się jej otworzyć."
+                tr("Połączenie nie jest bezpieczne: certyfikat strony się nie zgadza. LivePL jej nie otworzy.")
+            kod == WebViewClient.ERROR_REDIRECT_LOOP -> tr("Strona przekierowuje w kółko i nie da się jej otworzyć.")
             kod == WebViewClient.ERROR_BAD_URL || kod == WebViewClient.ERROR_UNSUPPORTED_SCHEME ->
-                "Tego adresu nie da się otworzyć."
-            kod == WebViewClient.ERROR_TOO_MANY_REQUESTS -> "Strona dostała za dużo zapytań. Spróbuj za chwilę."
-            else -> "Coś poszło nie tak przy otwieraniu strony." + (opis?.let { " ($it)" } ?: "")
+                tr("Tego adresu nie da się otworzyć.")
+            kod == WebViewClient.ERROR_TOO_MANY_REQUESTS -> tr("Strona dostała za dużo zapytań. Spróbuj za chwilę.")
+            else -> tr("Coś poszło nie tak przy otwieraniu strony.") + (opis?.let { " ($it)" } ?: "")
         }
         blad = BladStrony(tekst, url ?: adres)
         laduje = false
@@ -319,7 +319,7 @@ class Karta(val programId: String?, private val p: Przegladarka) {
         }
         // blob: istnieje tylko w stronie, więc strona sama oddaje plik przez most LivePL
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            p.komunikat("Tego pliku nie da się pobrać w LivePL.")
+            p.komunikat(tr("Tego pliku nie da się pobrać w LivePL."))
             return
         }
         val nazwa = URLUtil.guessFileName(url, opis, typ)
@@ -351,7 +351,7 @@ class Karta(val programId: String?, private val p: Przegladarka) {
         }
         val dane = o.tekst("dane")
         if (dane == null || !dane.startsWith("data:")) {
-            p.komunikat("Nie udało się pobrać pliku.")
+            p.komunikat(tr("Nie udało się pobrać pliku."))
             return
         }
         // nazwa z <a download>, a gdy jej nie ma, data zamiast losowego identyfikatora z adresu blob:
@@ -492,7 +492,7 @@ class Karta(val programId: String?, private val p: Przegladarka) {
             p.pokazOkno(
                 Okno.Potwierdzenie(
                     this@Karta, nadawca(url),
-                    "Opuścić tę stronę? Zmiany, których nie zapisano, mogą przepaść.", result, tak = "Opuść",
+                    tr("Opuścić tę stronę? Zmiany, których nie zapisano, mogą przepaść."), result, tak = tr("Opuść"),
                 ),
             )
             return true

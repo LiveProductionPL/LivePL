@@ -22,7 +22,7 @@ object Pobieranie {
         when {
             url.startsWith("data:") -> zapiszDane(p, url, URLUtil.guessFileName(url, opis, typ), typ)
             url.startsWith("https://") || url.startsWith("http://") -> zZapisem(p) { wyslij(p, url, agent, opis, typ) }
-            else -> p.komunikat("Tego pliku nie da się pobrać w LivePL.")
+            else -> p.komunikat(tr("Tego pliku nie da się pobrać w LivePL."))
         }
     }
 
@@ -34,7 +34,7 @@ object Pobieranie {
         }
         val a = p.aktywnosc ?: return
         a.poprosOUprawnienia(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { wynik ->
-            if (wynik.values.all { it }) dalej() else p.komunikat("Bez zgody na zapis LivePL nie pobierze pliku.")
+            if (wynik.values.all { it }) dalej() else p.komunikat(tr("Bez zgody na zapis LivePL nie pobierze pliku."))
         }
     }
 
@@ -53,9 +53,9 @@ object Pobieranie {
             }
             val menedzer = p.kontekst.applicationContext.getSystemService(DownloadManager::class.java)
             menedzer.enqueue(prosba)
-            p.komunikat("Pobieram: $nazwa")
+            p.komunikat(tr("Pobieram: $nazwa"))
         } catch (e: Exception) {
-            p.komunikat("Nie udało się pobrać pliku.")
+            p.komunikat(tr("Nie udało się pobrać pliku."))
         }
     }
 
@@ -96,9 +96,9 @@ object Pobieranie {
                         folder.mkdirs()
                         wolnyPlik(folder, nazwa).writeBytes(bajty)
                     }
-                    "Zapisano w Pobranych: $nazwa"
+                    tr("Zapisano w Pobranych: $nazwa")
                 } catch (e: Exception) {
-                    "Nie udało się zapisać pliku."
+                    tr("Nie udało się zapisać pliku.")
                 }
                 glowny.post { p.komunikat(wynik) }
             }

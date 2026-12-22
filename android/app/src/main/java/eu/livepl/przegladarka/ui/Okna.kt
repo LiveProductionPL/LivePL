@@ -34,6 +34,7 @@ import eu.livepl.przegladarka.Kolor
 import eu.livepl.przegladarka.Okno
 import eu.livepl.przegladarka.PelnyEkran
 import eu.livepl.przegladarka.Przegladarka
+import eu.livepl.przegladarka.tr
 
 /** Okienka stron (alert, confirm, prompt) i pytania o zgodę jako okna systemowe Androida. */
 @Composable
@@ -56,7 +57,7 @@ fun OknoStrony(p: Przegladarka, okno: Okno) {
                 title = { Text(okno.tytul) },
                 text = { Tresc(okno.tresc) },
                 confirmButton = { TextButton(onClick = { p.zamknijOkno(okno) { okno.wynik.confirm() } }) { Text(okno.tak) } },
-                dismissButton = { TextButton(onClick = nie) { Text("Anuluj") } },
+                dismissButton = { TextButton(onClick = nie) { Text(tr("Anuluj")) } },
             )
         }
 
@@ -78,7 +79,7 @@ fun OknoStrony(p: Przegladarka, okno: Okno) {
                     }
                 },
                 confirmButton = { TextButton(onClick = { p.zamknijOkno(okno) { okno.wynik.confirm(tekst) } }) { Text("OK") } },
-                dismissButton = { TextButton(onClick = nie) { Text("Anuluj") } },
+                dismissButton = { TextButton(onClick = nie) { Text(tr("Anuluj")) } },
             )
         }
 
@@ -88,8 +89,8 @@ fun OknoStrony(p: Przegladarka, okno: Okno) {
                 onDismissRequest = nie,
                 title = { Text(okno.tytul) },
                 text = { Tresc(okno.tresc) },
-                confirmButton = { TextButton(onClick = { p.zamknijOkno(okno) { okno.gotowe(true) } }) { Text("Zezwól") } },
-                dismissButton = { TextButton(onClick = nie) { Text("Nie zezwalaj", color = Kolor.czerwony) } },
+                confirmButton = { TextButton(onClick = { p.zamknijOkno(okno) { okno.gotowe(true) } }) { Text(tr("Zezwól")) } },
+                dismissButton = { TextButton(onClick = nie) { Text(tr("Nie zezwalaj"), color = Kolor.czerwony) } },
             )
         }
     }

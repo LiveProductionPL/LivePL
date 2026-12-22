@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- nazwa pod ikoną na telefonie po angielsku -->
+    <string name="app_name">LivePL Mail</string>
+</resources>
