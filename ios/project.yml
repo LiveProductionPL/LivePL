@@ -314,6 +314,52 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
 
+  # TVML 2.15 na Apple TV (tvOS): ta sama aplikacja w App Store co na iPhone'a (com.LiveProduction.TVML, platforma
+  # tvOS dodana w tym samym rekordzie App Store Connect). Osobny kod w TVMLTV (SwiftUI, pilot Siri Remote, bez WebKit),
+  # z TVML tylko ikony pogody strony i Open Sans. Profil „TVML tvOS App Store” tworzy CI kluczem API
+  # (narzedzia/profil-tvos.mjs). Budowa i zrzuty: zadanie „Apple TV” w ios.yml po [tv] albo [tylko tv] w opisie zmiany.
+  TVMLTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: TVMLTV
+      - path: TVML/IkonyPogodyStrony.swift
+      # ikony pogody strony tvml.pl (ten sam zestaw co w widżetach)
+      - path: TVMLWidzety/Ikony.xcassets
+      - path: TVML/Czcionki/OpenSans.ttf
+        buildPhase: resources
+    info:
+      path: Wsparcie/TVMLTV-Info.plist
+      properties:
+        CFBundleDisplayName: TVML
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: pl
+        CFBundleLocalizations: [pl]
+        LSApplicationCategoryType: public.app-category.news
+        ITSAppUsesNonExemptEncryption: false
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen:
+          UIColorName: TloStartu
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # „Posłuchaj” czyta artykuł także wtedy, gdy telewizor wygasi ekran
+        UIBackgroundModes: [audio]
+        UIAppFonts: [OpenSans.ttf]
+        # film z kanału TVML otwiera aplikacja YouTube (jeśli jest na telewizorze), inaczej kod QR do telefonu
+        LSApplicationQueriesSchemes: [youtube]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML
+        PRODUCT_NAME: TVML
+        MARKETING_VERSION: "2.15"
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: "TVML tvOS App Store"
+
 schemes:
   LivePL:
     build:
@@ -350,5 +396,13 @@ schemes:
       config: Debug
       targets:
         - TVMLTestyUI
+    archive:
+      config: Release
+  TVMLTV:
+    build:
+      targets:
+        TVMLTV: all
+    run:
+      config: Debug
     archive:
       config: Release
