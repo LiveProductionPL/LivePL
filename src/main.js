@@ -33,6 +33,29 @@ const tlumacz = require('./tlumacz');
 const samonaprawa = require('./samonaprawa'); // szare okno po awarii procesu grafiki
 const pamiec = require('./pamiec'); // programy zjadające pamięć i ich zamykanie (okienko braku pamięci)
 const fs = require('fs');
+// język LivePL: polski wbudowany, inne z pakietów języka (src/jezyk.js); wybór przed startem okien (--lang)
+const jezyk = require('./jezyk');
+jezyk.ustalNaStarcie();
+// okienka i menu systemowe dostają teksty w języku LivePL bez zmian w każdym miejscu, które je otwiera
+if (jezyk.aktywny) {
+  const tx = jezyk.tekst;
+  const opcjeOkienka = (o) => {
+    if (!o || typeof o !== 'object' || o instanceof BrowserWindow || o.webContents) return o;
+    const n = { ...o };
+    for (const k of ['title', 'message', 'detail', 'checkboxLabel', 'buttonLabel', 'nameFieldLabel', 'prompt']) if (typeof n[k] === 'string') n[k] = tx(n[k]);
+    if (Array.isArray(n.buttons)) n.buttons = n.buttons.map(tx);
+    if (Array.isArray(n.filters)) n.filters = n.filters.map(f => (f && typeof f.name === 'string' ? { ...f, name: tx(f.name) } : f));
+    return n;
+  };
+  for (const f of ['showMessageBox', 'showMessageBoxSync', 'showOpenDialog', 'showOpenDialogSync', 'showSaveDialog', 'showSaveDialogSync']) {
+    const oryginal = dialog[f].bind(dialog);
+    dialog[f] = (...a) => oryginal(...a.map(opcjeOkienka));
+  }
+  const bladOryginal = dialog.showErrorBox.bind(dialog);
+  dialog.showErrorBox = (tytul, tresc) => bladOryginal(tx(tytul), tx(tresc));
+  const menuOryginal = Menu.buildFromTemplate.bind(Menu);
+  Menu.buildFromTemplate = (szablon) => menuOryginal(jezyk.menu(szablon));
+}
 
 const ID_APLIKACJI = 'pl.livepl.przegladarka';
 // macOS: Dock zamiast zasobnika, menu Maca, przyciski okna po lewej; część funkcji jest tylko w Windows
@@ -93,14 +116,18 @@ const ustawienia = {
   ostatnia: null,
   motyw: 'auto', // auto (od zachodu do wschodu słońca noc, w dzień jak Windows), dzien, noc
   ai: 'wylaczony', // dostęp dla AI (Claude i inne przez MCP): wylaczony, czytanie, pelny
-  wtyczki: {} // włączone i wyłączone wtyczki LivePL: { id: true/false }, bez wpisu = jak domyślnie
+  wtyczki: {}, // włączone i wyłączone wtyczki LivePL: { id: true/false }, bez wpisu = jak domyślnie
+  jezyk: 'auto' // język LivePL (src/jezyk.js): auto (język systemu, jeśli jest jego pakiet), pl, en…
 };
 const plikUstawien = () => path.join(app.getPath('userData'), 'ustawienia.json');
 let zapisUstawien = null;
 
 function wczytajUstawienia() {
   try {
-    Object.assign(ustawienia, JSON.parse(fs.readFileSync(plikUstawien(), 'utf8')));
+    const zapisane = JSON.parse(fs.readFileSync(plikUstawien(), 'utf8'));
+    Object.assign(ustawienia, zapisane);
+    // LivePL sprzed pakietów języka: zostaje po polsku także na Windows w innym języku (zob. src/jezyk.js)
+    if (zapisane && typeof zapisane.jezyk !== 'string') { ustawienia.jezyk = 'pl'; zapiszUstawienia(); }
   } catch { /* pierwszy start */ }
 }
 
@@ -1039,8 +1066,10 @@ async function zainstalujDodatek(sciezka, { bezPytania = false } = {}) {
     buttons: ['Wgraj', 'Anuluj'], defaultId: 0, cancelId: 1, noLink: true
   });
   if (response !== 0) return;
+  const pakietJezyka = Object.entries(jezyk.PAKIETY).find(([, x]) => x.id === p.id);
   try {
     const r = await dodatki.zainstaluj(p);
+    if (pakietJezyka) { poInstalacjiJezyka(pakietJezyka[0]); return; }
     dodajWiadomosc(r.poRestarcie
       ? `Wtyczka ${r.nazwa} ${p.wersja} zadziała po ponownym uruchomieniu LivePL.`
       : `Wgrano wtyczkę: ${r.nazwa}. Jest w menu ⋮ → Ustawienia → Wtyczki.`);
@@ -1068,6 +1097,70 @@ async function zainstalujZKatalogu(id) {
   }
 }
 
+// ---------------------------------------------------------------- język i pakiety języka (src/jezyk.js)
+
+let instalowanyJezyk = null; // kod języka, którego pakiet się pobiera
+let bladJezyka = null;
+let jezykPoRestarcie = false; // wybrano inny język: działa po ponownym uruchomieniu
+
+// pakiet wgrany: ten język od teraz, LivePL uruchamia się ponownie (słownik i --lang działają od startu)
+function poInstalacjiJezyka(kod) {
+  ustawienia.jezyk = kod;
+  ustawienia.jezykPropozycja = kod;
+  zapiszUstawieniaTeraz();
+  uruchomPonownie();
+}
+
+async function zainstalujJezyk(kod) {
+  const p = jezyk.PAKIETY[kod];
+  if (!p || instalowanyJezyk) return;
+  instalowanyJezyk = kod;
+  bladJezyka = null;
+  if (panelStan) wyslijDoPanelu();
+  try {
+    const sciezka = await katalogDodatkow.pobierz(p.id);
+    const przygotowany = dodatki.przygotuj(sciezka);
+    if (przygotowany.id !== p.id) throw new Error('to nie jest pakiet tego języka');
+    await dodatki.zainstaluj(przygotowany);
+    poInstalacjiJezyka(kod);
+  } catch (e) {
+    // bez tłumaczenia: pakietu jeszcze nie ma, więc komunikat jest po angielsku i po polsku (ekran w panel.js)
+    bladJezyka = e.name === 'AbortError' ? 'brak odpowiedzi serwera' : (e.message || String(e));
+  } finally {
+    instalowanyJezyk = null;
+    if (panelStan) wyslijDoPanelu();
+  }
+}
+
+function wybierzJezyk(kod) {
+  const s = jezyk.stan();
+  if (kod !== 'auto' && !s.jezyki.some(j => j.kod === kod)) return;
+  const j = s.jezyki.find(x => x.kod === kod);
+  if (j && !j.wbudowany && !j.zainstalowany) { zainstalujJezyk(kod); return; }
+  ustawienia.jezyk = kod;
+  if (kod !== 'pl' && kod !== 'auto') ustawienia.jezykPropozycja = kod;
+  zapiszUstawieniaTeraz();
+  const bedzie = kod === 'auto' ? (s.jezyki.some(x => x.kod === s.system && (x.wbudowany || x.zainstalowany)) ? s.system : 'pl') : kod;
+  jezykPoRestarcie = bedzie !== jezyk.kod;
+  if (panelStan) wyslijDoPanelu();
+}
+
+function usunJezyk(kod) {
+  const p = jezyk.PAKIETY[kod];
+  if (!p) return;
+  if (jezyk.kod !== kod) {
+    try { dodatki.usun(p.id); } catch { /* i tak go nie ma */ }
+  } else {
+    // pakiet w użyciu: najpierw polski, plik znika przy następnym starcie razem z wyborem
+    ustawienia.jezyk = 'pl';
+    ustawienia.jezykPropozycja = kod;
+    ustawienia.jezykUsun = p.id;
+    zapiszUstawieniaTeraz();
+    jezykPoRestarcie = true;
+  }
+  if (panelStan) wyslijDoPanelu();
+}
+
 // wtyczki z serwera (poprawki stron) i nasz katalog: sprawdzane przy każdym otwarciu okna wtyczek
 function sprawdzWtyczki() {
   wtyczki.sprawdz();
@@ -1085,7 +1178,7 @@ function katalogDoPanelu() {
   return {
     ...katalogDodatkow.stan(),
     instaluje: instalowanyDodatek,
-    dodatki: katalogDodatkow.lista().map(d => {
+    dodatki: katalogDodatkow.lista().filter(d => d.rodzaj !== 'jezyk').map(d => {
       const w = wgrane.get(d.id);
       return {
         id: d.id, nazwa: d.nazwa, opis: d.opis || '', wersja: d.wersja, ikona: d.ikona || '',
@@ -2776,8 +2869,9 @@ function danePanelu() {
     aktualizacja: { ...aktualizacje.stan(), kopia: aktualizacje.kopia(), auto: ustawienia.autoAktualizacje !== false },
     wtyczki: wtyczki.stan(),
     rozszerzenia: rozszerzenia() ? rozszerzenia().stan() : null, // null: dodatek nie jest zainstalowany
-    dodatki: dodatki.stan(),
+    dodatki: dodatki.stan().filter(d => !/^jezyk-/.test(d.id)), // pakiety języka są w ekranie Język
     katalog: katalogDoPanelu(),
+    jezyk: { ...jezyk.stan(), wybrane: ustawienia.jezyk, instaluje: instalowanyJezyk, blad: bladJezyka || jezyk.stan().blad, poRestarcie: jezykPoRestarcie },
     panelDodatku: panelStan.dodatekId || null,
     paneleDodatkow: paneleDodatkow(),
     folderPobranych: folderPobranych(),
@@ -2907,7 +3001,7 @@ function otworzOknoLicencji() {
     minimizable: false,
     backgroundColor: kolory().strona,
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload-jezyk.js'), contextIsolation: true, sandbox: true }
   });
   oknoLicencji.setMenuBarVisibility(false);
   oknoLicencji.webContents.on('before-input-event', (e, w) => {
@@ -2923,6 +3017,7 @@ const ZOSTAW_OTWARTY = ['cert-osobisty-odswiez', 'zaufanie-odswiez', 'strona-dod
   'haslo-usun', 'haslo-nigdy-usun', 'hasla-wlacz', 'hasla-odswiez', 'cert-win-odswiez', 'cert-win-kopiuj',
   'urzadzenie-zarejestruj', 'urzadzenie-sprawdz', 'zoom-', 'zoom+', 'zoom0', 'tlo', 'autostart', 'pobrany-anuluj', 'aktualizacje-sprawdz', 'aktualizacje-pobierz', 'auto-aktualizacje',
   'ai-poziom', 'ai-claude', 'ai-kopiuj-code', 'ai-kopiuj-mcp', 'wyjatek-usun', 'dns', 'program-wiadomosci', 'wtyczki-sprawdz', 'dodatek-zainstaluj', 'dodatek-akcja',
+  'jezyk-wybierz', 'jezyk-usun', 'jezyk-propozycja-tak',
   'hasla-wycieki', 'hasla-hello', 'hasla-sprawdz', 'hasla-pomin', 'hasla-przywroc', 'hasla-zmiana-wpisz', 'hasla-zmiana-losuj'];
 
 function akcjaPanelu(nazwa, arg) {
@@ -3157,6 +3252,14 @@ function akcjaPanelu(nazwa, arg) {
     case 'wtyczki-sprawdz': sprawdzWtyczki(); break;
     case 'wtyczki-okno': oknoWtyczek(); break;
     case 'dodatek-zainstaluj': zainstalujZKatalogu(String(arg || '')); break;
+    case 'jezyk-wybierz': wybierzJezyk(String(arg || '')); break;
+    case 'jezyk-usun': usunJezyk(String(arg || '')); break;
+    case 'jezyk-propozycja-tak': zainstalujJezyk(String(arg || '')); break;
+    case 'jezyk-propozycja-nie': {
+      ustawienia.jezykPropozycja = String(arg || '');
+      zapiszUstawienia();
+      break;
+    }
     case 'dodatek-akcja': akcjaDodatku(arg).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
     case 'rozszerzenie-dodaj': dodajRozszerzenie(arg === 'folder'); break;
     case 'rozszerzenie-przelacz': if (rozszerzenia()) rozszerzenia().przelacz(String(arg || '')).then(() => { if (panelStan) wyslijDoPanelu(); }); break;
@@ -3470,7 +3573,7 @@ function odswiezZasobnik() {
   }
   const tooltip = suma ? `LivePL – nieprzeczytane: ${suma}` : 'LivePL';
   if (tooltip !== ostatniTooltip) {
-    tray.setToolTip(tooltip);
+    tray.setToolTip(jezyk.tekst(tooltip));
     ostatniTooltip = tooltip;
   }
   const klucz = programy.filter(widoczny).map(p => p.id + ':' + ((karty.get(p.id) || {}).licznik || 0)).join('|');
@@ -3686,7 +3789,8 @@ function koniecIncognito() {
 // Sesja stron: słowniki, tłumacz, pytania o zgody, urządzenia, pobieranie, certyfikaty urzędu LivePL.
 // Incognito bez wtyczek (Rozszerzenia Chrome) i bez zapisywania haseł; zgody „Zawsze” działają tam tylko do zamknięcia karty.
 function przygotujSesje(ses, { incognito = false } = {}) {
-  try { ses.setSpellCheckerLanguages(['pl', 'en-US']); } catch { /* słowniki dociągną się później */ }
+  // pisownia: po polsku i angielsku; z pakietem języka najpierw jego język (np. en-GB)
+  try { ses.setSpellCheckerLanguages(jezyk.aktywny ? [jezyk.locale, 'pl'] : ['pl', 'en-US']); } catch { /* słowniki dociągną się później */ }
   // tłumacz stron: osobny skrypt w odizolowanym świecie każdej strony (obok preload-strona.js)
   ses.registerPreloadScript({ type: 'frame', id: 'livepl-tlumacz', filePath: path.join(__dirname, 'preload-tlumacz.js') });
   uprawnienia(ses);
@@ -3826,15 +3930,15 @@ function utworzOkno({ incognito = false, granice = null, pokaz = true } = {}) {
       // Linux nie ma dymków przy ikonie: zwykłe powiadomienie systemu
       const { Notification } = require('electron');
       if (Notification.isSupported()) {
-        new Notification({ title: 'LivePL działa dalej', body: 'Poczta sprawdza nowe wiadomości w tle. Okno otworzysz ikoną LivePL na górnym pasku albo w menu programów.', icon: IKONA_OKNA_LINUX }).show();
+        new Notification({ title: jezyk.t('LivePL działa dalej'), body: jezyk.t('Poczta sprawdza nowe wiadomości w tle. Okno otworzysz ikoną LivePL na górnym pasku albo w menu programów.'), icon: IKONA_OKNA_LINUX }).show();
       }
       ustawienia.dymekZasobnika = true;
       zapiszUstawienia();
     } else if (!ustawienia.dymekZasobnika && tray) {
       tray.displayBalloon({
         iconType: 'info',
-        title: 'LivePL działa dalej',
-        content: 'Poczta sprawdza nowe wiadomości w tle. Program zamkniesz prawym przyciskiem na ikonie przy zegarze.'
+        title: jezyk.t('LivePL działa dalej'),
+        content: jezyk.t('Poczta sprawdza nowe wiadomości w tle. Program zamkniesz prawym przyciskiem na ikonie przy zegarze.')
       });
       ustawienia.dymekZasobnika = true;
       zapiszUstawienia();
@@ -4737,8 +4841,8 @@ function ostrzez(k, dane, przyWyjsciu = false) {
       const { Notification } = require('electron');
       if (Notification.isSupported()) {
         new Notification({
-          title: 'LivePL wyczyściło schowek',
-          body: `Strona ${dane.host} włożyła do schowka polecenie systemowe. Niczego nie wklejaj do Win+R ani PowerShella.`
+          title: jezyk.t('LivePL wyczyściło schowek'),
+          body: jezyk.t('Strona {1} włożyła do schowka polecenie systemowe. Niczego nie wklejaj do Win+R ani PowerShella.', dane.host)
         }).show();
       }
     } catch { /* bez powiadomienia */ }
@@ -5024,6 +5128,12 @@ app.on('web-contents-created', (e, wc) => {
 
 app.whenReady().then(() => {
   wczytajUstawienia();
+  // pakiet języka usunięty, gdy był w użyciu: plik znika teraz, kiedy LivePL już go nie wczytał
+  if (ustawienia.jezykUsun) {
+    if (!jezyk.aktywny) { try { dodatki.usunPlik(ustawienia.jezykUsun); } catch { /* spróbujemy przy następnym starcie */ } }
+    delete ustawienia.jezykUsun;
+    zapiszUstawienia();
+  }
   zapisaneZgody(); // zgody na powiadomienia z 0.1.23–0.1.25 przechodzą do Uprawnień stron
   zastosujMotyw();
   // po uśpieniu komputera od razu sprawdzamy, czy nie minął wschód albo zachód słońca
@@ -5116,7 +5226,10 @@ app.whenReady().then(() => {
     }
     pokazPanel(rodzaj, { srodek: true });
   };
-  if (WIN) setTimeout(async () => {
+  // Windows w innym języku, a jest pakiet tego języka: najpierw propozycja języka (po angielsku), bez innych okienek
+  const propozycjaJezyka = jezyk.propozycja(ustawienia);
+  if (propozycjaJezyka) setTimeout(() => okienkoPoStarcie('jezyk-propozycja', `LivePL is in Polish. Click to switch to ${propozycjaJezyka.nazwa}`), 1500);
+  else if (WIN) setTimeout(async () => {
     try {
       const s = await zaufanie.stan().catch(() => null);
       if (urzadzenie.ostatniStan().stan === 'brak') {

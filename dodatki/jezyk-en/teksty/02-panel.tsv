@@ -1,0 +1,143 @@
+Jest nowa wersja LivePL {1}	New LivePL version {1} is available
+Masz wersję {1}.{2} Po pobraniu otwórz plik i przeciągnij LivePL do Programów.	You have version {1}.{2} After downloading, open the file and drag LivePL to Applications.
+Masz wersję {1}.	You have version {1}.
+Masz wersję {1}.{2}	You have version {1}.{2}
+Do pobrania {1} MB, podpisane i sprawdzone przez Apple.	Download size {1} MB, signed and checked by Apple.
+Po pobraniu otwórz plik i przeciągnij LivePL do Programów.	After downloading, open the file and drag LivePL to Applications.
+Do pobrania {1} kB, podpisane kluczem LivePL.	Download size {1} kB, signed with the LivePL key.
+Pobierz nową wersję	Download the new version
+Pobierz i zainstaluj	Download and install
+Później	Later
+Sprawdzam aktualizacje…	Checking for updates…
+To potrwa chwilę. Możesz dalej korzystać z LivePL.	This will take a moment. You can keep using LivePL.
+Wersja {1} jest gotowa	Version {1} is ready
+Podpis i sumy plików się zgadzają. Nowa wersja wejdzie po ponownym uruchomieniu LivePL; otwarte programy wrócą same.	The signature and file checksums match. The new version will start after LivePL restarts, and open apps will come back on their own.
+Uruchom ponownie teraz	Restart now
+Przy następnym uruchomieniu	Next time LivePL starts
+Nie udało się pobrać aktualizacji	Could not download the update
+Nieznany błąd.	Unknown error.
+Spróbuj jeszcze raz	Try again
+Wersja {1} wymaga nowego instalatora	Version {1} needs a new installer
+Ta wersja potrzebuje nowego silnika LivePL. Pobierz nowy plik AppImage albo pakiet .deb ze strony app.livepl.eu.	This version needs a new LivePL engine. Download a new AppImage file or .deb package from app.livepl.eu.
+Ta wersja potrzebuje nowego silnika LivePL. Pobierz instalator ze strony LivePL.	This version needs a new LivePL engine. Download the installer from the LivePL website.
+Masz najnowszą wersję LivePL	You have the latest version of LivePL
+Wersja {1}.	Version {1}.
+Ta strona nie łączy się z internetem.	This page does not connect to the internet.
+Połączenie szyfrowane (SSL)	Encrypted connection (SSL)
+Brak SSL	No SSL
+Certyfikat nieprawidłowy	Invalid certificate
+Dane między Tobą a stroną są zaszyfrowane, a certyfikat jest ważny.	Data between you and the site is encrypted, and the certificate is valid.
+Dane między Tobą a stroną nie są szyfrowane. Nie wpisuj tu haseł ani danych klientów.	Data between you and the site is not encrypted. Do not enter passwords or customer data here.
+LivePL zablokował tę stronę, bo jej certyfikat jest nieprawidłowy albo wystawił go nieznany urząd.	LivePL blocked this site because its certificate is invalid or was issued by an unknown authority.
+Ta strona jest otwarta mimo ostrzeżenia ({1}). LivePL nie może potwierdzić, kto jest po drugiej stronie. Nie wpisuj tu haseł, jeśli nie musisz.	This site is open despite the warning ({1}). LivePL cannot confirm who is on the other side. Do not enter passwords here unless you have to.
+zapamiętany certyfikat	saved certificate
+do zamknięcia LivePL	until LivePL closes
+Strona	Site
+Odcisk SHA-256	SHA-256 fingerprint
+Zapamiętano	Saved
+Wystawca	Issuer
+{1} (nasz urząd LivePL)	{1} (our LivePL authority)
+Ważny do	Valid until
+(jeszcze {1} {2})	({1} {2} left)
+dzień	day
+dni	days
+Usuń wyjątek i zablokuj znowu	Remove the exception and block again
+Cofnij wejście i zablokuj znowu	Undo and block again
+Nie ma zapamiętanych wyjątków. Gdy strona ma nieprawidłowy certyfikat, LivePL ją blokuje. Na stronie błędu możesz świadomie wejść mimo to i zapamiętać jej certyfikat.	There are no saved exceptions. When a site has an invalid certificate, LivePL blocks it. On the error page you can knowingly continue anyway and save its certificate.
+Odcisk SHA-256: {1}	SHA-256 fingerprint: {1}
+Usuń wyjątek (strona znowu będzie zablokowana)	Remove the exception (the site will be blocked again)
+Każdy wyjątek dotyczy jednego adresu z portem i jednego certyfikatu. Gdy serwer pokaże inny certyfikat, LivePL znowu ostrzeże. Dla adresów Live Production i stron z HSTS wyjątków nie ma.	Each exception covers one address with its port and one certificate. If the server shows a different certificate, LivePL will warn you again. There are no exceptions for Live Production addresses or sites with HSTS.
+DNS zamienia adres strony (np. server.tvml.pl) na numer serwera. Zwykle robi to sieć, z której korzystasz, i czasem pamięta stare albo błędne wpisy. Bezpieczny DNS pyta zaufanego dostawcę przez szyfrowane połączenie.	DNS turns a site address (e.g. server.tvml.pl) into a server number. Usually your network does this, and it sometimes remembers old or wrong entries. Secure DNS asks a trusted provider over an encrypted connection.
+Wyłączony	Off
+DNS z {1} i Twojej sieci	DNS from {1} and your network
+1.1.1.1, szyfrowany (DNS przez HTTPS)	1.1.1.1, encrypted (DNS over HTTPS)
+8.8.8.8, szyfrowany (DNS przez HTTPS)	8.8.8.8, encrypted (DNS over HTTPS)
+Gdy dostawca nie odpowiada, LivePL sam wraca do DNS z {1}, więc strony nie przestają działać. Zmiana działa od razu.	If the provider does not respond, LivePL goes back to DNS from {1} on its own, so sites keep working. The change works straight away.
+Certyfikat osobisty	Personal certificate
+Nie widzę certyfikatu osobistego LivePL. Włóż YubiKey z certyfikatem i odczekaj kilka sekund.	No LivePL personal certificate found. Insert the YubiKey with the certificate and wait a few seconds.
+Sprawdzam certyfikaty w Windows…	Checking certificates in Windows…
+Odcisk	Fingerprint
+Klucz jest tylko na YubiKey i nigdy go nie opuszcza. Przy logowaniu Windows zapyta o PIN, potem dotknij klucza.	The key is only on the YubiKey and never leaves it. When you sign in, Windows will ask for the PIN, then touch the key.
+Sprawdź jeszcze raz	Check again
+w module TPM (nie da się go skopiować)	in the TPM module (it cannot be copied)
+w magazynie Windows (bez eksportu)	in the Windows store (no export)
+Windows pyta o certyfikat urzędu	Windows is asking about the authority certificate
+W okienku Windows sprawdź odcisk (zaczyna się od E2:7C:75) i kliknij Tak. Zaraz potem LivePL zarejestruje przeglądarkę.	In the Windows window, check the fingerprint (it starts with E2:7C:75) and click Yes. Right after that LivePL will register the browser.
+Rejestruję tę przeglądarkę…	Registering this browser…
+Moduł TPM tworzy klucz, a urząd LivePL wystawia certyfikat. To trwa kilka sekund.	The TPM module creates a key and the LivePL authority issues a certificate. This takes a few seconds.
+Zarejestruj tę przeglądarkę	Register this browser
+Urząd odrzucił wniosek	The authority rejected the request
+Rejestracja została unieważniona	The registration has been revoked
+Jedno kliknięcie: LivePL utworzy klucz w module TPM tego komputera (nie da się go skopiować) i zarejestruje przeglądarkę w urzędzie LivePL. Urząd dostanie nazwę komputera, użytkownika Windows i wersję systemu.	One click: LivePL will create a key in this computer's TPM module (it cannot be copied) and register the browser with the LivePL authority. The authority will receive the computer name, the Windows user and the system version.
+Zainstaluj też certyfikat urzędu w Windows	Also install the authority certificate in Windows
+Wtedy Windows, Edge i Outlook też rozpoznają nasze certyfikaty. Windows zapyta o zgodę.	Then Windows, Edge and Outlook will also recognise our certificates. Windows will ask for permission.
+Zarejestruj	Register
+Wyślij nowy wniosek	Send a new request
+Wniosek czeka na urząd	The request is waiting for the authority
+Urząd jeszcze nie wystawił certyfikatu (np. brak połączenia). LivePL sprawdza to sam co 15 minut. Kod tej przeglądarki:	The authority has not issued the certificate yet (for example, no connection). LivePL checks this on its own every 15 minutes. This browser's code:
+Komputer	Computer
+Klucz	Key
+Wysłano	Sent
+Sprawdź teraz	Check now
+Przeglądarka zarejestrowana	Browser registered
+Certyfikat ważny do	Certificate valid until
+Kod	Code
+Strony LivePL mogą rozpoznać tę przeglądarkę po certyfikacie urządzenia. Zgubiony komputer unieważnisz w panelu urzędu.	LivePL sites can recognise this browser by its device certificate. You can revoke a lost computer in the authority panel.
+Bezpieczeństwo	Security
+Połączenie z urzędem: jeszcze nie sprawdzone	Connection to the authority: not checked yet
+Połączenie z urzędem: szyfrowane ({1})	Connection to the authority: encrypted ({1})
+Połączenie z urzędem: {1}	Connection to the authority: {1}
+Klucz przeglądarki w module TPM, nie do skopiowania	Browser key in the TPM module, cannot be copied
+Klucz przeglądarki w magazynie Windows, bez eksportu	Browser key in the Windows store, no export
+Dysk systemowy zaszyfrowany (BitLocker)	System drive encrypted (BitLocker)
+Dysk systemowy: BitLocker właśnie szyfruje	System drive: BitLocker is encrypting now
+Dysk systemowy bez szyfrowania: włącz BitLocker w Windows	System drive not encrypted: turn on BitLocker in Windows
+Dysk systemowy: nie udało się sprawdzić	System drive: could not check
+Hasła w LivePL szyfruje Windows (DPAPI)	Windows encrypts LivePL passwords (DPAPI)
+Windows nie szyfruje haseł LivePL	Windows does not encrypt LivePL passwords
+Ostatni raport do urzędu: {1}	Last report to the authority: {1}
+Ostatni błąd: {1}	Last error: {1}
+Windows ufa urzędowi LivePL	Windows trusts the LivePL authority
+Zainstaluj certyfikat urzędu LivePL	Install the LivePL authority certificate
+Windows, Edge, Chrome i poczta rozpoznają certyfikaty LivePL: strony, podpisy e-maili i logowanie.	Windows, Edge, Chrome and mail recognise LivePL certificates: sites, email signatures and sign-in.
+Bez niego Windows, Edge, Chrome i poczta nie rozpoznają certyfikatów LivePL (strony, podpisy e-maili, logowanie). Przeglądarka LivePL ufa im sama. Certyfikat trafi na Twoje konto Windows; Windows pokaże okienko z odciskiem do potwierdzenia.	Without it, Windows, Edge, Chrome and mail do not recognise LivePL certificates (sites, email signatures, sign-in). The LivePL browser trusts them on its own. The certificate will go to your Windows account, and Windows will show a window with the fingerprint to confirm.
+Certyfikat	Certificate
+LivePL Root CA R1, ważny do {1}	LivePL Root CA R1, valid until {1}
+Zainstalowany	Installed
+dla całego komputera	for the whole computer
+dla tego użytkownika	for this user
+LivePL CA 1 (pośredni)	LivePL CA 1 (intermediate)
+Dla Twojego konta Windows (bez uprawnień administratora)	For your Windows account (no administrator rights)
+Dla całego komputera	For the whole computer
+Dla wszystkich kont na tym komputerze, po zgodzie administratora	For all accounts on this computer, with administrator approval
+Dodaj LivePL CA 1 do pośrednich urzędów	Add LivePL CA 1 to intermediate authorities
+Logowanie do panelu urzędu	Sign in to the authority panel
+Strona {1} prosi o logowanie Twoim certyfikatem osobistym. Po kliknięciu Zaloguj Windows zapyta o PIN do YubiKey, potem dotknij klucza.	The site {1} asks you to sign in with your personal certificate. After you click Sign in, Windows will ask for the YubiKey PIN, then touch the key.
+{1}, ważny do {2}	{1}, valid until {2}
+Zaloguj	Sign in
+Nic jeszcze nie pobrano.	Nothing downloaded yet.
+Pobieranie {1}%	Downloading {1}%
+Wstrzymane	Paused
+Gotowe, kliknij, żeby otworzyć	Done, click to open
+Anulowane	Cancelled
+Nie udało się pobrać	Download failed
+Pokaż w folderze	Show in folder
+Anuluj pobieranie	Cancel download
+Otwórz folder Pobrane	Open the Downloads folder
+Odśwież	Reload
+Kopiuj adres	Copy address
+Dodaj do paska	Add to sidebar
+Przenieś do nowego okna	Move to new window
+Zamknij kartę	Close tab
+Zamknij pozostałe karty	Close other tabs
+Osobiste	Personal
+Główne urzędy	Root authorities
+Pośrednie	Intermediate
+znaczek {1}	badge {1}
+Certyfikaty w Windows	Certificates in Windows
+Odczytuję certyfikaty z Windows…	Reading certificates from Windows…
+Szukaj nazwy albo wystawcy	Search by name or issuer
+wygasł	expired
+Brak certyfikatów w tym magazynie.	No certificates in this store.
+Menedżer certyfikatów Windows	Windows Certificate Manager
+Rodzaj	Type

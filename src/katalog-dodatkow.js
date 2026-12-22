@@ -45,6 +45,16 @@ const WBUDOWANY = [
     wersja: '1.0.0',
     plik: 'https://app.livepl.eu/pobierz/LivePL-Rozszerzenia-Chrome-1.0.0.livepl-dodatek',
     systemy: ['win32']
+  },
+  // pakiety języka (src/jezyk.js): nie ma ich w oknie wtyczek, wybiera się je w Ustawienia → Język (Language)
+  {
+    id: 'jezyk-en',
+    nazwa: 'English',
+    opis: 'LivePL in English.',
+    ikona: 'tlumacz',
+    wersja: '1.0.0',
+    rodzaj: 'jezyk',
+    plik: 'https://app.livepl.eu/pobierz/LivePL-Jezyk-Angielski-1.0.0.livepl-dodatek'
   }
 ];
 

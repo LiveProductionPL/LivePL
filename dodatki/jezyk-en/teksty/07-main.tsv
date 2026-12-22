@@ -1,0 +1,130 @@
+Nie udało się wczytać listy programów (programy.json).\n\n{1}	Could not load the list of apps (programy.json).\n\n{1}
+Dodano do paska: {1}	Added to the sidebar: {1}
+Wpisz adres strony	Type the page address
+To nie jest poprawny adres strony	This is not a valid web address
+Adres ma wyglądać np. tak: https://example.com	The address should look like this: https://example.com
+Ta strona już jest na pasku	This site is already in the sidebar
+Odpięto stronę z paska	Unpinned the site from the sidebar
+Schowano z paska: {1}. Wróci po zaznaczeniu w menu ⋮ → Ustawienia → Ikony na pasku	Hidden from the sidebar: {1}. It comes back when you tick it in the ⋮ menu → Settings → Sidebar icons
+Folder rozszerzenia Chrome (z plikiem manifest.json)	Chrome extension folder (with a manifest.json file)
+Plik rozszerzenia Chrome	Chrome extension file
+Nie da się dodać tego rozszerzenia	This extension cannot be added
+bez szczególnych uprawnień	no special permissions
+Dodać rozszerzenie?	Add the extension?
+Dodać „{1}” {2}?	Add “{1}” {2}?
+{1}Dostęp: {2}.\n\nRozszerzenie widzi i może zmieniać strony, do których ma dostęp. Dodawaj tylko rozszerzenia z zaufanego źródła. Przycisków rozszerzeń na pasku LivePL jeszcze nie ma (będą w kolejnej wersji dodatku).	{1}Access: {2}.\n\nThe extension can see and change the sites it has access to. Only add extensions from a trusted source. Extension buttons in the LivePL toolbar are not there yet (they will come in the next version of the add-on).
+Dodano rozszerzenie: {1}. Działa na stronach wczytanych od teraz.	Extension added: {1}. It works on pages loaded from now on.
+Nie udało się dodać rozszerzenia	Could not add the extension
+Usunąć rozszerzenie?	Remove the extension?
+Usunąć „{1}”?	Remove “{1}”?
+Rozszerzenie zniknie z LivePL razem ze swoimi plikami.	The extension will be removed from LivePL together with its files.
+Wtyczka LivePL	LivePL add-on
+Nie da się wgrać tej wtyczki	This add-on cannot be installed
+Zaktualizować wtyczkę „{1}” z {2} do {3}?	Update the add-on “{1}” from {2} to {3}?
+Wgrać wtyczkę „{1}” {2}?	Install the add-on “{1}” {2}?
+{1}Wtyczka jest podpisana przez Live Production i jest nieobowiązkowa. Usuniesz ją w każdej chwili w menu ⋮ → Ustawienia → Wtyczki.	{1}The add-on is signed by Live Production and is optional. You can remove it at any time in the ⋮ menu → Settings → Add-ons.
+Wtyczka jest podpisana przez Live Production i jest nieobowiązkowa. Usuniesz ją w każdej chwili w menu ⋮ → Ustawienia → Wtyczki.	The add-on is signed by Live Production and is optional. You can remove it at any time in the ⋮ menu → Settings → Add-ons.
+Wtyczka {1} {2} zadziała po ponownym uruchomieniu LivePL.	The add-on {1} {2} will work after LivePL restarts.
+Wgrano wtyczkę: {1}. Jest w menu ⋮ → Ustawienia → Wtyczki.	Add-on installed: {1}. It is in the ⋮ menu → Settings → Add-ons.
+Nie udało się wgrać wtyczki	Could not install the add-on
+Nie udało się pobrać wtyczki	Could not download the add-on
+to nie jest pakiet tego języka	this is not a pack for this language
+{1}: kliknij, aby zainstalować	{1}: click to install
+Plik wtyczki LivePL	LivePL add-on file
+Wtyczki LivePL	LivePL add-ons
+Usunąć wtyczkę?	Remove the add-on?
+Usunąć wtyczkę „{1}”?	Remove the add-on “{1}”?
+Rozszerzenia Chrome przestaną działać. Ich pliki zostają w danych LivePL i wrócą, jeśli wgrasz wtyczkę ponownie.	Chrome extensions will stop working. Their files stay in the LivePL data and will come back if you install the add-on again.
+Wtyczka zniknie z LivePL. Możesz ją wgrać ponownie z pliku.	The add-on will be removed from LivePL. You can install it again from a file.
+Usunięto wtyczkę: {1}.	Add-on removed: {1}.
+{1}: nowe wiadomości sprawdzane w tle	{1}: new messages checked in the background
+{1}: bez sprawdzania w tle (strona może zasnąć po pół godzinie)	{1}: not checked in the background (the page may go to sleep after half an hour)
+Ta strona może być zawsze pod ręką: kliknij „Dodaj” u góry, obok adresu	Keep this site at hand: click “Add” at the top, next to the address
+To działa tylko na stronie błędu LivePL.	This only works on the LivePL error page.
+Tę decyzję podejmuje człowiek, nie AI. Gdy lampka „AI” zgaśnie, kliknij jeszcze raz.	A person makes this decision, not AI. When the “AI” light goes out, click again.
+Zapamiętano certyfikat {1}. Wyjątek usuniesz w Ustawieniach → Wyjątki certyfikatów	Saved the certificate for {1}. You can remove the exception in Settings → Certificate exceptions
+Wchodzisz na {1} mimo błędu certyfikatu (do zamknięcia LivePL)	You are opening {1} despite the certificate error (until LivePL closes)
+Brak podpowiedzi	No suggestions
+Dodaj do słownika	Add to dictionary
+Napisz wiadomość	Write an email
+Kopiuj adres e-mail	Copy email address
+Otwórz link w nowej karcie	Open link in new tab
+Otwórz link w oknie incognito	Open link in incognito window
+Kopiuj adres linku	Copy link address
+Pobierz plik z linku	Download linked file
+Kopiuj obraz	Copy image
+Zapisz obraz	Save image
+Otwórz obraz w nowej karcie	Open image in new tab
+Cofnij	Undo
+Ponów	Redo
+Wytnij	Cut
+Wklej	Paste
+Wklej bez formatowania	Paste without formatting
+Zaznacz wszystko	Select all
+Szukaj w Google: „{1}”	Search Google for “{1}”
+Przetłumacz zaznaczenie	Translate selection
+Przetłumacz stronę	Translate page
+Zbadaj element	Inspect element
+port COM	COM port
+Port COM	COM port
+Urządzenie bez nazwy	Unnamed device
+Urządzenie USB	USB device
+Urządzenie HID	HID device
+{1}: połączono z {2}{3}	{1}: connected to {2}{3}
+{1}: połączono z {2}	{1}: connected to {2}
+ (zapamiętane)	 (saved)
+Skopiowano tłumaczenie	Translation copied
+Skopiowano adres strony	Page address copied
+Nie udało się zapisać ustawień Claude: {1}	Could not save the Claude settings: {1}
+Podłączono LivePL do Claude. 	LivePL is connected to Claude. 
+Skopiowano polecenie dla Claude Code: wklej je w terminalu	Copied the command for Claude Code: paste it in the terminal
+Skopiowano ustawienia MCP: wklej je w ustawieniach swojego AI	Copied the MCP settings: paste them in your AI's settings
+Usunięto wyjątek certyfikatu dla {1}	Removed the certificate exception for {1}
+Bezpieczny DNS wyłączony: adresy stron podaje DNS z Windows	Secure DNS is off: site addresses come from Windows DNS
+Bezpieczny DNS włączony: {1}	Secure DNS is on: {1}
+Nie udało się odczytać certyfikatów: {1}	Could not read the certificates: {1}
+Zapisz certyfikat	Save certificate
+Zapisano certyfikat: {1}	Certificate saved: {1}
+Nie zapisano certyfikatu: {1}	Certificate not saved: {1}
+Skopiowano odcisk certyfikatu	Certificate fingerprint copied
+Pobieram LivePL {1}. Otwórz plik z Pobranych i przeciągnij LivePL do Programów	Downloading LivePL {1}. Open the file from Downloads and drag LivePL to Applications
+Wyczyszczono pamięć podręczną, logowania zostały	Cache cleared, sign-ins were kept
+Wylogowano ze wszystkich stron	Signed out of all sites
+Nowa wersja LivePL {1} jest pobrana. Kliknij, żeby uruchomić ponownie	New LivePL version {1} is downloaded. Click to restart
+Jest nowa wersja LivePL {1}. Kliknij, żeby ją pobrać	New LivePL version {1} is available. Click to download it
+Zamknij {1} ({2})	Close {1} ({2})
+{1} nadal działa	{1} is still running
+Program mógł schować się przy zegarze albo czeka na odpowiedź, na przykład czy zapisać zmiany. 	The program may have hidden by the clock, or it is waiting for an answer, for example whether to save changes. 
+Zamknąć go na siłę? Niezapisana praca w tym programie przepadnie.	Force it to close? Unsaved work in this program will be lost.
+Program mógł schować się przy zegarze albo czeka na odpowiedź, na przykład czy zapisać zmiany. Zamknąć go na siłę? Niezapisana praca w tym programie przepadnie.	The program may have hidden by the clock, or it is waiting for an answer, for example whether to save changes. Force it to close? Unsaved work in this program will be lost.
+Zamknij na siłę	Force close
+Nie udało się zamknąć programu {1}	Could not close {1}
+Zamknij go sam, na przykład w Menedżerze zadań (Ctrl+Shift+Esc).	Close it yourself, for example in Task Manager (Ctrl+Shift+Esc).
+LivePL – nieprzeczytane: {1}	LivePL – unread: {1}
+Otwórz LivePL	Open LivePL
+O programie LivePL	About LivePL
+LivePL przestał wyświetlać obraz	LivePL stopped drawing its window
+Dlatego zwykłe menu tej ikony się nie pokazało. Uruchom LivePL ponownie, żeby znowu działał. Karty wrócą.	That is why the usual menu of this icon did not show. Restart LivePL to make it work again. Your tabs will come back.
+LivePL działa dalej	LivePL is still running
+Poczta sprawdza nowe wiadomości w tle. Okno otworzysz ikoną LivePL na górnym pasku albo w menu programów.	Mail checks for new messages in the background. Open the window with the LivePL icon in the top bar or from the apps menu.
+Poczta sprawdza nowe wiadomości w tle. Program zamkniesz prawym przyciskiem na ikonie przy zegarze.	Mail checks for new messages in the background. To quit, right-click the icon by the clock.
+Zapamiętano nowe hasło dla {1}	Saved the new password for {1}
+Nie udało się zapisać hasła: {1}	Could not save the password: {1}
+Zmieniono hasło dla {1}	Password changed for {1}
+Zapamiętano hasło dla {1}	Password saved for {1}
+LivePL nie będzie proponować haseł na {1}	LivePL will not offer passwords on {1}
+LivePL: kopiowanie hasła do {1}	LivePL: copying the password for {1}
+Nie skopiowano hasła: brak potwierdzenia {1}	Password not copied: no {1} confirmation
+Skopiowano hasło. Schowek wyczyści się za 30 sekund	Password copied. The clipboard will be cleared in 30 seconds
+Wpisano hasła. Kliknij „Zapisz” albo „Zmień hasło” na stronie	Passwords filled in. Click “Save” or “Change password” on the site
+Wpisano login i obecne hasło. Zaloguj się, przejdź do zmiany hasła w ustawieniach konta i kliknij w pole nowego hasła.	Username and current password filled in. Sign in, go to the password change in your account settings and click the new password field.
+Na tej stronie nie ma pól hasła. Zaloguj się i przejdź do zmiany hasła w ustawieniach konta, potem kliknij w pole hasła.	There are no password fields on this page. Sign in and go to the password change in your account settings, then click the password field.
+Zmień hasło na stronie. W polu nowego hasła LivePL zaproponuje silne hasło	Change the password on the site. In the new password field, LivePL will suggest a strong password
+Przywrócono wcześniejszą rejestrację tej przeglądarki w urzędzie LivePL	Restored this browser's earlier registration with the LivePL authority
+Przeglądarka jest zarejestrowana w urzędzie LivePL	The browser is registered with the LivePL authority
+Wysłano wniosek o rejestrację. Kod tej przeglądarki: {1}	Registration request sent. This browser's code: {1}
+Nie udało się wysłać wniosku o rejestrację: {1}	Could not send the registration request: {1}
+Urząd LivePL unieważnił rejestrację tej przeglądarki	The LivePL authority revoked this browser's registration
+Wniosek wciąż czeka na zatwierdzenie w urzędzie	The request is still waiting for approval by the authority
+Nie udało się sprawdzić wniosku: {1}	Could not check the request: {1}
+Windows zapyta o zgodę administratora na instalację certyfikatu urzędu LivePL	Windows will ask for administrator approval to install the LivePL authority certificate

@@ -1,0 +1,8 @@
+{
+  "nazwa": "English",
+  "wersja": "1.0.0",
+  "opis": "LivePL in English. Pakiet języka angielskiego: menu, ustawienia, komunikaty i tłumacz stron na angielski.",
+  "minLivePL": "0.1.40",
+  "plik": "LivePL-Jezyk-Angielski",
+  "glowny": "jezyk-en.js"
+}

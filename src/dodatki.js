@@ -115,6 +115,12 @@ function usun(id) {
   fs.rmSync(plikDodatku(id), { force: true });
 }
 
+// plik dodatku, który nie jest wczytany (pakiet języka usunięty w czasie, gdy był w użyciu, zob. src/jezyk.js)
+function usunPlik(id) {
+  if (!/^[a-z0-9-]{1,40}$/.test(id) || zainstalowane.has(id)) return;
+  fs.rmSync(plikDodatku(id), { force: true });
+}
+
 // ---------------------------------------------------------------- dla reszty LivePL
 
 const modul = (id) => {
@@ -142,4 +148,4 @@ async function start(opcje = {}) {
   }
 }
 
-module.exports = { start, przygotuj, zainstaluj, usun, modul, stan, czyPlikDodatku, odczytaj, PRZEDROSTEK, ROZSZERZENIE };
+module.exports = { start, przygotuj, zainstaluj, usun, usunPlik, modul, stan, czyPlikDodatku, odczytaj, PRZEDROSTEK, ROZSZERZENIE };

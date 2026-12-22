@@ -1,0 +1,127 @@
+Linuxa	Linux
+kluczem z pęku kluczy macOS	with a key from the macOS keychain
+kluczem z pęku kluczy (GNOME Keyring albo KWallet)	with a key from the keyring (GNOME Keyring or KWallet)
+przez Windows	through Windows
+macOS nie pozwala teraz szyfrować danych	macOS does not allow data encryption right now
+Linux nie ma teraz pęku kluczy (GNOME Keyring albo KWallet)	Linux has no keyring right now (GNOME Keyring or KWallet)
+Windows nie pozwala teraz szyfrować danych	Windows does not allow data encryption right now
+Przeglądarka	Browser
+Wstecz	Back
+Nowa karta	New tab
+Nowe okno	New window
+Nowe okno incognito	New incognito window
+Przywróć zamkniętą kartę	Reopen closed tab
+Drukuj	Print
+Znajdź na stronie	Find on page
+Pokaż oryginał	Show original
+Przetłumacz stronę na polski	Translate page to English
+Powiększenie	Zoom
+Pomniejsz (Ctrl −)	Zoom out (Ctrl −)
+Domyślny rozmiar (Ctrl+0)	Default size (Ctrl+0)
+Powiększ (Ctrl +)	Zoom in (Ctrl +)
+Kopiuj adres strony	Copy page address
+Dodaj stronę do paska	Add page to sidebar
+Pobrane pliki	Downloads
+Certyfikaty	Certificates
+Ustawienia	Settings
+Dostępność	Accessibility
+Narzędzia programisty	Developer tools
+O programie	About LivePL
+Zakończ LivePL	Quit LivePL
+Działaj w tle po zamknięciu okna	Run in the background when closed
+Otwieraj po zalogowaniu do Maca	Open at login
+Uruchamiaj po zalogowaniu	Start at login
+Uruchamiaj razem z Windows	Start with Windows
+Sprawdzaj aktualizacje przy starcie	Check for updates at startup
+Język (Language)	Language
+Certyfikat osobisty (YubiKey)	Personal certificate (YubiKey)
+Urząd LivePL w Windows	LivePL authority in Windows
+Urządzenie LivePL	LivePL device
+Ikony na pasku	Sidebar icons
+Hasła	Passwords
+Wyjątki certyfikatów	Certificate exceptions
+Bezpieczny DNS	Secure DNS
+Dostęp dla AI (Claude i inne)	AI access (Claude and others)
+Tłumacz stron	Page translator
+Wtyczki	Add-ons
+Uprawnienia stron	Site permissions
+Rozszerzenia Chrome	Chrome extensions
+Uruchom LivePL ponownie	Restart LivePL
+Wyczyść pamięć podręczną	Clear cache
+Wyloguj ze wszystkich stron	Sign out of all sites
+Zamknij (Esc)	Close (Esc)
+Zamknij	Close
+Na razie nie ma wtyczek dla tego komputera.	There are no add-ons for this computer yet.
+Poprawki stron	Site fixes
+Przychodzą same, bez nowej wersji LivePL. Włączona działa od razu, wyłączona znika po odświeżeniu strony.	They arrive on their own, without a new LivePL version. When on, a fix works straight away. When off, it disappears after the page reloads.
+Nie udało się sprawdzić nowych wtyczek: {1}	Could not check for new add-ons: {1}
+Wgraj z pliku…	Install from file…
+Strona z wtyczkami	Add-ons website
+Sprawdź nowe	Check for new
+{1} · zainstalowana	{1} · installed
+Nie działa: {1}	Not working: {1}
+Wersja {1} zadziała po ponownym uruchomieniu LivePL.	Version {1} will work after LivePL restarts.
+Instaluję…	Installing…
+Zainstaluj	Install
+Zainstaluj ponownie	Reinstall
+Zaktualizuj do {1}	Update to {1}
+Rozszerzenia	Extensions
+Usuń	Remove
+Usuń wtyczkę {1}	Remove add-on {1}
+Wtyczka	Add-on
+Tej wtyczki nie ma dla tego komputera.	This add-on is not available for this computer.
+Instaluję „{1}”…	Installing “{1}”…
+Nie teraz	Not now
+Jak w systemie	Same as the system
+teraz: {1}	now: {1}
+Pobieram pakiet języka…	Downloading the language pack…
+pakiet języka zainstalowany	language pack installed
+pakiet języka do pobrania	language pack to download
+wbudowany	built in
+Nie udało się wgrać pakietu języka: {1}	Could not install the language pack: {1}
+Nowy język zadziała po ponownym uruchomieniu LivePL.	The new language will work after LivePL restarts.
+Usuń pakiet języka: {1}	Remove language pack: {1}
+teraz {1}, kliknij, żeby wrócić do domyślnego	now {1}, click to go back to the default
+więcej	more
+Strony, którym pozwoliłeś na stałe (kamera, mikrofon, powiadomienia, położenie, urządzenia USB…). Zgody „Tylko teraz” działają do wyjścia ze strony i tu ich nie ma. Programy Live Production mają zgodę od razu.	Sites you have allowed permanently (camera, microphone, notifications, location, USB devices…). “Only this time” permissions last until you leave the site and are not listed here. Live Production apps are allowed straight away.
+Nie ma jeszcze zapisanych zgód. Gdy strona zapyta, a wybierzesz „Zezwól zawsze”, pokaże się tutaj.	There are no saved permissions yet. When a site asks and you choose “Always allow”, it will show up here.
+Zezwolono	Allowed
+Zablokowano	Blocked
+Zablokuj	Block
+Zezwól	Allow
+Zapomnij (strona zapyta ponownie)	Forget (the site will ask again)
+Urządzenie {1}, połączenie zawsze	Device {1}, always connect
+na porcie COM	on a COM port
+Zapomnij urządzenie (strona zapyta ponownie)	Forget device (the site will ask again)
+Rozszerzenia działają na stronach wczytanych po dodaniu. Silnik LivePL obsługuje część możliwości Chrome: skrypty na stronach i zapis danych tak, przyciski rozszerzeń na pasku będą w kolejnej wersji.	Extensions work on pages loaded after you add them. The LivePL engine supports part of what Chrome can do: scripts on pages and data storage work, extension buttons on the toolbar will come in a later version.
+Nie masz jeszcze żadnych rozszerzeń.	You have no extensions yet.
+Dostęp: {1}	Access: {1}
+Usuń „{1}”	Remove “{1}”
+Dodaj z pliku (.crx, .zip)…	Add from file (.crx, .zip)…
+Dodaj z folderu…	Add from folder…
+Wylogować ze wszystkich stron?	Sign out of all sites?
+Usunięte zostaną zapamiętane logowania i dane stron. Do każdego programu trzeba będzie zalogować się od nowa.	Saved sign-ins and site data will be removed. You will need to sign in to every app again.
+Wyloguj	Sign out
+Anuluj	Cancel
+Przeglądarka, wersja {1}	Browser, version {1}
+Autor	Author
+Wydawca	Publisher
+Licencja	Licence
+MIT, © {1} Live Production Karol Kowalski	MIT, © {1} Live Production Karol Kowalski
+Silnik LivePL	LivePL engine
+Dane programu	Program data
+Licencje i podziękowania	Licences and acknowledgements
+Sprawdzam, czy jest nowa wersja…	Checking for a new version…
+Jest nowa wersja {1} (masz {2}).	A new version {1} is available (you have {2}).
+Pobieram wersję {1}…	Downloading version {1}…
+Masz najnowszą wersję{1}.	You have the latest version{1}.
+, sprawdzono o {1}	, checked at {1}
+Wersja {1} jest pobrana i czeka na ponowne uruchomienie.	Version {1} is downloaded and waiting for a restart.
+Wersja {1} wymaga nowego silnika LivePL. Potrzebny jest nowy instalator.	Version {1} needs a new LivePL engine. A new installer is needed.
+Nie udało się sprawdzić aktualizacji: {1}.	Could not check for updates: {1}.
+nieznany błąd	unknown error
+Pobierz wersję {1}	Download version {1}
+Uruchom ponownie i zaktualizuj	Restart and update
+Sprawdź aktualizacje	Check for updates
+Wróć do wersji {1}	Go back to version {1}
+Co nowego	What's new

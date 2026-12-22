@@ -343,6 +343,9 @@ function usunPoZamknieciu() {
 function uruchom(tryb) {
   app.setName('LivePL');
   app.setPath('userData', path.join(os.tmpdir(), 'LivePL-instalator-dane'));
+  // instalator mówi językiem systemu: po polsku albo po angielsku (teksty wbudowane, ui/jezyk-instalator-en.js)
+  const jezyk = require('./jezyk');
+  jezyk.ustalDlaInstalatora();
   app.setAppUserModelId('pl.liveproduction.livepl.instalator');
   let odinstalowano = false;
 
@@ -377,7 +380,7 @@ function uruchom(tryb) {
       maximizable: false,
       frame: false,
       show: false,
-      title: tryb === 'odinstaluj' ? 'Odinstaluj LivePL' : 'Instalator LivePL',
+      title: jezyk.t(tryb === 'odinstaluj' ? 'Odinstaluj LivePL' : 'Instalator LivePL'),
       backgroundColor: ciemny ? '#0d0f12' : '#e9ecef',
       icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
       webPreferences: { preload: path.join(__dirname, 'preload-instalator.js'), contextIsolation: true, sandbox: true }

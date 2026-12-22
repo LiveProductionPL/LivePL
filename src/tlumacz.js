@@ -31,6 +31,8 @@ const ZAPYTANIE_MOZILLI = { headers: { 'User-Agent': 'LivePL' }, credentials: 'o
 const WERSJA_MODELI = 3;
 const FILTRY_DESKTOP = ['', "env.appinfo.OS != 'Android'"];
 const DOBA = 24 * 60 * 60 * 1000;
+// język, na który tłumaczymy: język LivePL (polski albo język pakietu, zob. src/jezyk.js)
+const CEL = () => (require('./jezyk').kod === 'en' ? 'en' : 'pl');
 const CZAS_BEZCZYNNOSCI = 10 * 60 * 1000;
 const MAKS_PAMIECI = 5000;
 
@@ -39,6 +41,8 @@ const LOKALNE = new Set(['af', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca', 'cs', '
   'fi', 'fr', 'gl', 'gu', 'he', 'hi', 'hr', 'hu', 'id', 'is', 'it', 'ja', 'kn', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms', 'nb',
   'nl', 'nn', 'pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr', 'sv', 'ta', 'te', 'th', 'tl', 'tr', 'ug', 'uk', 'ur', 'vi',
   'zh-Hans', 'zh-Hant', 'en']);
+// języki, z których tłumaczymy na język LivePL (przy angielskim: bez angielskiego, za to z polskim)
+const zrodla = () => (CEL() === 'en' ? new Set([...LOKALNE].filter(k => k !== 'en').concat('pl')) : LOKALNE);
 // języki źródłowe DeepL (inne DeepL rozpozna sam)
 const DEEPL = new Set(['ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'he', 'hu', 'id', 'it', 'ja',
   'ko', 'lt', 'lv', 'nb', 'nl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant']);
@@ -142,7 +146,7 @@ async function zapytajDeepL(sciezka, opcjeZapytania = {}) {
 async function sprawdzKlucz() {
   try {
     const j = await zapytajDeepL('/v2/usage');
-    const tys = (n) => Math.round((Number(n) || 0) / 1000).toLocaleString('pl-PL');
+    const tys = (n) => Math.round((Number(n) || 0) / 1000).toLocaleString(require('./jezyk').locale);
     stanDeepL = { tekst: `Klucz działa. W tym miesiącu wykorzystano ${tys(j.character_count)} tys. z ${tys(j.character_limit)} tys. znaków.` };
   } catch (e) {
     stanDeepL = { tekst: e.message, zly: true };
@@ -151,7 +155,7 @@ async function sprawdzKlucz() {
 }
 
 async function tlumaczDeepL(zrodlo, teksty, html) {
-  const body = { text: teksty, target_lang: 'PL', preserve_formatting: true };
+  const body = { text: teksty, target_lang: CEL() === 'en' ? 'EN-GB' : 'PL', preserve_formatting: true };
   if (html) body.tag_handling = 'html';
   if (zrodlo && DEEPL.has(zrodlo)) body.source_lang = zrodlo.split('-')[0].toUpperCase();
   const wyniki = [];
@@ -222,8 +226,9 @@ function wybierzPliki(lista, z, na) {
   return wynik;
 }
 
-// pary potrzebne do tłumaczenia z danego języka na polski
-const sciezka = (zrodlo) => (zrodlo === 'en' ? [['en', 'pl']] : [[zrodlo, 'en'], ['en', 'pl']]);
+// pary potrzebne do tłumaczenia z danego języka na polski (albo na angielski z pakietem języka angielskiego)
+const sciezka = (zrodlo) => (CEL() === 'en' ? [[zrodlo, 'en']]
+  : (zrodlo === 'en' ? [['en', 'pl']] : [[zrodlo, 'en'], ['en', 'pl']]));
 
 const opisPary = (z, na) => `${jezyki.nazwa(z)} → ${jezyki.nazwa(na)}`;
 
@@ -416,7 +421,7 @@ function silnikDla(k) {
   return 'lokalny';
 }
 
-const obslugiwany = (silnik, kod) => !!kod && kod !== 'pl' && (silnik !== 'lokalny' || LOKALNE.has(kod));
+const obslugiwany = (silnik, kod) => !!kod && kod !== CEL() && (silnik !== 'lokalny' || LOKALNE.has(kod) || kod === 'pl');
 
 // ---------------------------------------------------------------- karty
 
@@ -453,7 +458,7 @@ function raportJezyka(k, dane) {
   if (!r) return;
   s.jezyk = r.kod;
   s.pewny = r.pewny;
-  if (r.kod === 'pl') { s.stan = 'brak'; L.wyslijStan(); return; }
+  if (r.kod === CEL()) { s.stan = 'brak'; L.wyslijStan(); return; }
   s.stan = propozycja(k) ? 'propozycja' : 'brak';
   // „zawsze tłumacz z tego języka” albo dalsze strony po tłumaczeniu w tej karcie
   const o = opcje();
@@ -478,7 +483,7 @@ async function przetlumaczStrone(k, { auto = false, jezyk = null } = {}) {
     L.pokazPanelTlumacza(k, { wybierzJezyk: true });
     return;
   }
-  if (s.jezyk === 'pl') {
+  if (s.jezyk === CEL()) {
     L.dodajWiadomosc('Ta strona jest już po polsku');
     return;
   }
@@ -524,7 +529,7 @@ function pokazOryginal(k) {
   s.nr++;
   wyslijDoStrony(k, 'tlumacz:cofnij');
   // po „Pokaż oryginał” przycisk zostaje, żeby można było przetłumaczyć jeszcze raz
-  Object.assign(s, { stan: s.jezyk && s.jezyk !== 'pl' ? 'propozycja' : 'brak', praca: false, blad: null, pobieranie: null });
+  Object.assign(s, { stan: s.jezyk && s.jezyk !== CEL() ? 'propozycja' : 'brak', praca: false, blad: null, pobieranie: null });
   k.tlDalej = null;
   L.wyslijStan();
 }
@@ -563,7 +568,7 @@ async function przetlumaczZaznaczenie(k, tekst, kotwica) {
   const dane = { tekst: t, zrodlo, nazwa: jezyki.nazwa(zrodlo), wynik: null, blad: null, trwa: true, pobieranie: null, silnik: silnikDla(k) };
   L.pokazPanel('tlumaczenie', kotwica, { tlumaczenie: dane });
   const odswiez = () => L.wyslijDoPanelu();
-  if (zrodlo === 'pl') {
+  if (zrodlo === CEL()) {
     Object.assign(dane, { trwa: false, blad: 'Zaznaczony tekst jest już po polsku.' });
     return odswiez();
   }
@@ -605,7 +610,7 @@ function danePanelu(k) {
     zawsze: o.zawsze.map(kod => ({ kod, nazwa: jezyki.nazwa(kod) })),
     nigdy: o.nigdy,
     modele: opisPobranych(),
-    jezyki: [...LOKALNE].map(kod => ({ kod, nazwa: jezyki.nazwa(kod) })).sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'))
+    jezyki: [...zrodla()].map(kod => ({ kod, nazwa: jezyki.nazwa(kod) })).sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'))
   };
 }
 
@@ -613,11 +618,11 @@ function danePanelu(k) {
 function akcja(nazwa, arg, k) {
   const o = opcje();
   switch (nazwa) {
-    case 'tlumacz-strone': if (k) przetlumaczStrone(k, { jezyk: typeof arg === 'string' && LOKALNE.has(arg) ? arg : null }); return false;
+    case 'tlumacz-strone': if (k) przetlumaczStrone(k, { jezyk: typeof arg === 'string' && zrodla().has(arg) ? arg : null }); return false;
     case 'tlumacz-oryginal': if (k) pokazOryginal(k); return false;
     case 'tlumacz-jezyk': {
       // ręczny wybór języka strony; przetłumaczona strona tłumaczy się od nowa
-      if (!k || typeof arg !== 'string' || !LOKALNE.has(arg)) return true;
+      if (!k || typeof arg !== 'string' || !zrodla().has(arg)) return true;
       const s = stanKarty(k);
       const bylo = s.stan === 'gotowe' || s.stan === 'trwa';
       s.jezyk = arg;
@@ -627,7 +632,7 @@ function akcja(nazwa, arg, k) {
     }
     case 'tlumacz-zawsze': {
       const j = k && k.tl && k.tl.jezyk;
-      if (!j || j === 'pl') return true;
+      if (!j || j === CEL()) return true;
       o.zawsze = o.zawsze.includes(j) ? o.zawsze.filter(x => x !== j) : [...o.zawsze, j];
       L.zapiszUstawienia();
       if (o.zawsze.includes(j) && !chroniona(k) && k.tl.stan === 'propozycja') przetlumaczStrone(k, { auto: true });

@@ -42,6 +42,7 @@ Układ nazywa się **Reżyserka**: strona jest jak monitor w ramce, programy są
 - **Udostępnianie ekranu** (np. na lekcjach w Sevetoo) otwiera okienko wyboru ekranu albo okna.
 - **Prawy przycisk myszy:** kopiuj, wklej, poprawianie literówek, otwieranie linku w nowej karcie albo w zwykłej przeglądarce, tłumaczenie strony albo zaznaczenia.
 - **Tłumacz stron.** Strona w innym języku niż polski ma obok adresu przycisk „Przetłumacz”. Domyślnie tłumaczy ten komputer, a tekst nigdzie nie wychodzi. Opis niżej.
+- **Po angielsku.** Gdy Windows albo macOS jest w innym języku niż polski, LivePL proponuje pakiet języka angielskiego. Opis niżej.
 - **Wejście mimo błędu certyfikatu** i **Bezpieczny DNS**: opis niżej.
 
 ## Błąd certyfikatu: wejście mimo to
@@ -144,6 +145,18 @@ Nie każda strona jest po polsku, a nie każdy zna angielski. LivePL tłumaczy s
 
 Wszędzie obowiązuje to samo: domyślnie tekst nie wychodzi z urządzenia, DeepL włącza się świadomie w ustawieniach, z jasną informacją, co wychodzi, a programy LivePL i programy chronione tłumaczy zawsze urządzenie.
 
+## Język: polski i angielski
+
+LivePL jest po polsku. Angielski to osobny pakiet języka, podpisany kluczem aktualizacji jak inne dodatki: plik `LivePL-Jezyk-Angielski-1.0.0.livepl-dodatek` na app.livepl.eu/pobierz/.
+
+- Gdy system jest w innym języku niż polski, LivePL przy pierwszym starcie proponuje „Install English”. Kto ma już LivePL po polsku, zostaje po polsku.
+- Ustawienia → Język (Language): jak w systemie, polski albo English. Nowy język działa po ponownym uruchomieniu.
+- Po angielsku tłumacz stron tłumaczy na angielski, a strony błędów, menu i okienka z pytaniami też są po angielsku.
+- Instalator ma angielskie teksty wbudowane (`ui/jezyk-instalator-en.js`).
+- Słownik: kluczem jest tekst po polsku, tłumaczenia są w `dodatki/jezyk-en/teksty/*.tsv`. `node narzedzia/jezyk-pakiet.mjs en` składa z nich `jezyk-en.js`, potem `npm run dodatek -- jezyk-en` buduje pakiet.
+- Test: `LIVEPL_JEZYK_SYSTEMU=en-GB` udaje system po angielsku, `LIVEPL_JEZYK_BRAKI=1` zbiera teksty bez tłumaczenia.
+- Aplikacje na Androida i iPhone'a mają ten sam słownik w kodzie (`JezykEn.kt`, `JezykEn.swift`) i włączają angielski według języka telefonu.
+
 ## Lista programów
 
 Programy są w pliku `programy.json` (menu ⋮ → Ustawienia → Edytuj listę programów). Po zmianie uruchom LivePL ponownie.
@@ -187,6 +200,7 @@ Programy są w pliku `programy.json` (menu ⋮ → Ustawienia → Edytuj listę 
 - `src/wyjatki-certyfikatow.js` – wejście mimo błędu certyfikatu (wyjątki host:port + odcisk, HSTS)
 - `src/bezpieczny-dns.js` – Bezpieczny DNS (DNS przez HTTPS)
 - `src/tlumacz.js`, `src/tlumacz-silnik.js`, `src/preload-tlumacz.js`, `src/jezyki.js`, `src/bergamot/` – tłumacz stron
+- `src/jezyk.js`, `ui/jezyk.js`, `dodatki/jezyk-en/` – język LivePL i pakiet angielski
 - `ui/` – pasek boczny i górny, pusta karta, ekran błędu, wybór ekranu
 - dane przeglądarki (logowania, ustawienia okna): `%APPDATA%\LivePL`
 

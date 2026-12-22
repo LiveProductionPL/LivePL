@@ -202,6 +202,8 @@ function ekranUstawienia() {
   if (!NA_MACU) f.appendChild(zaznaczenie('Działaj w tle po zamknięciu okna', D.chowaj, 'tlo', () => { D.chowaj = !D.chowaj; }));
   f.appendChild(zaznaczenie(NA_MACU ? 'Otwieraj po zalogowaniu do Maca' : NA_LINUXIE ? 'Uruchamiaj po zalogowaniu' : 'Uruchamiaj razem z Windows', D.autostart, 'autostart', () => { D.autostart = !D.autostart; }));
   f.appendChild(zaznaczenie('Sprawdzaj aktualizacje przy starcie', D.aktualizacja && D.aktualizacja.auto, 'auto-aktualizacje', () => { D.aktualizacja.auto = !D.aktualizacja.auto; }));
+  // „(Language)” po angielsku: żeby znalazł to ktoś, kto nie zna polskiego
+  f.appendChild(poz('tlumacz', 'Język (Language)', { dalej: true, klik: () => { ekran = 'jezyk'; rysuj(); } }));
   f.appendChild(kreska());
   if (NA_WINDOWS) {
     f.appendChild(poz('klodka', 'Certyfikat osobisty (YubiKey)', { dalej: true, klik: () => { ekran = 'cert-osobisty'; rysuj(); P.akcja('cert-osobisty-odswiez'); } }));
@@ -287,7 +289,7 @@ function ekranWtyczki() {
   const kiedy = W.sprawdzono || K.sprawdzono;
   if (kiedy) {
     stopka.appendChild(el('span', 'ow-kiedy',
-      'Sprawdzono ' + new Date(kiedy).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })));
+      'Sprawdzono ' + new Date(kiedy).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })));
   }
   f.appendChild(stopka);
   return f;
@@ -379,6 +381,61 @@ function ekranZaproszenie() {
     f.appendChild(poz('pobrane', 'Zainstaluj', { akcja: 'dodatek-zainstaluj', arg: id }));
     f.appendChild(poz('zamknij', 'Nie teraz', { akcja: 'zamknij-panel' }));
   }
+  return f;
+}
+
+// ---------------------------------------------------------------- język (src/jezyk.js)
+
+// Ustawienia → Język (Language): polski wbudowany i pakiety języka. Nazwa języka jest w tym języku
+// (Polski, English), żeby każdy znalazł swój. Inny język działa po ponownym uruchomieniu LivePL.
+function ekranJezyk() {
+  const f = document.createDocumentFragment();
+  const J = D.jezyk || { jezyki: [], wybrane: 'pl' };
+  f.appendChild(naglowek('Język (Language)', 'ustawienia'));
+  const systemowy = J.jezyki.find(j => j.kod === J.system && (j.wbudowany || j.zainstalowany));
+  f.appendChild(wybor('Jak w systemie', 'teraz: ' + (systemowy ? systemowy.nazwa : 'Polski'), J.wybrane === 'auto', () => P.akcja('jezyk-wybierz', 'auto')));
+  for (const j of J.jezyki) {
+    const podpis = J.instaluje === j.kod ? 'Pobieram pakiet języka…'
+      : j.wbudowany ? 'wbudowany' : j.zainstalowany ? 'pakiet języka zainstalowany' : 'pakiet języka do pobrania';
+    const w = wybor(j.nazwa, podpis, J.wybrane === j.kod, () => P.akcja('jezyk-wybierz', j.kod));
+    w.querySelector('.tekst > span').setAttribute('translate', 'no'); // nazwa języka zawsze w tym języku
+    if (J.instaluje) w.disabled = true;
+    f.appendChild(w);
+  }
+  if (J.blad) f.appendChild(el('div', 'opis zly', 'Nie udało się wgrać pakietu języka: ' + J.blad));
+  if (J.poRestarcie) {
+    f.appendChild(el('div', 'opis', 'Nowy język zadziała po ponownym uruchomieniu LivePL.'));
+    f.appendChild(poz('przywroc', 'Uruchom LivePL ponownie', { akcja: 'restart' }));
+  }
+  const pakiety = J.jezyki.filter(j => j.zainstalowany);
+  if (pakiety.length) {
+    f.appendChild(kreska());
+    for (const j of pakiety) f.appendChild(poz('kosz', 'Usuń pakiet języka: ' + j.nazwa, { akcja: 'jezyk-usun', arg: j.kod }));
+  }
+  return f;
+}
+
+// Po starcie na Windows w innym języku: propozycja pakietu tego języka. Pakietu jeszcze nie ma,
+// więc tekst jest po angielsku, a pod spodem krótko po polsku.
+function ekranJezykPropozycja() {
+  const J = D.jezyk || { jezyki: [] };
+  const j = J.jezyki.find(x => x.kod === J.system && !x.wbudowany);
+  const f = el('div');
+  f.setAttribute('translate', 'no');
+  f.lang = 'en';
+  f.appendChild(naglowek('Language', null));
+  if (!j) return f;
+  f.appendChild(el('div', 'opis', `LivePL is in Polish. Install the ${j.nazwa} language pack to use LivePL in ${j.nazwa}. LivePL will restart.`));
+  if (J.instaluje === j.kod) {
+    f.appendChild(el('div', 'opis sekcja', 'Downloading the language pack…'));
+  } else {
+    if (J.blad) f.appendChild(el('div', 'opis zly', 'The language pack could not be installed. Check the internet connection and try again. (' + J.blad + ')'));
+    f.appendChild(poz('pobrane', 'Install ' + j.nazwa, { akcja: 'jezyk-propozycja-tak', arg: j.kod }));
+    f.appendChild(poz('zamknij', 'Keep Polish', { akcja: 'jezyk-propozycja-nie', arg: j.kod }));
+  }
+  const pl = el('div', 'opis slaby-maly', `Pakiet języka: ${j.nazwa}. Język zmienisz też w menu ⋮ → Ustawienia → Język (Language).`);
+  pl.lang = 'pl';
+  f.appendChild(pl);
   return f;
 }
 
@@ -884,7 +941,7 @@ function ekranUrzadzenie() {
     f.appendChild(el('div', 'kod-duzy', s.kod));
     linia('Komputer', s.nazwa);
     linia('Klucz', klucz);
-    if (s.wyslano) linia('Wysłano', new Date(s.wyslano).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }));
+    if (s.wyslano) linia('Wysłano', new Date(s.wyslano).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' }));
     f.appendChild(poz('odswiez', 'Sprawdź teraz', { akcja: 'urzadzenie-sprawdz' }));
   } else if (s.stan === 'gotowe') {
     naglowekStanu('ok', 'klodka', 'Przeglądarka zarejestrowana');
@@ -913,7 +970,7 @@ function ekranUrzadzenie() {
             : s.dysk === 'brak' ? 'Dysk systemowy bez szyfrowania: włącz BitLocker w Windows' : 'Dysk systemowy: nie udało się sprawdzić');
     }
     if (s.dpapi !== undefined) wiersz(!!s.dpapi, s.dpapi ? 'Hasła w LivePL szyfruje Windows (DPAPI)' : 'Windows nie szyfruje haseł LivePL');
-    if (s.raport) f.appendChild(el('div', 'opis', 'Ostatni raport do urzędu: ' + new Date(s.raport).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })));
+    if (s.raport) f.appendChild(el('div', 'opis', 'Ostatni raport do urzędu: ' + new Date(s.raport).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })));
     f.appendChild(poz('odswiez', 'Sprawdź teraz', { akcja: 'urzadzenie-sprawdz' }));
   }
   if (s.blad && s.stan !== 'gotowe') f.appendChild(el('div', 'opis zly', 'Ostatni błąd: ' + s.blad));
@@ -1377,11 +1434,11 @@ function odmiana(n, jeden, kilka, wiele) {
 // „dziś 21:40”, „wczoraj 21:40” albo data
 function kiedy(t) {
   const d = new Date(t);
-  const godzina = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  const godzina = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   const dzien = (x) => new Date(x).toDateString();
   if (dzien(t) === dzien(Date.now())) return 'dziś ' + godzina;
   if (dzien(t) === dzien(Date.now() - 864e5)) return 'wczoraj ' + godzina;
-  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' ' + godzina;
+  return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + ' ' + godzina;
 }
 
 function pozWysoka(nazwaIkony, tekst, podpis, klik, opcje = {}) {
@@ -1412,7 +1469,7 @@ function zaznaczenieWysokie(tekst, podpis, wlaczone, akcja, przelacz, wylaczone)
   return b;
 }
 
-const dataWycieku = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+const dataWycieku = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
 
 function wierszSprawdzania(ikona, zly, tytul, login, opis, akcje, pominiety) {
   const r = el('div', 'ow-wiersz' + (pominiety ? ' pominiety' : ''));
@@ -1465,7 +1522,7 @@ function ekranHaslaSprawdzanie() {
   };
   const wyc = a.wycieki.filter(widac);
   sekcja(`Hasła z wycieków · ${wyc.length}`, wyc.map(r => wierszSprawdzania('uwaga', true, r.host, r.login,
-    `To hasło jest w znanych wyciekach danych ${r.liczba.toLocaleString('pl-PL')} ${odmiana(r.liczba, 'raz', 'razy', 'razy')}. Ktoś może go użyć.`,
+    `To hasło jest w znanych wyciekach danych ${r.liczba.toLocaleString(LOCALE)} ${odmiana(r.liczba, 'raz', 'razy', 'razy')}. Ktoś może go użyć.`,
     [...(r.pominiety ? [] : [['Zmień hasło', 'czerwony', () => P.akcja('hasla-zmien', [r.id])]]), ...pomin({ id: r.id, klucz: r.klucz }, r.pominiety)], r.pominiety)));
   const str = a.strony.filter(widac);
   sekcja(`Strony z wyciekiem · ${str.length}`, str.map(r => wierszSprawdzania('klucz', false, r.host, r.login,
@@ -2063,7 +2120,9 @@ function rysuj() {
     'tlumacz-ustawienia': ekranTlumaczUstawienia,
     tlumaczenie: ekranTlumaczenie,
     dodatek: ekranDodatek,
-    zaproszenie: ekranZaproszenie
+    zaproszenie: ekranZaproszenie,
+    jezyk: ekranJezyk,
+    'jezyk-propozycja': ekranJezykPropozycja
   };
   // obsługa klawiaturą (WCAG 2.1.1, 2.4.3): po przerysowaniu fokus wraca na tę samą pozycję tego samego ekranu,
   // inaczej Enter na przełączniku zrzucałby go na początek okienka

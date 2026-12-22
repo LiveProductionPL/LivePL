@@ -21,6 +21,14 @@ contextBridge.exposeInMainWorld('__livepl', {
   schowek: () => ipcRenderer.send('strona:schowek')
 });
 
+// strony LivePL w karcie (nowa karta, strona błędu): słownik pakietu języka dla ui/jezyk.js (zob. src/jezyk.js)
+if (location.protocol === 'file:') {
+  try {
+    const j = ipcRenderer.sendSync('livepl:jezyk');
+    if (j) contextBridge.exposeInMainWorld('jezykLivePL', j);
+  } catch { /* zostaje po polsku */ }
+}
+
 // strona nowej karty LivePL (plik ui/nowa.html): dodawanie strony na pasek
 if (location.protocol === 'file:' && /\/ui\/nowa\.html$/i.test(location.pathname)) {
   contextBridge.exposeInMainWorld('liveplNowa', {

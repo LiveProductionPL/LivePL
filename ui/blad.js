@@ -231,7 +231,7 @@ if (kod && kod !== 'awaria') szczegoly.push(['Błąd', `${opisChromium || NAZWY[
 if (kod === 'awaria' && opisChromium) szczegoly.push(['Powód', opisChromium]);
 if (cert && cert.odcisk) szczegoly.push(['Odcisk SHA-256', cert.odcisk]);
 if (proba) szczegoly.push(['Próba', String(proba + 1)]);
-szczegoly.push(['Godzina', new Date().toLocaleTimeString('pl-PL')]);
+szczegoly.push(['Godzina', new Date().toLocaleTimeString(LOCALE)]);
 for (const [dt, dd] of szczegoly) {
   const a = document.createElement('dt'); a.textContent = dt;
   const b = document.createElement('dd'); b.textContent = dd;

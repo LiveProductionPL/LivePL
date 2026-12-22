@@ -1,0 +1,51 @@
+Windows zapyta, czy zainstalować certyfikat urzędu LivePL. Sprawdź odcisk (zaczyna się od E2:7C:75) i kliknij Tak	Windows will ask whether to install the LivePL authority certificate. Check the fingerprint (it starts with E2:7C:75) and click Yes
+Zainstalowano certyfikat urzędu LivePL. Windows rozpoznaje teraz nasze certyfikaty	The LivePL authority certificate is installed. Windows now recognises our certificates
+Windows nie potwierdził instalacji certyfikatu urzędu LivePL	Windows did not confirm the installation of the LivePL authority certificate
+Instalację certyfikatu urzędu LivePL anulowano	Installation of the LivePL authority certificate was cancelled
+Nie udało się zainstalować certyfikatu urzędu: {1}	Could not install the authority certificate: {1}
+YubiKey: nie widzę certyfikatu osobistego. Włóż klucz.	YubiKey: no personal certificate found. Insert the key.
+Wpisz PIN do YubiKey w okienku Windows, potem dotknij klucza	Enter the YubiKey PIN in the Windows window, then touch the key
+Uwaga: {1} po cichu skopiowała polecenie systemowe. LivePL wyczyściło schowek	Warning: {1} quietly copied a system command. LivePL has cleared the clipboard
+Uwaga: {1} każe wkleić polecenie do Win+R. To oszustwo	Warning: {1} tells you to paste a command into Win+R. This is a scam
+{1}: weryfikacja na darmowym hostingu, uważaj	{1}: a verification check on free hosting, be careful
+LivePL wyczyściło schowek	LivePL has cleared the clipboard
+Strona {1} włożyła do schowka polecenie systemowe. Niczego nie wklejaj do Win+R ani PowerShella.	The site {1} put a system command on the clipboard. Do not paste anything into Win+R or PowerShell.
+Wyczyszczono schowek	Clipboard cleared
+Dodawanie działa tylko na stronie nowej karty	Adding works only on the new tab page
+W oknie incognito LivePL nie zapisuje stron na pasku	In an incognito window LivePL does not save sites to the sidebar
+Usługi	Services
+Ukryj LivePL	Hide LivePL
+Ukryj pozostałe	Hide others
+Pokaż wszystkie	Show all
+Otwórz adres…	Open address…
+Zamknij okno	Close window
+Wklej i dopasuj styl	Paste and match style
+Znajdź na stronie…	Find on page…
+Znajdź następne	Find next
+Znajdź poprzednie	Find previous
+Odśwież stronę	Reload page
+Odśwież bez pamięci podręcznej	Reload without cache
+Powiększ	Zoom in
+Pomniejsz	Zoom out
+Rzeczywisty rozmiar	Actual size
+Pełny ekran	Full screen
+Pokaż folder Pobrane	Show Downloads folder
+Następna karta	Next tab
+Poprzednia karta	Previous tab
+Powiększ okno	Zoom window
+Minimalizuj	Minimise
+Wszystko na wierzch	Bring all to front
+LivePL w internecie	LivePL on the web
+LivePL uruchomił się ponownie, bo przestał wyświetlać obraz. Karty wróciły.	LivePL restarted because it stopped drawing its window. Your tabs are back.
+Zarejestruj tę przeglądarkę w urzędzie LivePL. Kliknij, żeby zacząć	Register this browser with the LivePL authority. Click to start
+Windows nie zna jeszcze urzędu LivePL. Kliknij, żeby zainstalować jego certyfikat	Windows does not know the LivePL authority yet. Click to install its certificate
+Dalej	Forward
+Drukuj…	Print…
+Edycja	Edit
+Historia	History
+Okno	Window
+Plik	File
+Widok	View
+Pomoc	Help
+Ustawienia…	Settings…
+Wtyczki…	Add-ons…

@@ -1,0 +1,101 @@
+Strona się nie wczytała	The page did not load
+strona się nie wczytała	the page did not load
+Zamknij kartę (Ctrl+W)	Close tab (Ctrl+W)
+{1} (otwarta przez AI)	{1} (opened by AI)
+{1} · uśpiona, otworzy się od nowa	{1} · asleep, it will open again
+programów	apps
+{1}: jeszcze {2} {3}. Kliknij albo przewiń kółkiem myszy	{1}: {2} more {3}. Click or scroll with the mouse wheel
+Wyżej	Up
+Niżej	Down
+Przeciągnij w dół, by widzieć więcej zapisanych stron, albo w górę, by widzieć więcej kart. Dwuklik: jak na początku	Drag down to see more saved sites, or up to see more tabs. Double-click: back to the start
+Zatrzymaj	Stop
+Odśwież (F5)	Reload (F5)
+Menu: jest nowa wersja LivePL (O programie)	Menu: a new LivePL version is available (About)
+LivePL (incognito)	LivePL (incognito)
+Przetłumacz	Translate
+Język strony: {1}. Przetłumaczyć na polski?	Page language: {1}. Translate to English?
+Pobieram {1}%	Downloading {1}%
+Przygotowuję…	Preparing…
+Pobieram słownik do tłumaczenia (tylko za pierwszym razem dla tego języka)	Downloading the translation dictionary (only the first time for this language)
+Tłumaczę {1}%	Translating {1}%
+Tłumaczę z języka: {1}. Kliknij, żeby pokazać oryginał	Translating from {1}. Click to show the original
+Przetłumaczono z języka: {1}. Kliknij, żeby wrócić do oryginału	Translated from {1}. Click to go back to the original
+Nie przetłumaczono	Not translated
+{1}. Kliknij, żeby spróbować jeszcze raz	{1}. Click to try again
+Tłumacz napotkał błąd	The translator ran into an error
+SSL aktywny	SSL active
+Połączenie szyfrowane. Kliknij, żeby zobaczyć certyfikat.	Encrypted connection. Click to see the certificate.
+Połączenie nieszyfrowane. Nie wpisuj tu haseł.	Unencrypted connection. Do not enter passwords here.
+Certyfikat strony jest nieprawidłowy.	The site certificate is invalid.
+SSL wygasa dziś	SSL expires today
+SSL wygasa za {1} {2}	SSL expires in {1} {2}
+SSL aktywny. {1}	SSL active. {1}
+Następna wiadomość	Next message
+Usuń z paska	Remove from sidebar
+czytanie i działanie	read and act
+tylko czytanie	read only
+{1} {2}. Kliknij, żeby zobaczyć albo zatrzymać	{1} {2}. Click to see or stop
+Dostęp dla AI włączony ({1}). Kliknij, żeby zmienić albo wyłączyć	AI access is on ({1}). Click to change or turn off
+Tryb: {1}. Kliknij: {2}	Mode: {1}. Click: {2}
+Dobranoc	Good night
+Dzień dobry	Good morning
+Dobry wieczór	Good evening
+Dodano na pasek: {1}. Znajdziesz ją po lewej.	Added to the sidebar: {1}. You will find it on the left.
+Nie udało się dodać strony.	Could not add the page.
+{1} chce zobaczyć Twój ekran.	{1} wants to see your screen.
+Udostępnij ekran	Share screen
+Brak	None
+Cały ekran	Entire screen
+Okno incognito: LivePL nie zapamięta stron otwartych w tym oknie	Incognito window: LivePL will not remember pages opened in this window
+Adres albo szukaj	Address or search
+Przywróć domyślny rozmiar (Ctrl+0)	Restore default size (Ctrl+0)
+Opcje tłumacza	Translator options
+Dodaj tę stronę na stałe do paska po lewej	Add this page permanently to the left sidebar
+Pobrane pliki (Ctrl+J)	Downloads (Ctrl+J)
+Strona startowa	Start page
+Strona startowa LivePL	LivePL start page
+Programy	Apps
+Granica między zapisanymi stronami a otwartymi kartami	Border between saved sites and open tabs
+Otwarte karty	Open tabs
+Nowa karta (Ctrl+T)	New tab (Ctrl+T)
+Wstecz (Alt+←)	Back (Alt+←)
+Poprzednie (Shift+Enter)	Previous (Shift+Enter)
+Poprzednie	Previous
+Następne (Enter)	Next (Enter)
+Następne	Next
+Zamknij szukanie	Close search
+Tryb dzień i noc	Day and night mode
+Okno incognito	Incognito window
+LivePL nie zapamięta stron, które tu otworzysz. Gdy zamkniesz ostatnie okno incognito, znikną pliki cookie, logowania i dane wpisane na stronach.	LivePL will not remember the pages you open here. When you close the last incognito window, cookies, sign-ins and data entered on sites will be gone.
+Pobrane pliki zostają w folderze Pobrane.	Downloaded files stay in the Downloads folder.
+Zapisane hasła można wpisać, ale nowych LivePL nie zapamięta.	Saved passwords can be filled in, but LivePL will not save new ones.
+AI nie ma dostępu do tego okna.	AI has no access to this window.
+Strony, sieć w szkole albo w firmie i dostawca internetu dalej widzą, co otwierasz.	Sites, your school or work network and your internet provider can still see what you open.
+Na pasku	In the sidebar
+Więcej programów	More apps
+Dodaj stronę na pasek	Add a site to the sidebar
+Strona pojawi się po lewej, pod programami, i zostanie tam na stałe. Usuniesz ją prawym przyciskiem na jej ikonie.	The site will appear on the left, below the apps, and stay there. You can remove it with a right-click on its icon.
+Dodaj na pasek	Add to sidebar
+Otwarta strona: przycisk	Open page: the
+Dodaj	Add
+u góry	button at the top
+Szukaj w Google albo wpisz adres strony	Search Google or type a web address
+Adres, np. allegro.pl	Address, e.g. bbc.co.uk
+Adres strony	Page address
+Nazwa (niekoniecznie)	Name (optional)
+Nazwa na pasku	Name in the sidebar
+Przeglądarka LivePL. Autor: Karol Kowalski. Copyright © 2026 Live Production Karol Kowalski. LivePL jest otwartym oprogramowaniem na licencji MIT (treść poniżej).	The LivePL browser. Author: Karol Kowalski. Copyright © 2026 Live Production Karol Kowalski. LivePL is open source software under the MIT licence (text below).
+Silnik LivePL korzysta z otwartego oprogramowania, którego autorom dziękujemy.	The LivePL engine uses open source software. We thank its authors.
+, licencja BSD i licencje bibliotek, z których korzysta.	, BSD licence and the licences of the libraries it uses.
+Pełna lista	Full list
+, licencja MIT.	, MIT licence.
+Treść licencji	Licence text
+Mozilli, silnik tłumacza stron, licencja Mozilla Public License 2.0.	by Mozilla, the page translator engine, Mozilla Public License 2.0.
+. Modele językowe Mozilli LivePL pobiera przy pierwszym użyciu danego języka.	. LivePL downloads Mozilla language models the first time a language is used.
+w projektach graficznych, licencja SIL Open Font.	in graphic designs, SIL Open Font licence.
+Licencja LivePL (MIT)	LivePL licence (MIT)
+Co chcesz pokazać?	What do you want to show?
+Strona chce zobaczyć Twój ekran.	The site wants to see your screen.
+Okno programu	App window
+Udostępnij też dźwięk z komputera	Also share computer audio
+Udostępnij	Share

@@ -683,6 +683,7 @@ function rysujWiadomosci() {
     box.replaceChildren();
     const c = document.createElement('span');
     c.className = 'cisza';
+    c.translate = false; // tytuł strony: tekst ze strony, nie z LivePL
     c.textContent = S.aktywna && S.aktywna.tytul ? S.aktywna.tytul : '';
     box.appendChild(c);
     return;

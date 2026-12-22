@@ -1,0 +1,108 @@
+Brak klucza DeepL. Wpisz go w Ustawieniach tłumacza	No DeepL key. Enter it in the translator settings
+DeepL nie przyjął klucza API. Sprawdź klucz w Ustawieniach tłumacza	DeepL did not accept the API key. Check the key in the translator settings
+Wykorzystano miesięczny limit znaków DeepL	The monthly DeepL character limit has been used up
+DeepL odpowiedział błędem {1}	DeepL answered with error {1}
+Klucz działa. W tym miesiącu wykorzystano {1} tys. z {2} tys. znaków.	The key works. This month {1} thousand of {2} thousand characters have been used.
+serwer Mozilli odpowiedział {1}	the Mozilla server answered {1}
+Nie udało się pobrać listy słowników Mozilli: {1}	Could not download the list of Mozilla dictionaries: {1}
+Mozilla nie ma słownika {1}	Mozilla has no {1} dictionary
+Nie udało się pobrać słownika (serwer odpowiedział {1})	Could not download the dictionary (the server answered {1})
+Przerwano pobieranie słownika: {1}	Dictionary download stopped: {1}
+Pobrany słownik ma złą sumę kontrolną, więc LivePL go nie użyje	The downloaded dictionary has a wrong checksum, so LivePL will not use it
+LivePL – tłumacz stron	LivePL – page translator
+Silnik tłumacza się zatrzymał	The translator engine stopped
+Ta strona jest już po polsku	This page is already in English
+Tłumacz w tym komputerze nie zna języka: {1}	The translator on this computer does not know {1}
+Pobieram słownik do tłumaczenia z języka: {1} ({2} MB, tylko za pierwszym razem)	Downloading the dictionary for translating from {1} ({2} MB, only the first time)
+Tłumacz: {1}	Translator: {1}
+Zaznaczony tekst jest już po polsku.	The selected text is already in English.
+Tłumacz w tym komputerze nie zna języka: {1}.	The translator on this computer does not know {1}.
+Nie rozpoznano języka zaznaczenia.	Could not recognise the language of the selection.
+To nie wygląda na klucz API DeepL (np. 1a2b3c4d-…:fx).	This does not look like a DeepL API key (e.g. 1a2b3c4d-…:fx).
+Nie udało się zapisać klucza: {1}	Could not save the key: {1}
+Sprawdzam klucz…	Checking the key…
+Usunięto pobrane słowniki tłumacza	Removed the downloaded translator dictionaries
+tłumaczenie wyłączone	translation off
+plik wtyczki jest za duży	the add-on file is too large
+to nie jest plik wtyczki LivePL	this is not a LivePL add-on file
+podpis wtyczki się nie zgadza: plik nie pochodzi od Live Production albo jest uszkodzony	the add-on signature does not match: the file is not from Live Production or it is damaged
+wtyczka „{1}” wymaga LivePL {2} albo nowszego	the add-on “{1}” needs LivePL {2} or newer
+plik wtyczki ma inną nazwę niż jego zawartość	the add-on file name does not match its content
+serwer aktualizacji odpowiedział {1}	the update server answered {1}
+podpis aktualizacji się nie zgadza	the update signature does not match
+to nie jest aktualizacja LivePL	this is not a LivePL update
+niedozwolony plik w paczce: {1}	file not allowed in the package: {1}
+uszkodzony plik w paczce: {1}	damaged file in the package: {1}
+paczka jest niepełna	the package is incomplete
+niedozwolony adres wersji na Maca	address of the Mac version not allowed
+Powiększenie, wysoki kontrast, duży kursor, linijka i czytanie stron na głos. Dla osób słabowidzących (WCAG 2.1).	Zoom, high contrast, a large cursor, a reading ruler and reading pages aloud. For people with low vision (WCAG 2.1).
+Mówisz, a LivePL pisze w polu z kursorem. Głos zostaje na tym komputerze. Przy pierwszym użyciu pobiera model mowy (280 MB).	You speak and LivePL types in the field with the cursor. Your voice stays on this computer. The first time, it downloads a speech model (280 MB).
+Rozszerzenia z Chrome w LivePL. Dodajesz je z pliku .crx lub .zip albo z folderu.	Chrome extensions in LivePL. You add them from a .crx or .zip file or from a folder.
+serwer odpowiedział {1}	the server answered {1}
+plik jest za duży	the file is too large
+Dyktowanie	Dictation
+Na komputerze brakuje pamięci	The computer is running out of memory
+Inne programy zajęły prawie całą pamięć komputera. Przez to LivePL przestał wyświetlać strony i jego okno może być szare.\n\n{1}	Other programs have taken almost all of the computer's memory. Because of that, LivePL stopped showing pages and its window may be grey.\n\n{1}
+Najwięcej pamięci zajmują programy poniżej. Zamknij te, których nie używasz. Każdy zamknie się jak po kliknięciu X, więc zdąży zapytać o zapisanie pracy. Potem uruchom LivePL ponownie.	The programs below use the most memory. Close the ones you are not using. Each one closes as if you clicked X, so it can still ask to save your work. Then restart LivePL.
+Zamknij programy, których nie używasz, i uruchom LivePL ponownie. Jeśli to nie pomoże, uruchom ponownie komputer.	Close the programs you are not using and restart LivePL. If that does not help, restart the computer.
+Pamięci jest już dość	There is enough memory now
+Uruchom LivePL ponownie, żeby jego okno znowu działało. Karty wrócą.	Restart LivePL to make its window work again. Your tabs will come back.
+LivePL znowu przestał wyświetlać obraz	LivePL stopped drawing its window again
+Przed chwilą LivePL już uruchomił się ponownie z tego powodu. Uruchom ponownie komputer, to zwykle pomaga.	LivePL already restarted a moment ago for this reason. Restart the computer, that usually helps.
+YubiKey: zły PIN. Spróbuj jeszcze raz.	YubiKey: wrong PIN. Try again.
+YubiKey: PIN jest zablokowany. Odblokuj go kodem PUK w YubiKey Manager.	YubiKey: the PIN is blocked. Unblock it with the PUK code in YubiKey Manager.
+YubiKey: włóż klucz i spróbuj jeszcze raz.	YubiKey: insert the key and try again.
+YubiKey: klucz nie został dotknięty na czas. Kliknij jeszcze raz i dotknij YubiKey, gdy zacznie migać.	YubiKey: the key was not touched in time. Click again and touch the YubiKey when it starts flashing.
+YubiKey: minął czas na PIN i dotknięcie klucza.	YubiKey: the time for the PIN and touching the key has run out.
+YubiKey: podpis się nie udał ({1})	YubiKey: signing failed ({1})
+Nieprawidłowe wyzwanie	Invalid challenge
+YubiKey: podpis się nie zgadza z certyfikatem	YubiKey: the signature does not match the certificate
+wyłączony	off
+baza wycieków odpowiedziała {1}	the breach database answered {1}
+lista wycieków: {1}	breach list: {1}
+Hasło ma tylko {1} {2}{3}.	The password has only {1} {2}{3}.
+znak	character
+znaki	characters
+znaków	characters
+To jedno z najczęściej używanych haseł.	This is one of the most common passwords.
+Hasło to ten sam znak powtórzony wiele razy.	The password is the same character repeated many times.
+Hasło to prosty ciąg znaków z klawiatury.	The password is a simple keyboard sequence.
+Hasło ma same cyfry.	The password has only digits.
+Hasło ma tylko jeden rodzaj znaków (np. same małe litery).	The password has only one kind of character (e.g. only lowercase letters).
+Nie udało się utworzyć klucza	Could not create the key
+urząd odpowiedział {1}	the authority answered {1}
+Rejestracja w urzędzie LivePL działa na razie tylko w Windows	Registration with the LivePL authority works only on Windows for now
+Rejestracja już trwa	Registration is already in progress
+nie udało się sprawdzić, czy ten komputer jest już zarejestrowany ({1}). Spróbuj za chwilę	could not check whether this computer is already registered ({1}). Try again in a moment
+urząd nie przyjął wniosku	the authority did not accept the request
+Kod z urzędu nie zgadza się z kluczem	The code from the authority does not match the key
+Certyfikat nie pochodzi z LivePL CA 1	The certificate is not from LivePL CA 1
+Certyfikat nie pasuje do klucza tej przeglądarki	The certificate does not match this browser's key
+Windows nie połączył certyfikatu z kluczem tej przeglądarki	Windows did not link the certificate to this browser's key
+lista wtyczek jest za duża	the add-on list is too large
+podpis listy wtyczek się nie zgadza	the add-on list signature does not match
+serwer wtyczek odpowiedział {1}	the add-on server answered {1}
+ominięcie zasad	policy bypass
+zakodowana treść	encoded content
+wyłączanie ochrony	turning off protection
+udaje weryfikację	fake verification
+ma ukrytą, zakodowaną treść	has hidden, encoded content
+wyłącza ochronę antywirusową	turns off antivirus protection
+udaje weryfikację „nie jestem robotem”	pretends to be an “I am not a robot” check
+może uruchomić program albo zmienić ustawienia komputera	can run a program or change computer settings
+Nie wiem, o który certyfikat chodzi. Odśwież stronę i spróbuj jeszcze raz.	I do not know which certificate this is about. Reload the page and try again.
+Tej strony nie można otworzyć z błędnym certyfikatem.	This page cannot be opened with a wrong certificate.
+urząd certyfikacji	certificate authority
+Nie ma takiego certyfikatu (odśwież listę)	There is no such certificate (refresh the list)
+powrót z {1} do {2}	going back from {1} to {2}
+powrót nieudany: {1}	going back failed: {1}
+Linux nie ma teraz pęku kluczy (GNOME Keyring albo KWallet), więc LivePL nie zaszyfruje danych	Linux has no keyring right now (GNOME Keyring or KWallet), so LivePL will not encrypt data
+Zainstaluj LivePL z pakietu .deb	Install LivePL from the .deb package
+Otwórz app.livepl.eu	Open app.livepl.eu
+nieznany	unknown
+automatycznie	automatic
+noc	night
+{1}, noc od zachodu do wschodu słońca ({2}–{3}), w dzień jak {4}	{1}, night from sunset to sunrise ({2}–{3}), during the day like {4}
+{1}, noc od zachodu do wschodu słońca, w dzień jak {2}	{1}, night from sunset to sunrise, during the day like {2}
+Tryb: {1}, noc od zachodu do wschodu słońca ({2}–{3}), w dzień jak {4}. Kliknij: {5}	Mode: {1}, night from sunset to sunrise ({2}–{3}), during the day like {4}. Click: {5}
+Tryb: {1}, noc od zachodu do wschodu słońca, w dzień jak {2}. Kliknij: {3}	Mode: {1}, night from sunset to sunrise, during the day like {2}. Click: {3}

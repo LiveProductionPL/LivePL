@@ -26,7 +26,7 @@ try {
 const teraz = new Date();
 const godzina = teraz.getHours();
 $('#powitanie').textContent = godzina < 5 ? 'Dobranoc' : godzina < 18 ? 'Dzień dobry' : 'Dobry wieczór';
-const dzis = teraz.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+const dzis = teraz.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 $('#data').textContent = dzis.charAt(0).toUpperCase() + dzis.slice(1);
 
 // ---------------------------------------------------------------- wyszukiwanie (jak pole adresu LivePL)

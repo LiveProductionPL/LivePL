@@ -1,0 +1,162 @@
+{1} (urząd LivePL)	{1} (LivePL authority)
+Ważny	Valid
+{1} (wygasł)	{1} (expired)
+Klucz prywatny	Private key
+tak (YubiKey albo ten komputer)	yes (YubiKey or this computer)
+tak, na tym komputerze	yes, on this computer
+Magazyn	Store
+Odcisk SHA-1	SHA-1 fingerprint
+Otwórz w oknie Windows	Open in a Windows window
+Zapisz jako plik .cer	Save as a .cer file
+Kopiuj odcisk SHA-256	Copy SHA-256 fingerprint
+Kamera	Camera
+Używać kamery	Use your camera
+Mikrofon	Microphone
+Używać mikrofonu	Use your microphone
+Powiadomienia	Notifications
+Pokazywać powiadomienia	Show notifications
+Położenie	Location
+Znać położenie tego komputera	Know this computer's location
+Schowek	Clipboard
+Odczytywać schowek	Read the clipboard
+Urządzenia MIDI	MIDI devices
+Używać urządzeń MIDI (instrumenty, kontrolery)	Use MIDI devices (instruments, controllers)
+{1} chce:	{1} wants to:
+Strona dostanie obraz albo dźwięk tylko po Twojej zgodzie.	The site will get picture or sound only with your permission.
+Po zgodzie antywirus (np. Norton) może jeszcze zapytać, czy LivePL.exe może używać kamery lub mikrofonu. Wtedy też wybierz „Zezwól”.	After you allow it, your antivirus (e.g. Norton) may also ask whether LivePL.exe may use the camera or microphone. Choose “Allow” there too.
+Powiadomienia pokażą się na pasku u góry, a ikona strony zamiga.	Notifications will show in the bar at the top, and the site icon will flash.
+LivePL zapamięta wybór. Zmienisz go w menu ⋮ → Ustawienia → Uprawnienia stron.	LivePL will remember your choice. You can change it in the ⋮ menu → Settings → Site permissions.
+„Tylko teraz” działa do wyjścia z tej strony. „Zezwól zawsze” zmienisz w menu ⋮ → Ustawienia → Uprawnienia stron.	“Only this time” lasts until you leave this site. You can change “Always allow” in the ⋮ menu → Settings → Site permissions.
+Zezwól zawsze	Always allow
+Tylko teraz	Only this time
+Nie zezwalaj	Don't allow
+LivePL zablokowało polecenie ze strony	LivePL blocked a command from the site
+Uważaj na skopiowane polecenie	Be careful with the copied command
+Ta strona może być oszustwem	This site may be a scam
+Uważaj na tę weryfikację	Be careful with this verification
+Uwaga	Warning
+Terminala	Terminal
+okna Uruchom (Win+R), PowerShella ani wiersza poleceń	the Run window (Win+R), PowerShell or the command prompt
+Strona {1} po cichu włożyła do schowka polecenie systemowe. LivePL wyczyściło schowek.	The site {1} quietly put a system command on the clipboard. LivePL has cleared the clipboard.
+Polecenie skopiowane ze strony {1} {2}. Wklej je tylko wtedy, gdy wiesz, co robi, i ufasz tej stronie.	The command copied from {1} {2}. Paste it only if you know what it does and you trust this site.
+może uruchomić program	can run a program
+Strona {1} każe nacisnąć klawisze i wkleić polecenie. Tak wygląda atak na komputer.	The site {1} tells you to press keys and paste a command. This is what an attack on a computer looks like.
+Strona {1} stoi na darmowym hostingu ({2}) i pokazuje weryfikację „nie jestem robotem”. Oszuści często tak robią.	The site {1} is on free hosting ({2}) and shows an “I am not a robot” check. Scammers often do this.
+Prawdziwe zabezpieczenia nigdy nie każą wklejać poleceń do {1}.	Real security checks never ask you to paste commands into {1}.
+Polecenie ze strony	Command from the site
+Wyczyść schowek	Clear the clipboard
+Rozumiem	I understand
+{1} chce połączyć się z urządzeniem {2}:	{1} wants to connect to a {2} device:
+Szukam urządzeń Bluetooth… Włącz urządzenie i ustaw je blisko komputera.	Looking for Bluetooth devices… Turn the device on and put it near the computer.
+Nie widzę żadnego pasującego urządzenia. Podłącz je, a pojawi się tutaj.	No matching device found. Connect it and it will appear here.
+Strona dostanie tylko wybrane urządzenie, do zamknięcia LivePL.	The site will only get the device you choose, until LivePL closes.
+Strona dostanie tylko wybrane urządzenie. „Tylko teraz” działa do zamknięcia LivePL. „Połącz zawsze” zmienisz w menu ⋮ → Ustawienia → Uprawnienia stron.	The site will only get the device you choose. “Only this time” lasts until LivePL closes. You can change “Always connect” in the ⋮ menu → Settings → Site permissions.
+Połącz zawsze	Always connect
+Połącz	Connect
+Zaktualizować zapisane hasło?	Update the saved password?
+Zapamiętać hasło?	Save password?
+Login	Username
+Hasło	Password
+Hasło zostanie zaszyfrowane {1} i będzie działać tylko na tym koncie.	The password will be encrypted {1} and will only work on this account.
+Zaktualizuj	Update
+Zapamiętaj	Save
+Nigdy dla tej strony	Never for this site
+Zapisane konta dla {1}	Saved accounts for {1}
+Zarządzaj hasłami	Manage passwords
+powtórzone	reused
+słabe hasło	weak password
+dziś {1}	today {1}
+wczoraj {1}	yesterday {1}
+Sprawdzam… {1} z {2}	Checking… {1} of {2}
+zapisane hasło	saved password
+zapisane hasła	saved passwords
+zapisanych haseł	saved passwords
+sprawdzono {1}	checked {1}
+Sprawdzanie haseł	Password check
+Przywróć	Restore
+Pomiń	Skip
+Hasła z wycieków · {1}	Leaked passwords · {1}
+To hasło jest w znanych wyciekach danych {1} {2}. Ktoś może go użyć.	This password appears in known data breaches {1} {2}. Someone could use it.
+raz	time
+razy	times
+Zmień hasło	Change password
+Strony z wyciekiem · {1}	Sites with a data breach · {1}
+Ta strona miała wyciek danych {1}. Twoje hasło jest starsze, więc mogło wyciec razem z innymi.	This site had a data breach on {1}. Your password is older, so it may have leaked along with others.
+Powtórzone hasła · {1} {2}	Reused passwords · {1} {2}
+strona	site
+strony	sites
+stron	sites
+To samo hasło na {1} {2}	The same password on {1} {2}
+stronie	site
+stronach	sites
+{1}. Jeden wyciek otwiera {2}.	{1}. One leak opens {2}.
+oba konta	both accounts
+wszystkie te konta	all these accounts
+Zmień po kolei	Change one by one
+Słabe hasła · {1}	Weak passwords · {1}
+Sprawdzam zapisane hasła…	Checking saved passwords…
+Nie ma jeszcze zapisanych haseł. Po zalogowaniu na stronie LivePL zapyta, czy je zapamiętać.	There are no saved passwords yet. After you sign in on a site, LivePL will ask whether to save the password.
+Nie ma haseł do zmiany. Żadne zapisane hasło nie jest w znanych wyciekach, nie powtarza się i nie jest słabe.	There are no passwords to change. No saved password is in known data breaches, reused or weak.
+Kliknij „Sprawdź teraz”, żeby sprawdzić zapisane hasła.	Click “Check now” to check your saved passwords.
+Nie udało się sprawdzić wszystkiego: {1}	Could not check everything: {1}
+Sprawdź ponownie	Check again
+Ukryj pominięte	Hide skipped
+Pokaż pominięte ({1})	Show skipped ({1})
+Dane o wyciekach: 	Breach data: 
+. Do sprawdzenia LivePL wysyła tylko 5 pierwszych znaków skrótu hasła. Samo hasło nie opuszcza komputera.	. To check, LivePL sends only the first 5 characters of the password hash. The password itself never leaves the computer.
+Hasło zmienione	Password changed
+Nowe hasło do {1} jest zapisane w LivePL.{2}	The new password for {1} is saved in LivePL.{2}
+Nowe hasło do {1} jest zapisane w LivePL.	The new password for {1} is saved in LivePL.
+Następne do zmiany: {1} ({2} z {3}).	Next to change: {1} ({2} of {3}).
+Następne hasło	Next password
+Koniec	Finish
+Gotowe	Done
+Zmiana hasła	Change password
+Hasło {1} z {2} do zmiany	Password {1} of {2} to change
+Nowe hasło	New password
+Wylosuj inne hasło	Generate another password
+LivePL wpisze obecne i nowe hasło w formularz tej strony. Potem kliknij „Zapisz” na stronie, a LivePL zapyta o zapisanie nowego hasła.{1}	LivePL will fill in the current and new password in this site's form. Then click “Save” on the site, and LivePL will ask whether to save the new password.{1}
+LivePL wpisze obecne i nowe hasło w formularz tej strony. Potem kliknij „Zapisz” na stronie, a LivePL zapyta o zapisanie nowego hasła.	LivePL will fill in the current and new password in this site's form. Then click “Save” on the site, and LivePL will ask whether to save the new password.
+Ta strona nie podaje adresu zmiany hasła: zwykle jest w ustawieniach konta.	This site does not give a password change address. It is usually in the account settings.
+Wpisz hasła	Fill in passwords
+To hasło jest w wyciekach	This password has leaked
+Hasło, którym logujesz się na {1}, jest w znanych wyciekach danych. Ktoś może go użyć, żeby wejść na to konto.	The password you use to sign in to {1} is in known data breaches. Someone could use it to get into this account.
+Nowe hasło na {1}	New password for {1}
+Użyj silnego hasła	Use a strong password
+20 znaków · LivePL zapamięta je dla tej strony	20 characters · LivePL will save it for this site
+Proponuj zapamiętywanie haseł	Offer to save passwords
+Ostrzegaj o hasłach z wycieków	Warn about leaked passwords
+Chroń hasła przez {1}	Protect passwords with {1}
+Touch ID nie jest włączone na tym Macu	Touch ID is not turned on on this Mac
+Windows Hello nie jest włączone na tym komputerze	Windows Hello is not turned on on this computer
+{1} przed skopiowaniem hasła	{1} before copying a password
+Odcisk palca	Fingerprint
+PIN albo odcisk palca	PIN or fingerprint
+{1}, więc LivePL nie zapisze haseł.	{1}, so LivePL will not save passwords.
+Wycieki, słabe i powtórzone hasła	Leaked, weak and reused passwords
+hasło	password
+hasła	passwords
+haseł	passwords
+Nie ma haseł do zmiany · {1}	No passwords to change · {1}
+Sprawdź hasła	Check passwords
+Kopiuj hasło (schowek wyczyści się za 30 s)	Copy password (the clipboard will be cleared in 30 s)
+Usuń zapisane hasło	Delete saved password
+Nigdy nie proponuj na:	Never offer on:
+Usuń z wyjątków	Remove from exceptions
+{1} Strony nie widzą listy haseł; LivePL wypełnia formularz dopiero po wybraniu konta.	{1} Sites cannot see the password list. LivePL fills in the form only after you choose an account.
+Hasła są zaszyfrowane kluczem z pęku kluczy macOS i działają tylko na tym koncie Maca.	Passwords are encrypted with a key from the macOS keychain and work only on this Mac account.
+Hasła są zaszyfrowane kluczem z pęku kluczy (GNOME Keyring albo KWallet) i działają tylko na tym koncie Linuxa.	Passwords are encrypted with a key from the keyring (GNOME Keyring or KWallet) and work only on this Linux account.
+Hasła są zaszyfrowane przez Windows (DPAPI) i działają tylko na tym koncie Windows.	Passwords are encrypted by Windows (DPAPI) and work only on this Windows account.
+Strony nie widzą listy haseł; LivePL wypełnia formularz dopiero po wybraniu konta.	Sites cannot see the password list. LivePL fills in the form only after you choose an account.
+· zainstalowana	· installed
+(tylko z YubiKey)	(only with a YubiKey)
+(urząd LivePL)	(LivePL authority)
+(wygasł)	(expired)
+(nasz urząd LivePL)	(our LivePL authority)
+, połączenie zawsze	, always connect
+Urządzenie	Device
+Sprawdzono {1}	Checked {1}
+jeszcze nie sprawdzono	not checked yet
+{1} do zmiany	{1} to change
+zainstalowany	installed
+brak	none

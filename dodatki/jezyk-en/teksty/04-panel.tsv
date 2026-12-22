@@ -1,0 +1,82 @@
+Dostęp dla AI	AI access
+Claude i inne AI mogą korzystać z LivePL jak z dodatku w Chrome: czytać strony, a jeśli pozwolisz, także klikać i pisać. Gdy AI działa, świeci lampka „AI” na dole i ramka strony.	Claude and other AI can use LivePL like a Chrome extension: read pages and, if you allow it, also click and type. When AI is working, the “AI” light at the bottom and the page frame light up.
+AI nie widzi niczego w LivePL	AI cannot see anything in LivePL
+Tylko czytanie	Read only
+widzi karty, czyta strony, robi zrzuty ekranu	sees tabs, reads pages, takes screenshots
+Czytanie i działanie	Read and act
+do tego otwiera strony, klika, pisze i zapisuje obrazki	also opens pages, clicks, types and saves images
+Połączono: {1}	Connected: {1}
+Czeka, aż AI się połączy	Waiting for AI to connect
+Podłącz AI	Connect AI
+Claude: podłączony (podłącz ponownie)	Claude: connected (connect again)
+Podłącz do aplikacji Claude	Connect to the Claude app
+Kopiuj polecenie dla Claude Code	Copy the command for Claude Code
+Kopiuj ustawienia MCP dla innych AI	Copy MCP settings for other AI
+Zawsze zablokowane dla AI: {1}. 	Always blocked for AI: {1}. 
+{1}AI nie wpisze hasła i nie zobaczy zapisanych haseł. Połączenie działa tylko na tym komputerze.	{1}AI will not type passwords or see saved passwords. The connection works only on this computer.
+AI nie wpisze hasła i nie zobaczy zapisanych haseł. Połączenie działa tylko na tym komputerze.	AI will not type passwords or see saved passwords. The connection works only on this computer.
+Zatrzymaj AI teraz	Stop AI now
+przycisk {1}	{1} button
+Tłumaczyć można zwykłe strony internetowe.	Only ordinary web pages can be translated.
+Język strony:	Page language:
+Język strony	Page language
+Pobieram słownik{1} To tylko za pierwszym razem dla tego języka.	Downloading the dictionary{1} This happens only the first time for this language.
+Tłumaczę na polski{1}	Translating to English{1}
+Strona jest przetłumaczona na polski.	The page is translated into English.
+To chroniony program LivePL: tłumaczy się tylko po kliknięciu i zawsze w tym komputerze.	This is a protected LivePL app: it is translated only when you click, and always on this computer.
+Przetłumacz na polski	Translate to English
+Zawsze tłumacz z języka: {1}	Always translate from: {1}
+Nigdy nie proponuj na {1}	Never offer on {1}
+Tłumaczy DeepL: tekst tej strony idzie do DeepL (UE).	DeepL translates: the text of this page goes to DeepL (EU).
+Tłumaczy ten komputer. Tekst strony nigdzie nie wychodzi.	This computer translates. The page text does not go anywhere.
+Ustawienia tłumacza	Translator settings
+LivePL tłumaczy strony w innych językach na polski. Przycisk „Przetłumacz” pojawia się obok adresu. Działa też prawy przycisk myszy: „Przetłumacz stronę” i „Przetłumacz zaznaczenie”.	LivePL translates pages in other languages into English. The “Translate” button appears next to the address. The right mouse button works too: “Translate page” and “Translate selection”.
+Proponuj tłumaczenie obcych stron	Offer to translate foreign pages
+Kto tłumaczy	Who translates
+Ten komputer (zalecane)	This computer (recommended)
+modele Mozilli (jak w Firefoksie); tekst nigdzie nie wychodzi; słownik pobiera się raz na język, ok. 25 MB	Mozilla models (as in Firefox). The text does not go anywhere. The dictionary is downloaded once per language, about 25 MB
+najlepsza jakość po polsku; tekst stron idzie do DeepL SE (Niemcy, UE); potrzebny klucz API	very good quality. Page text goes to DeepL SE (Germany, EU). An API key is needed
+Z DeepL wysyłany jest tekst stron, które tłumaczysz (bez pól formularzy i haseł). Programy LivePL (poczta, panele, urząd) i tak tłumaczy ten komputer. Darmowy klucz API (500 tys. znaków miesięcznie) założysz na deepl.com/pro-api.	With DeepL, the text of the pages you translate is sent (without form fields and passwords). LivePL apps (mail, panels, authority) are still translated by this computer. You can get a free API key (500,000 characters a month) at deepl.com/pro-api.
+Klucz DeepL: 	DeepL key: 
+Sprawdź klucz	Check the key
+Usuń klucz	Remove the key
+{1}, więc LivePL nie zapisze klucza.	{1}, so LivePL will not save the key.
+Klucz API DeepL	DeepL API key
+Zapisz klucz	Save the key
+Klucz zostanie zaszyfrowany {1}, jak zapisane hasła.	The key will be encrypted {1}, like saved passwords.
+Bez klucza dalej tłumaczy ten komputer.	Without a key, this computer keeps translating.
+Zawsze tłumacz z języka	Always translate from
+Nie tłumacz już automatycznie	Stop translating automatically
+Nigdy nie proponuj na	Never offer on
+Pobrane słowniki	Downloaded dictionaries
+Jeszcze żadnych. Słownik pobiera się przy pierwszym tłumaczeniu z danego języka.	None yet. A dictionary is downloaded the first time you translate from a language.
+Usuń pobrane słowniki	Remove downloaded dictionaries
+Tłumaczenie z języka: {1}	Translation from: {1}
+Tłumaczenie	Translation
+Pobieram słownik: {1}% (tylko za pierwszym razem)	Downloading the dictionary: {1}% (only the first time)
+Tłumaczę…	Translating…
+Kopiuj	Copy
+Przetłumaczył DeepL.	Translated by DeepL.
+Przetłumaczył ten komputer.	Translated by this computer.
+Podpis pod ikoną: „{1}”	Label under the icon: “{1}”
+Dodaj podpis pod ikoną	Add a label under the icon
+Sprawdzaj nowe wiadomości w tle	Check for new messages in the background
+Licznik i powiadomienia bez otwierania strony. Komunikatory i poczty mają to włączone same.	A counter and notifications without opening the page. Messengers and mail have this turned on already.
+Odepnij z paska	Unpin from sidebar
+Schowaj z paska	Hide from sidebar
+Podpis pod ikoną	Label under the icon
+{1}: krótki napis pod ikoną na pasku po lewej, do 14 znaków. Puste pole to ikona bez podpisu.	{1}: a short label under the icon in the left sidebar, up to 14 characters. An empty field means an icon without a label.
+np. Redakcja	e.g. Newsroom
+Zapisz	Save
+Usuń podpis	Remove the label
+Programy LivePL na pasku. Odznacz te, których nie potrzebujesz. Dalej otworzysz je z nowej karty.	LivePL apps in the sidebar. Untick the ones you do not need. You can still open them from a new tab.
+{1} (tylko z YubiKey)	{1} (only with a YubiKey)
+Schowana Poczta nie działa w tle, więc nie powiadamia o nowych wiadomościach.	Hidden Mail does not run in the background, so it does not notify you about new messages.
+Moje strony	My sites
+Dodaj dowolną stronę: wpisz jej adres poniżej albo otwórz ją i kliknij „Dodaj” u góry, obok adresu.	Add any site: type its address below, or open it and click “Add” at the top, next to the address.
+Nazwa na pasku (Enter zapisuje)	Name in the sidebar (Enter saves)
+Adres, np. example.com	Address, e.g. example.com
+Nazwa (opcjonalnie)	Name (optional)
+Dodaj bieżącą stronę	Add the current page
+Edytuj listę programów LivePL (zaawansowane)	Edit the list of LivePL apps (advanced)
+Poczta	Mail

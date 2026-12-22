@@ -1,0 +1,87 @@
+LivePL spróbuje jeszcze raz sam.	LivePL will try again on its own.
+Nie udało się otworzyć strony	Could not open the page
+Coś poszło nie tak przy wczytywaniu 	Something went wrong while loading 
+Kliknij „Spróbuj teraz”.	Click “Try now”.
+Jeśli inne strony też nie działają, sprawdź internet.	If other sites do not work either, check your internet connection.
+Ups, ta karta się zawiesiła	Oops, this tab has crashed
+Strona przestała działać, więc LivePL ją wyłączył. Kliknij poniżej, a wczyta się od nowa.	The page stopped working, so LivePL closed it. Click below and it will load again.
+Jeśli to się powtarza, zamknij inne ciężkie strony albo uruchom LivePL ponownie.	If this keeps happening, close other heavy pages or restart LivePL.
+Nie ma internetu	No internet
+Ten komputer jest teraz offline. Gdy internet wróci, strona wczyta się sama.	This computer is offline right now. When the internet comes back, the page will load on its own.
+Sprawdź, czy Wi-Fi jest włączone.	Check that Wi-Fi is on.
+Jeśli komputer ma kabel, sprawdź, czy jest wpięty.	If the computer uses a cable, check that it is plugged in.
+Nic nie pomaga? Uruchom ponownie router.	Nothing helps? Restart the router.
+Zmieniła się sieć	The network has changed
+Komputer przełączył się na inne połączenie. Za chwilę wczytam 	The computer switched to another connection. In a moment I will load 
+ jeszcze raz.	 again.
+Nie mogę znaleźć tej strony	Can't find this site
+Pod adresem 	The address 
+ nikt nie odpowiada. Może w adresie jest literówka?	 does not answer. Maybe there is a typo in the address?
+Sprawdź pisownię adresu ({1}, żeby go poprawić).	Check the spelling of the address ({1} to fix it).
+Jeśli adres jest dobry, sprawdź internet.	If the address is right, check your internet connection.
+Połączenie się urwało	The connection dropped
+ przerwał połączenie w trakcie wczytywania. Zwykle to tylko chwilowa przerwa. 	 broke the connection while loading. Usually it is just a short break. 
+Jeśli to trwa dłużej, sprawdź, czy inne strony działają.	If it lasts longer, check whether other sites work.
+Serwer nie przyjmuje połączeń	The server is not accepting connections
+ jest teraz wyłączony albo właśnie się uruchamia. 	 is off right now or is just starting up. 
+Odczekaj chwilę.	Wait a moment.
+Jeśli to nasz serwer i nie wraca po kilku minutach, daj znać informatykowi.	If it is our server and it does not come back after a few minutes, let IT know.
+Strona długo nie odpowiada	The site is taking too long to respond
+ nie odpowiedział na czas. Może mieć teraz dużo pracy. 	 did not respond in time. It may be very busy right now. 
+Jeśli inne strony też się nie wczytują, sprawdź internet.	If other sites do not load either, check your internet connection.
+Nie udało się połączyć	Could not connect
+LivePL nie może teraz połączyć się z 	LivePL cannot connect to 
+Sprawdź, czy inne strony działają.	Check whether other sites work.
+Jeśli korzystasz z VPN albo serwera proxy, sprawdź, czy jest włączony.	If you use a VPN or a proxy server, check that it is on.
+Nie da się połączyć bezpiecznie	Cannot connect securely
+Ta strona nie jest bezpieczna	This site is not secure
+Certyfikat strony 	The certificate of 
+ jest nieprawidłowy albo wygasł, więc LivePL ją zatrzymał, żeby chronić Twoje dane.	 is invalid or has expired, so LivePL stopped it to protect your data.
+ jest wystawiony dla 	 is issued for 
+, a nie dla tego adresu, więc LivePL ją zatrzymał, żeby chronić Twoje dane.	, not for this address, so LivePL stopped it to protect your data.
+Sprawdź, czy data i godzina w komputerze są dobre.	Check that the computer's date and time are correct.
+Nie wpisuj na tej stronie haseł ani danych.	Do not enter passwords or data on this site.
+Jeśli to nasz serwer, sprawdź certyfikat w DirectAdminie.	If it is our server, check the certificate in DirectAdmin.
+To adres Live Production: tu LivePL nigdy nie wpuści z błędnym certyfikatem. Daj znać informatykowi.	This is a Live Production address: LivePL never lets you in here with a wrong certificate. Let IT know.
+Ta strona wymaga zawsze bezpiecznego połączenia (HSTS), więc nie da się wejść mimo błędu.	This site always requires a secure connection (HSTS), so you cannot continue despite the error.
+LivePL nie zdążył sprawdzić, czy ta strona wymaga bezpiecznego połączenia. Spróbuj za chwilę.	LivePL has not yet checked whether this site requires a secure connection. Try again in a moment.
+Strona kręci się w kółko	The page is going round in circles
+ bez końca przekierowuje na samą siebie.	 keeps redirecting to itself.
+Wyloguj się z tej strony i zaloguj ponownie.	Sign out of this site and sign in again.
+Jeśli to nie pomoże, problem jest po stronie serwera.	If that does not help, the problem is on the server side.
+Ta strona nie chce się tu wyświetlić	This page refuses to be shown here
+ nie pozwala otworzyć się w tym miejscu.	 does not allow itself to be opened here.
+Kliknij link prawym przyciskiem i wybierz „Otwórz link w nowej karcie”.	Right-click the link and choose “Open link in new tab”.
+Nie ma takiego pliku	No such file
+Ten adres jest nieprawidłowy	This address is invalid
+Sprawdź adres i spróbuj jeszcze raz.	Check the address and try again.
+Adres	Address
+Błąd	Error
+Powód	Reason
+Próba	Attempt
+Godzina	Time
+Wczytuję…	Loading…
+Wczytaj od nowa	Reload
+Otwórz {1}	Open {1}
+LivePL nie może sprawdzić, czy to naprawdę {1}. Jeśli ktoś podsłuchuje tę sieć (np. publiczne Wi-Fi albo hotspot), może podejrzeć albo zmienić wszystko, co tu zobaczysz i wpiszesz, także hasła. Wejdź tylko wtedy, gdy wiesz, czyj to serwer i dlaczego certyfikat się nie zgadza (np. panel serwera otwierany po adresie IP).	LivePL cannot check whether this is really {1}. If someone is listening on this network (e.g. public Wi-Fi or a hotspot), they can see or change everything you see and type here, including passwords. Continue only if you know whose server this is and why the certificate does not match (e.g. a server panel opened by its IP address).
+LivePL nie może sprawdzić, czy to naprawdę {1}. Jeśli ktoś podsłuchuje tę sieć (np. publiczne Wi-Fi albo hotspot), 	LivePL cannot check whether this is really {1}. If someone is listening on this network (e.g. public Wi-Fi or a hotspot), 
+może podejrzeć albo zmienić wszystko, co tu zobaczysz i wpiszesz, także hasła. 	they can see or change everything you see and type here, including passwords. 
+Wejdź tylko wtedy, gdy wiesz, czyj to serwer i dlaczego certyfikat się nie zgadza (np. panel serwera otwierany po adresie IP).	Continue only if you know whose server this is and why the certificate does not match (e.g. a server panel opened by its IP address).
+Uwaga: ten serwer pokazał inny certyfikat niż zapamiętany{1}. Może to być nowy certyfikat serwera, ale też próba podszycia się pod niego. Jeśli wejdziesz, nowy certyfikat zastąpi zapamiętany.	Warning: this server showed a different certificate than the saved one{1}. It may be the server's new certificate, but it may also be someone pretending to be it. If you continue, the new certificate will replace the saved one.
+Uwaga: ten serwer pokazał inny certyfikat niż zapamiętany	Warning: this server showed a different certificate than the saved one
+. Może to być nowy certyfikat serwera, ale też próba podszycia się pod niego. Jeśli wejdziesz, nowy certyfikat zastąpi zapamiętany.	. It may be the server's new certificate, but it may also be someone pretending to be it. If you continue, the new certificate will replace the saved one.
+Wystawiony dla	Issued for
+{1} (sam się podpisał)	{1} (self-signed)
+dla {1}; gdy serwer pokaże inny certyfikat, LivePL znowu ostrzeże	for {1}. If the server shows a different certificate, LivePL will warn you again
+Nie udało się.	It did not work.
+Nie udało się: {1}	It did not work: {1}
+Czekam na internet… sprawdzę za {1} s	Waiting for the internet… checking again in {1} s
+Spróbuję ponownie za {1} s	Trying again in {1} s
+Spróbuj teraz	Try now
+Co możesz zrobić	What you can do
+Wiem, co robię – wejdź mimo to…	I know what I am doing, continue anyway…
+Wejść mimo błędu certyfikatu?	Continue despite the certificate error?
+Na jak długo	For how long
+Zapamiętaj ten certyfikat	Remember this certificate
+Wejdź mimo to	Continue anyway
+Szczegóły techniczne	Technical details
