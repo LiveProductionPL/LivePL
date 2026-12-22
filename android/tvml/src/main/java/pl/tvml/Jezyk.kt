@@ -69,6 +69,15 @@ object Jezyk {
         return if (j == "pl" || dostepne.isEmpty() || j in dostepne) j else "pl"
     }
 
+    /**
+     * TVML 2.15: wersja na telewizor (TvActivity) ma napisy tylko po polsku, więc treść i daty też po polsku, niezależnie
+     * od języka telewizora. Bez zapisu w ustawieniach.
+     */
+    fun naTelewizorze() {
+        wybor = "pl"
+        biezacy = "pl"
+    }
+
     /** Ustawia wybór; true, jeśli zmienił się język treści (wtedy trzeba przeładować ekrany). */
     fun ustaw(w: String): Boolean {
         wybor = if (w == SYSTEM || w in znane) w else SYSTEM

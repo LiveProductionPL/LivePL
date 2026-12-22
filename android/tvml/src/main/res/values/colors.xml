@@ -6,4 +6,6 @@
     <color name="zloto">#E29818</color>
     <!-- TVML 2.8: tło widżetu pogody -->
     <color name="widzet_tlo">#FFFFFF</color>
+    <!-- tło wersji na telewizor (TvActivity), jak tło nocne aplikacji -->
+    <color name="tlo_tv">#0B1220</color>
 </resources>

@@ -17,4 +17,12 @@
     <style name="Theme.TVML.Start">
         <item name="android:windowBackground">@drawable/start</item>
     </style>
+
+    <!-- TVML 2.15: wersja na telewizor (TvActivity.kt), zawsze ciemna jak w kinie domowym -->
+    <style name="Theme.TVML.Telewizor" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tlo_tv</item>
+        <item name="android:colorAccent">@color/zloto</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

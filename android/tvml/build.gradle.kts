@@ -58,7 +58,7 @@ android {
         // jak na iPhonie i w API (minAppVersion.android); pod ikoną i w Sklepie samo „TVML”
         // wersja testowa z numerem budowy („2.5-test39”), żeby testy dało się odróżnić w telefonie; aplikacja i serwer
         // czytają tylko część przed „-”
-        versionName = "2.14" + if (testy) "-test$numerBudowy" else ""
+        versionName = "2.15" + if (testy) "-test$numerBudowy" else ""
         // zasoby, z których FirebaseInitProvider sam uruchamia Firebase (jak z wtyczki google-services)
         firebase.forEach { (nazwa, wartosc) -> resValue("string", nazwa, wartosc) }
         buildConfigField("boolean", "PUSH", firebase.isNotEmpty().toString())
@@ -145,6 +145,11 @@ dependencies {
     implementation("androidx.media3:media3-common:1.11.1")
     implementation("androidx.media3:media3-container:1.11.1")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
+    // TVML 2.15 na telewizory (TvActivity.kt): „Tydzień w regionie” i prognozy pogody (mp4 z tvml.pl) w odtwarzaczu
+    // Media3 z obsługą pilota, kody QR do telefonu (transmisja z Facebooka, filmy YouTube, artykuły)
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("com.google.zxing:core:3.5.3")
     // powiadomienia push: samo Firebase Cloud Messaging, bez firebase-analytics
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
