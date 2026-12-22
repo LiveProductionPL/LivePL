@@ -70,6 +70,8 @@ struct ArtykulEkranTV: View {
                         ForEach(Array(a.bloki.enumerated()), id: \.offset) { _, b in BlokWidokTV(blok: b) }
                     }
                     .frame(maxWidth: 1400, alignment: .leading)
+                    // akapit ma własny margines na tło fokusu: tekst równo z tytułem
+                    .padding(.horizontal, -32)
                     .padding(.top, 48)
                     if wczytano && a.bloki.isEmpty {
                         Text("Pełny artykuł jest na tvml.pl: wybierz „Na telefonie”.")

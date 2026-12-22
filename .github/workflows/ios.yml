@@ -2,7 +2,9 @@
 # TestFlight rusza tylko wtedy, gdy opis zmiany zawiera [testflight] i są ustawione sekrety Apple (ios/README.md).
 # [testflight: TVML] albo [testflight: LivePL, Poczta] wysyła tylko te aplikacje (nazwy schematów).
 # TVML na Apple TV: [tv] buduje też wersję na telewizor i robi zrzuty z symulatora, [tylko tv] buduje tylko ją,
-# [tv-testflight] dodatkowo wysyła ją do App Store Connect (zadanie „appletv”).
+# [tv-testflight] dodatkowo wysyła ją do App Store Connect (zadanie „appletv”), [tv-sklep] przygotowuje też wersję tvOS
+# w App Store (opisy, zrzuty, budowa), a [tv-wyslij] na końcu wysyła ją do recenzji Apple. [tv-tylko-wyslij] wysyła do
+# recenzji wersję tvOS przygotowaną wcześniej (bez budowy, kilka minut na Linuksie).
 # Zmiana musi dotykać plików z listy niżej (pusta zmiana nie uruchomi budowy). Gdy workflow trafi na main,
 # można go też uruchomić ręcznie: Actions → LivePL iOS → Run workflow (z zaznaczonym „TestFlight”).
 name: LivePL iOS
@@ -34,7 +36,7 @@ jobs:
   symulator:
     name: Budowa i zrzuty z symulatora
     # [tylko tv]: zmiana tylko w wersji na Apple TV, aplikacje na iPhone'a bez budowy
-    if: ${{ !contains(github.event.head_commit.message, '[tylko tv]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[tylko tv]') && !contains(github.event.head_commit.message, '[tv-tylko-wyslij]') }}
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
@@ -166,11 +168,13 @@ jobs:
   # bierze albo tworzy narzedzia/profil-tvos.mjs kluczem API.
   appletv:
     name: TVML na Apple TV
-    if: contains(github.event.head_commit.message, '[tv]') || contains(github.event.head_commit.message, '[tylko tv]') || contains(github.event.head_commit.message, '[tv-testflight]')
+    if: contains(github.event.head_commit.message, '[tv]') || contains(github.event.head_commit.message, '[tylko tv]') || contains(github.event.head_commit.message, '[tv-testflight]') || contains(github.event.head_commit.message, '[tv-sklep]') || contains(github.event.head_commit.message, '[tv-wyslij]')
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 130
     env:
-      DO_SKLEPU: ${{ contains(github.event.head_commit.message, '[tv-testflight]') }}
+      DO_SKLEPU: ${{ contains(github.event.head_commit.message, '[tv-testflight]') || contains(github.event.head_commit.message, '[tv-sklep]') || contains(github.event.head_commit.message, '[tv-wyslij]') }}
+      WERSJA_SKLEP: ${{ contains(github.event.head_commit.message, '[tv-sklep]') || contains(github.event.head_commit.message, '[tv-wyslij]') }}
+      DO_RECENZJI: ${{ contains(github.event.head_commit.message, '[tv-wyslij]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -268,6 +272,17 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           echo "Wysłano TVML na Apple TV, budowa ${{ github.run_number }}. Po przetworzeniu przez Apple pojawi się w TestFlight (tvOS)."
 
+      - name: "App Store: wersja tvOS, opisy, zrzuty i budowa"
+        if: env.WERSJA_SKLEP == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          WYSLIJ=""
+          if [ "$DO_RECENZJI" = "true" ]; then WYSLIJ="--wyslij"; fi
+          node ios/narzedzia/sklep-tvos.mjs zrzuty-tv ${{ github.run_number }} $WYSLIJ
+
       - name: Sprzątanie
         if: always() && env.DO_SKLEPU == 'true'
         run: |
@@ -276,6 +291,21 @@ jobs:
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             rm -f "$d/tvml-tvos-app-store.mobileprovision"
           done
+
+  # TVML na Apple TV: sama wysyłka do recenzji wersji tvOS przygotowanej przez [tv-sklep] (po obejrzeniu zrzutów)
+  appletv-recenzja:
+    name: TVML na Apple TV do recenzji
+    if: contains(github.event.head_commit.message, '[tv-tylko-wyslij]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wysyłka wersji tvOS do recenzji Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node ios/narzedzia/sklep-tvos.mjs --tylko-wyslij
 
   testflight:
     name: Wysyłka do TestFlight

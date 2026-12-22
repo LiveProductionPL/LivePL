@@ -119,10 +119,11 @@ struct GlownyTV: View {
 
     /// Zrzuty ekranu w CI (ios/narzedzia/zrzuty-tv.sh): -ekran filmy|wiadomosci|pogoda|artykul|film
     private func otworzZArgumentow() {
+        // zakładka razem z fokusem pilota (inaczej fokus na „Start” od razu przełączyłby z powrotem)
         switch UserDefaults.standard.string(forKey: "ekran") ?? "" {
-        case "filmy": zakladka = 1
-        case "wiadomosci": zakladka = 2
-        case "pogoda": zakladka = 3
+        case "filmy": doZakladki(1)
+        case "wiadomosci": doZakladki(2)
+        case "pogoda": doZakladki(3)
         case "artykul": if let a = dane.artykuly.first { nakladka = .artykul(a) }
         case "film": if let f = dane.filmy.first { nakladka = .film(f) }
         default: break
