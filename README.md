@@ -149,10 +149,11 @@ Wszędzie obowiązuje to samo: domyślnie tekst nie wychodzi z urządzenia, Deep
 
 LivePL jest po polsku. Angielski to osobny pakiet języka, podpisany kluczem aktualizacji jak inne dodatki: plik `LivePL-Jezyk-Angielski-1.0.0.livepl-dodatek` na app.livepl.eu/pobierz/.
 
-- Gdy system jest w innym języku niż polski, LivePL przy pierwszym starcie proponuje „Install English”. Kto ma już LivePL po polsku, zostaje po polsku.
+- Gdy system jest w innym języku niż polski, LivePL przy starcie proponuje „Install English”, dopóki ktoś go nie zainstaluje albo nie wybierze „Keep Polish”. Kto ma już LivePL po polsku, zostaje po polsku.
 - Ustawienia → Język (Language): jak w systemie, polski albo English. Nowy język działa po ponownym uruchomieniu.
 - Po angielsku tłumacz stron tłumaczy na angielski, a strony błędów, menu i okienka z pytaniami też są po angielsku.
 - Instalator ma angielskie teksty wbudowane (`ui/jezyk-instalator-en.js`).
+- Okna LivePL pobierają słownik przy starcie tylko po angielsku (flaga `--livepl-jezyk=en` w `additionalArguments`). Po polsku nie czekają na nic, bo w 0.1.40 okno potrafiło zostać puste po aktualizacji.
 - Słownik: kluczem jest tekst po polsku, tłumaczenia są w `dodatki/jezyk-en/teksty/*.tsv`. `node narzedzia/jezyk-pakiet.mjs en` składa z nich `jezyk-en.js`, potem `npm run dodatek -- jezyk-en` buduje pakiet.
 - Test: `LIVEPL_JEZYK_SYSTEMU=en-GB` udaje system po angielsku, `LIVEPL_JEZYK_BRAKI=1` zbiera teksty bez tłumaczenia.
 - Aplikacje na Androida i iPhone'a mają ten sam słownik w kodzie (`JezykEn.kt`, `JezykEn.swift`) i włączają angielski według języka telefonu.

@@ -82,6 +82,11 @@ function ustalDlaInstalatora() {
   return L;
 }
 
+// Okna LivePL pytają o słownik (preload, ipcRenderer.sendSync) tylko z flagą --livepl-jezyk=<kod> w webPreferences.additionalArguments.
+// Po polsku flagi nie ma i żadne okno nie czeka przy starcie na odpowiedź, jak w 0.1.39
+// (Karol 22.12: po aktualizacji do 0.1.40 okno raz zostało puste, bo strony czekały na tę odpowiedź).
+const argumenty = () => (dane ? ['--livepl-jezyk=' + dane.kod] : []);
+
 // strony LivePL dostają słownik przez preload (ipcRenderer.sendSync), zanim zaczną się rysować
 ipcMain.on('livepl:jezyk', (e) => {
   const u = e.sender && e.sender.getURL ? e.sender.getURL() : '';
@@ -116,6 +121,7 @@ function stan() {
 module.exports = {
   ustalNaStarcie,
   ustalDlaInstalatora,
+  argumenty,
   propozycja,
   stan,
   jezykSystemu,

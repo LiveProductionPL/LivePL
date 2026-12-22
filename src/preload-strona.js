@@ -22,7 +22,8 @@ contextBridge.exposeInMainWorld('__livepl', {
 });
 
 // strony LivePL w karcie (nowa karta, strona błędu): słownik pakietu języka dla ui/jezyk.js (zob. src/jezyk.js)
-if (location.protocol === 'file:') {
+// tylko gdy LivePL nie jest po polsku (flaga od src/jezyk.js): po polsku strona nie czeka przy starcie na żadną odpowiedź
+if (location.protocol === 'file:' && process.argv.some((a) => a.startsWith('--livepl-jezyk='))) {
   try {
     const j = ipcRenderer.sendSync('livepl:jezyk');
     if (j) contextBridge.exposeInMainWorld('jezykLivePL', j);

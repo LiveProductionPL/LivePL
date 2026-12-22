@@ -383,7 +383,7 @@ function uruchom(tryb) {
       title: jezyk.t(tryb === 'odinstaluj' ? 'Odinstaluj LivePL' : 'Instalator LivePL'),
       backgroundColor: ciemny ? '#0d0f12' : '#e9ecef',
       icon: path.join(__dirname, '..', 'assets', 'icon.ico'),
-      webPreferences: { preload: path.join(__dirname, 'preload-instalator.js'), contextIsolation: true, sandbox: true }
+      webPreferences: { preload: path.join(__dirname, 'preload-instalator.js'), additionalArguments: jezyk.argumenty(), contextIsolation: true, sandbox: true }
     });
     okno.setMenu(null);
     okno.loadFile(path.join(__dirname, '..', 'ui', 'instalator.html'));

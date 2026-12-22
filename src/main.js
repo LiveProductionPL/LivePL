@@ -715,7 +715,8 @@ function utworzWidok(program, partycja = PARTYCJA) {
       // preload także w ramkach osadzonych (iframe), tylko dla blokady listy kamer i mikrofonów: bez Node,
       // w piaskownicy; preload-strona.js i preload-tlumacz.js w ramkach kończą się od razu
       nodeIntegrationInSubFrames: true,
-      preload: path.join(__dirname, 'preload-strona.js')
+      preload: path.join(__dirname, 'preload-strona.js'),
+      additionalArguments: jezyk.argumenty()
     }
   });
   widok.setBackgroundColor(TLO_WWW);
@@ -2721,7 +2722,7 @@ async function wybierzEkran(zadanie, callback) {
     autoHideMenuBar: true,
     backgroundColor: kolory().tlo,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload-wybor.js'), contextIsolation: true, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload-wybor.js'), additionalArguments: jezyk.argumenty(), contextIsolation: true, sandbox: true }
   });
   let zakonczone = false;
   const zakoncz = (wynik) => {
@@ -2769,7 +2770,7 @@ let panelOkno = null; // okno, w którym panel jest teraz (panel jest jeden i pr
 
 function utworzPanel() {
   panel = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, 'preload-panel.js'), contextIsolation: true, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload-panel.js'), additionalArguments: jezyk.argumenty(), contextIsolation: true, sandbox: true }
   });
   panel.setBackgroundColor('#00000000');
   panel.setVisible(false);
@@ -3001,7 +3002,7 @@ function otworzOknoLicencji() {
     minimizable: false,
     backgroundColor: kolory().strona,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload-jezyk.js'), contextIsolation: true, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload-jezyk.js'), additionalArguments: jezyk.argumenty(), contextIsolation: true, sandbox: true }
   });
   oknoLicencji.setMenuBarVisibility(false);
   oknoLicencji.webContents.on('before-input-event', (e, w) => {
@@ -3828,6 +3829,7 @@ function utworzOkno({ incognito = false, granice = null, pokaz = true } = {}) {
       : { titleBarOverlay: { color: kol.tlo, symbolColor: kol.symbole, height: sk(WYSOKOSC_PRZYCISKOW_OKNA) } }),
     webPreferences: {
       preload: path.join(__dirname, 'preload-powloka.js'),
+      additionalArguments: jezyk.argumenty(),
       contextIsolation: true,
       sandbox: true,
       spellcheck: false
