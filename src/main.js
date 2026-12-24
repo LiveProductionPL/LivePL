@@ -697,6 +697,7 @@ function wyslij(kanal, dane, o = obecne()) {
 }
 
 function laduj(k, url) {
+  if (!zywaStrona(k)) return;
   // karta odłożona albo uśpiona dostała nowy adres (np. od AI): przy otwarciu nie wraca do starego
   k.odlozona = null;
   k.uspiona = false;
@@ -837,7 +838,7 @@ function otworzStroneNowejKarty(k) {
 
 function aktywuj(id) {
   const k = karty.get(id);
-  if (!k) return;
+  if (!k || !zywaStrona(k)) return;
   const o = oknoKarty(k);
   let opuszczona = null;
   if (o.aktywnaId && o.aktywnaId !== id) {
@@ -847,7 +848,7 @@ function aktywuj(id) {
       poprzednia.ostatnio = Date.now();
       poprzednia.widok.setVisible(false);
       if (poprzednia.szukanie) {
-        poprzednia.wc.stopFindInPage('keepSelection');
+        if (!poprzednia.wc.isDestroyed()) poprzednia.wc.stopFindInPage('keepSelection');
         poprzednia.szukanie = false;
         wyslij('szukaj-zamknij', undefined, o);
       }
@@ -957,23 +958,42 @@ function mozeSpac(k, teraz) {
   return true;
 }
 
+// Strona karty została zamknięta (uśpienie albo cokolwiek innego), a karta zostaje: nowy, pusty widok, adres
+// czeka w odlozona, proces strony powstanie dopiero przy otwarciu karty. Bez tego karta trzymała martwą stronę
+// i kliknięcie jej na pasku wysypywało LivePL („Object has been destroyed”, laptop Karola 23.12, 0.1.41).
+function odnowWidok(k, adres = null) {
+  const o = oknoKarty(k);
+  if (wychodzimy || !zywe(o) || karty.get(k.id) !== k) return false;
+  if (adres) k.odlozona = adres;
+  try { o.win.contentView.removeChildView(k.widok); } catch { /* już odpięty */ }
+  const widok = utworzWidok(k.program, o.partycja);
+  k.widok = widok;
+  k.wc = widok.webContents;
+  k.laduje = false;
+  if (k.nowa) {
+    dodajWidok(k);
+    otworzStroneNowejKarty(k); // pusta nowa karta: od razu znowu strona startowa
+  } else {
+    k.odlozona = k.odlozona || (k.blad && k.blad.url) || k.adres || (k.program && k.program.adres) || null;
+    k.uspiona = true;
+    dodajWidok(k);
+  }
+  return true;
+}
+
+// karta, której strona jest już zamknięta, dostaje nową, zanim ktokolwiek jej dotknie
+function zywaStrona(k) {
+  if (k.wc && !k.wc.isDestroyed()) return true;
+  return odnowWidok(k);
+}
+
 function uspij(k) {
   const wc = k.wc, stary = k.widok;
   k.usypianie = true;
   const zamien = () => {
     k.usypianie = false;
-    const o = oknoKarty(k);
-    if (!zywe(o) || karty.get(k.id) !== k || k.widok !== stary) return;
-    try { o.win.contentView.removeChildView(stary); } catch { /* już odpięty */ }
-    // nowy, pusty widok: adres czeka w odlozona, proces strony powstanie dopiero przy otwarciu karty
-    const widok = utworzWidok(k.program, o.partycja);
-    k.widok = widok;
-    k.wc = widok.webContents;
-    k.odlozona = k.adres;
-    k.laduje = false;
-    k.uspiona = true;
-    dodajWidok(k);
-    wyslijStan();
+    if (k.widok !== stary) return;
+    if (odnowWidok(k)) wyslijStan();
   };
   const odmowa = () => {
     // strona chce zostać (beforeunload): nic nie tracimy, spróbujemy później
@@ -1945,6 +1965,24 @@ function stan(o) {
 function podepnij(k) {
   const wc = k.wc;
   bluetoothKarty(k);
+
+  // Strona sama się zamknęła (window.close(), np. strona „możesz zamknąć to okno” po logowaniu): w Electronie
+  // znika wtedy cała strona karty. Zamknięcie karty, okna i uśpienie obsługują to same (karty już nie ma na liście
+  // albo ma nowy widok), tu zostaje reszta. Zwykła karta zamyka się jak w Chrome. Program z paska zostaje
+  // i wraca na swoją stronę główną (ten sam adres znowu by się zamknął).
+  wc.once('destroyed', () => {
+    setImmediate(() => {
+      if (wychodzimy || k.usypianie || k.wc !== wc || karty.get(k.id) !== k || !zywe(oknoKarty(k))) return;
+      if (!k.program) { zamknij(k.id); return; }
+      const teraz = Date.now();
+      const zaCzesto = teraz - (k.odnowionaO || 0) < 10 * 1000; // strona zamyka się zaraz po wczytaniu: bez pętli
+      k.odnowionaO = teraz;
+      k.blad = null;
+      if (!odnowWidok(k, k.program.adres)) return;
+      if (oknoKarty(k).aktywnaId === k.id && !zaCzesto) aktywuj(k.id); // otwarty program wczytuje się od razu
+      else wyslijStan(); // w tle (albo po pętli): wczyta się przy kliknięciu
+    });
+  });
 
   wc.on('page-title-updated', (e, tytul) => {
     k.tytul = tytul;
