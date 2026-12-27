@@ -117,8 +117,10 @@ Portal gier tworzonych w zespołach przez uczniów (pracowniagier.eu, dawniej ga
 aplikacja. Karol 26.12.2026: nazwa „Pracownia Gier”, identyfikator `eu.livepl.gry`, wydawca Live Production.
 Gry działają w ramkach strony portalu, a aplikacja dokłada:
 
-- **Ikona:** znak z ikony portalu (`assets/ikona.svg`, granat #151b54 na żółci #ffcf33) jako wektor, z warstwą
-  jednobarwną; „oczy” znaku są dziurami (evenOdd), więc w ikonie motywowej też je widać.
+- **Ikona:** logo A8 z Figmy („Pracownia Gier – logo”), to samo co w Google Play: żółte P z głębią
+  i granatowy trójkąt „graj” na gradiencie fiolet #5b2eff → róż #ff5fa2 (Karol 27.12.2026). Warstwa jednobarwna
+  to samo P z trójkątem wyciętym jako dziura (evenOdd), a tło pod ikoną na ekranie startowym ma kolor
+  środka gradientu (#ad46d0).
 - **Jasne paski systemu:** portal ma jasne tło #f3f0ff i nie ma trybu nocnego, więc ikony na pasku stanu
   i nawigacji są ciemne w dzień i w nocy (`jasnaGora` w `JednaStronaActivity`).
 - **Bez odświeżania przeciągnięciem i bez zaznaczania przytrzymaniem**, bo gry same używają przeciągania i dotyku.
