@@ -8,6 +8,9 @@
 // Dane użytkownika (hasła, ustawienia) zostają w %APPDATA%\LivePL; odinstalowanie usuwa je tylko na życzenie.
 //
 // Do testów:  --cel=<folder>  instaluje gdzie indziej, a skróty kładzie w <folder>\_skroty, bez wpisu w rejestrze.
+// Po cichu:   --cicho  instaluje bez okna (Microsoft Store instaluje programy EXE po cichu, zasada 10.2.9):
+//             skrót tylko w menu Start, bez skrótu na pulpicie i bez urzędu LivePL (LivePL zaproponuje go po starcie),
+//             kod wyjścia 0 to sukces, 1 to błąd; opis błędu trafia do %TEMP%\LivePL-instalacja.txt.
 
 const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require('electron');
 const { execFile, spawn } = require('child_process');
@@ -27,6 +30,7 @@ function argument(nazwa) {
 }
 
 const TEST_CEL = argument('cel');
+const CICHO = process.argv.includes('--cicho');
 const CEL = TEST_CEL ? path.resolve(TEST_CEL) : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'LivePL');
 const EXE = path.join(CEL, 'LivePL.exe');
 const ZRODLO = path.dirname(process.execPath); // rozpakowana paczka (tryb instalatora) albo folder programu (odinstalowanie)
@@ -370,6 +374,11 @@ function uruchom(tryb) {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => { if (odinstalowano) usunPoZamknieciu(); });
 
+  if (CICHO && tryb === 'instaluj') {
+    app.whenReady().then(() => instalujPoCichu());
+    return;
+  }
+
   app.whenReady().then(() => {
     const ciemny = nativeTheme.shouldUseDarkColors;
     okno = new BrowserWindow({
@@ -395,6 +404,23 @@ function uruchom(tryb) {
     okno.webContents.on('will-navigate', (e) => e.preventDefault());
     okno.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   });
+}
+
+// Instalacja bez okna i bez pytań (Microsoft Store): wynik tylko w kodzie wyjścia i w pliku w %TEMP%.
+async function instalujPoCichu() {
+  let wynik;
+  try {
+    wynik = await instaluj({ pulpit: false, ca: false });
+  } catch (e) {
+    wynik = { ok: false, blad: e && e.message ? e.message : String(e) };
+  }
+  if (!wynik.ok) {
+    try {
+      fs.appendFileSync(path.join(os.tmpdir(), 'LivePL-instalacja.txt'),
+        `${new Date().toISOString()} LivePL ${WERSJA}: instalacja po cichu nie udała się: ${wynik.blad}\n`);
+    } catch { /* bez pliku zostaje sam kod wyjścia */ }
+  }
+  app.exit(wynik.ok ? 0 : 1);
 }
 
 module.exports = { uruchom, instaluj }; // instaluj także dla testów (--cel=…)

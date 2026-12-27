@@ -5,6 +5,8 @@
 //  - internetowa (ok. 1 MB): pakiet LivePL pobiera z app.livepl.eu w trakcie instalacji,
 //  - pełna: pakiet ma w sobie (zasób „livepl.pakiet”), działa bez internetu.
 // W obu suma SHA-256 pakietu jest wpisana w program (PakietInfo.cs), więc inny plik się nie zainstaluje.
+// --cicho: instalacja bez żadnego okna (Microsoft Store instaluje programy EXE po cichu, zasada 10.2.9):
+// rozpakowanie bez okienka i bez pytań, LivePL instaluje się bez okna, kod wyjścia 0 to sukces, 1 to błąd.
 // Pakiet to LZMA (Lzma.cs) z kontenerem plików i filtrem E8 (Pakiet.cs, opis formatu w narzedzia/pakiet.mjs).
 // Kompiluje go kompilator C# z Windows (bez dodatkowych narzędzi).
 
@@ -35,6 +37,12 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         var okno = new Okno(args);
+        if (okno.Cicho)
+        {
+            // bez okna i bez pętli komunikatów: wszystko w tym wątku, wynik w kodzie wyjścia
+            okno.Rozpakuj();
+            return okno.Kod;
+        }
         Application.Run(okno);
         // zamknięte w trakcie (np. Alt+F4 przy pobieraniu): sprzątamy to, co zdążyło powstać
         okno.Sprzataj();
@@ -45,6 +53,7 @@ static class Program
 class Okno : Form
 {
     readonly string[] argumenty;
+    public readonly bool Cicho;
     readonly string folder = Path.Combine(Path.GetTempPath(), "LivePL-instalator-" + Guid.NewGuid().ToString("N").Substring(0, 8));
     // pobrany pakiet leży obok folderu (nie w nim), bo instalator kopiuje cały folder do Programs\LivePL
     string Pobrany { get { return folder + ".pakiet"; } }
@@ -71,6 +80,7 @@ class Okno : Form
     public Okno(string[] args)
     {
         argumenty = args;
+        Cicho = args.Any(a => a == "--cicho");
         Text = "Instalator LivePL";
         FormBorderStyle = FormBorderStyle.None;
         // położenie liczymy sami w Load: dopiero wtedy znamy skalę ekranu i docelowy rozmiar
@@ -222,15 +232,22 @@ class Okno : Form
         Ustaw(1f, "Pobrano LivePL");
     }
 
-    // przy błędzie pobierania: „Ponów” albo „Anuluj” (wtedy wyjątek OperationCanceledException)
+    // przy błędzie pobierania: „Ponów” albo „Anuluj” (wtedy wyjątek OperationCanceledException);
+    // po cichu nie ma kogo pytać, więc trzy próby co 5 sekund i błąd
     void Pobierz()
     {
-        for (;;)
+        for (int proba = 1; ; proba++)
         {
             try { PobierzRaz(); return; }
             catch (Exception ex)
             {
                 try { if (File.Exists(Pobrany)) File.Delete(Pobrany); } catch { }
+                if (Cicho)
+                {
+                    if (proba >= 3) throw;
+                    Thread.Sleep(5000);
+                    continue;
+                }
                 var odp = DialogResult.Cancel;
                 Invoke((Action)(() => odp = MessageBox.Show(this,
                     "Nie udało się pobrać LivePL.\n\n" + ex.Message +
@@ -247,7 +264,7 @@ class Okno : Form
         Pakiet.Rozpakuj(skompresowany, folder, PakietInfo.Rozpakowany, (p) => Ustaw(p, "Rozpakowuję LivePL…"));
     }
 
-    void Rozpakuj()
+    public void Rozpakuj()
     {
         try
         {
@@ -277,8 +294,11 @@ class Okno : Form
                 WorkingDirectory = folder
             });
             // okienko znika, gdy pojawi się okno instalatora; czekamy w tle na jego zamknięcie
-            Thread.Sleep(1500);
-            BeginInvoke((Action)(() => Hide()));
+            if (!Cicho)
+            {
+                Thread.Sleep(1500);
+                BeginInvoke((Action)(() => Hide()));
+            }
             proces.WaitForExit();
             Kod = proces.ExitCode;
         }
@@ -289,13 +309,20 @@ class Okno : Form
         catch (Exception ex)
         {
             Kod = 1;
-            try { Invoke((Action)(() => MessageBox.Show(this, "Nie udało się uruchomić instalatora LivePL.\n\n" + ex.Message, "Instalator LivePL", MessageBoxButtons.OK, MessageBoxIcon.Error))); } catch { }
+            if (Cicho) Zapisz("Nie udało się uruchomić instalatora LivePL: " + ex.Message);
+            else try { Invoke((Action)(() => MessageBox.Show(this, "Nie udało się uruchomić instalatora LivePL.\n\n" + ex.Message, "Instalator LivePL", MessageBoxButtons.OK, MessageBoxIcon.Error))); } catch { }
         }
         finally
         {
             Sprzataj();
-            try { BeginInvoke((Action)(() => Close())); } catch { }
+            if (!Cicho) try { BeginInvoke((Action)(() => Close())); } catch { }
         }
+    }
+
+    // po cichu błąd trafia do %TEMP%\LivePL-instalacja.txt (ten sam plik, do którego pisze LivePL w trybie cichym)
+    static void Zapisz(string tekst)
+    {
+        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "LivePL-instalacja.txt"), DateTime.Now.ToString("s") + " " + tekst + Environment.NewLine); } catch { }
     }
 
     public void Sprzataj()

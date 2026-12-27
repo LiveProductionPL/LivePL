@@ -295,6 +295,8 @@ Wpis w „Aplikacjach i funkcjach” (rejestr, `HKCU\…\Uninstall\LivePL`): gdy
 
 PowerShell (certyfikaty, urząd LivePL, YubiKey, BitLocker) LivePL uruchamia jawnie przez `-Command`, bez zakodowanych poleceń i bez `-ExecutionPolicy Bypass`: programy antywirusowe dla firm, np. Bitdefender Endpoint Security, uznają zakodowane polecenia za zachowanie wirusa i usuwają cały program.
 
+Instalacja po cichu (od 0.1.43, dla Microsoft Store): `LivePL-Instalator-<wersja>-pelny.exe --cicho` instaluje bez żadnego okna, ze skrótem tylko w menu Start, bez skrótu na pulpicie i bez urzędu LivePL. Kod wyjścia 0 to sukces, 1 to błąd, a opis błędu trafia do `%TEMP%\LivePL-instalacja.txt`. Instalator internetowy po cichu próbuje pobrać pakiet trzy razy. Opis zgłoszenia do Store: [sklep/microsoft](sklep/microsoft/README.md).
+
 Test instalatora bez dotykania systemu: `--cel=<folder>` instaluje do tego folderu bez skrótów, wpisu w Windows i certyfikatu. Zmienna `LIVEPL_PAKIET_ADRES` (tylko `https://` albo `http://127.0.0.1`) każe instalatorowi internetowemu pobrać pakiet z innego adresu, a suma i tak musi się zgadzać.
 
 ## LivePL na Maca

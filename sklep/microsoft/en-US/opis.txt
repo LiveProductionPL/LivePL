@@ -1,0 +1,33 @@
+LivePL is the browser from Live Production. Company apps, open tabs and your own sites are in one window, and your sign-ins are remembered.
+
+CONTROL ROOM
+• The window looks like a TV control room: the page sits like a monitor in a frame, apps are channels on the left and a news ticker runs along the bottom.
+• Company apps in one click: Mail, Live Production, TVML and more. The number next to Mail shows unread messages.
+• "Address or search" (Ctrl+K): type a web address or what you are looking for.
+• Other sites open as tabs. Tabs come back when you restart.
+
+NEWS TICKER
+• Notifications from company apps and from sites you allow, such as Facebook or WhatsApp.
+• The icon of a site with something new blinks until you open it.
+
+PAGE TRANSLATOR
+• Translate pages in other languages with one click. Layout, pictures and links stay the same.
+• This computer does the translating (the Bergamot engine with Mozilla models), so page text never leaves it. You can turn on DeepL with your own key in settings.
+• "Show original" brings the page back.
+
+SECURITY AND PRIVACY
+• You allow the camera, microphone, notifications and location for each site separately, in a small panel next to the page.
+• A site without camera permission cannot see the names of your devices.
+• Secure DNS and a clear error page when a site does not load.
+• Unused tabs go to sleep and free up memory.
+• No ads.
+
+COMFORT
+• Day, night or automatic mode, following sunrise and sunset.
+• Downloads go to your Downloads folder, and Ctrl+J opens it.
+• After you close the window, LivePL can keep running next to the clock and check your mail.
+• LivePL starts in Polish. On an English Windows it offers the English language pack.
+
+LivePL runs on the Chromium engine, like Edge and Opera, and updates itself.
+
+Source code (MIT licence): https://github.com/LiveProductionPL/LivePL
