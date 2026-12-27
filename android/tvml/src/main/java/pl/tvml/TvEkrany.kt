@@ -377,6 +377,9 @@ private fun otworzYouTube(k: Context, id: String): Boolean {
     return false
 }
 
+/** TVML 2.17: film z plikiem na tvml.pl od razu w naszym odtwarzaczu; bez pliku — ekran filmu z „Odtwórz w YouTube”. */
+private fun warstwaFilmu(f: Film): WarstwaTv = f.plik?.let { WarstwaTv.Plik(it, f.tytul) } ?: WarstwaTv.FilmYt(f)
+
 private fun qrFilmu(f: Film) = WarstwaTv.Qr(
     "Obejrzyj na telefonie", f.tytul, "https://www.youtube.com/watch?v=${f.id}",
     "Zeskanuj kod aparatem w telefonie. Film otworzy się w aplikacji YouTube albo w przeglądarce.",
@@ -464,7 +467,7 @@ private fun StartTv(d: DaneTv, otworz: (WarstwaTv) -> Unit, doZakladki: (Int) ->
             item("filmy") {
                 RzadTv("Najnowsze filmy") {
                     items(d.filmy.take(15), key = { it.id }) { f ->
-                        KartaTv(miniaturaYt(f.id), f.tytul, f.kiedy, { otworz(WarstwaTv.FilmYt(f)) }, zapas = f.obraz, odtworz = true)
+                        KartaTv(miniaturaYt(f.id), f.tytul, f.kiedy, { otworz(warstwaFilmu(f)) }, zapas = f.obraz, odtworz = true)
                     }
                 }
             }
@@ -533,7 +536,7 @@ private fun GoraFilmu(f: Film, otworz: (WarstwaTv) -> Unit, pierwszy: FocusReque
             Spacer(Modifier.height(10.dp))
             T(f.kiedy, 15.sp, kolor = b.slaby)
             Spacer(Modifier.height(22.dp))
-            PrzyciskTv("Obejrzyj", { otworz(WarstwaTv.FilmYt(f)) }, odtworz = true, fr = pierwszy)
+            PrzyciskTv("Obejrzyj", { otworz(warstwaFilmu(f)) }, odtworz = true, fr = pierwszy)
         }
         ObrazTv(miniaturaYt(f.id), Modifier.width(460.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(b.karta), f.obraz)
     }
@@ -851,7 +854,7 @@ private fun FilmyTv(d: DaneTv, otworz: (WarstwaTv) -> Unit) {
             }
             items(d.filmy.chunked(4), key = { r -> "f" + r.first().id }) { rzad ->
                 Row(Modifier.padding(horizontal = MARGINES, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    rzad.forEach { f -> KartaTv(miniaturaYt(f.id), f.tytul, f.kiedy, { otworz(WarstwaTv.FilmYt(f)) }, szer = 198.dp, zapas = f.obraz, odtworz = true) }
+                    rzad.forEach { f -> KartaTv(miniaturaYt(f.id), f.tytul, f.kiedy, { otworz(warstwaFilmu(f)) }, szer = 198.dp, zapas = f.obraz, odtworz = true) }
                 }
             }
         }

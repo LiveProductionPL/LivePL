@@ -119,7 +119,11 @@ fun Glowny(m: Magazyn) {
     if (m.arkuszTygodnia) PoprzednieOdcinkiArkusz(m)
     // TVML 2.12: zdjęcia artykułu na pełnym ekranie (PrzegladZdjec.kt), nad zakładkami i paskiem nawigacji
     m.przeglad?.let { p -> key(p) { PrzegladZdjecWidok(p) { m.przeglad = null } } }
-    m.film?.let { Odtwarzacz(it) { m.film = null } }
+    // TVML 2.17: film, który ma plik na tvml.pl, gra w naszym odtwarzaczu (jak „Tydzień w regionie”), inny przez YouTube
+    m.film?.let { id ->
+        val plik = m.plikDlaFilmu(id)
+        if (plik != null) OdtwarzaczPliku(plik, poziomo = true) { m.film = null } else Odtwarzacz(id) { m.film = null }
+    }
     // TVML 2.10: „Tydzień w regionie” (mp4) też nad całą aplikacją, bo Start to LazyColumn, a film obraca ekran do poziomu
     m.plikFilmu?.let { OdtwarzaczPliku(it, poziomo = true) { m.plikFilmu = null } }
 }

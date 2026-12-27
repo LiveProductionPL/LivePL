@@ -104,6 +104,12 @@ class Film(j: JSONObject) {
     val data: String = j.s("publishedAt").ifEmpty { j.s("published") }
     val wyroznione: Boolean = j.b("featured")
     val kiedy: String get() = Daty.iso(data)?.let { Daty.temu(it) } ?: ""
+    /**
+     * TVML 2.17: plik filmu na naszym serwerze (MP4 z panelu „Pliki filmów”, /api/v1/videos „file”). Film z plikiem gra
+     * w odtwarzaczu aplikacji, bez YouTube (Karol 27.12: „wszytsko powinno byc na naszym nawet jak sa nagrania z youtube”);
+     * null = jak dotąd, odtwarzacz YouTube.
+     */
+    val plik: String? = j.s("file").takeIf { it.startsWith("https://") }
 }
 
 class Pogoda(j: JSONObject) {

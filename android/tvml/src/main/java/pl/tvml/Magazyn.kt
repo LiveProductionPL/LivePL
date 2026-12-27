@@ -352,6 +352,8 @@ class Magazyn(kontekst: Context, private val zakres: CoroutineScope) {
     }
     /** Film z linku (youtube.com/watch?v=…, push, kafelek) w odtwarzaczu nad całą aplikacją; null = zamknięty. */
     var film by mutableStateOf<String?>(null)
+    /** TVML 2.17: plik filmu YouTube o tym [id] na tvml.pl (z listy filmów), albo null — wtedy odtwarzacz YouTube. */
+    fun plikDlaFilmu(id: String): String? = filmy.firstOrNull { it.id == id }?.plik
     /** TVML 2.10: plik mp4 („Tydzień w regionie”) w odtwarzaczu nad całą aplikacją, w poziomie; null = zamknięty. */
     var plikFilmu by mutableStateOf<String?>(null)
     /** TVML 2.10: odcinki „Tydzień w regionie” (blok „tydzien”, /api/v1/week), najnowszy pierwszy. */
