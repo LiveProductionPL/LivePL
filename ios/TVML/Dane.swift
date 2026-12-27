@@ -517,11 +517,16 @@ struct Film: Identifiable, Hashable {
     let tytul: String
     let obraz: URL?
     let data: String
+    /// TVML 2.17: plik filmu na naszym serwerze (MP4 z panelu „Pliki filmów”, /api/v1/videos „file”). Film z plikiem gra
+    /// w odtwarzaczu aplikacji, bez YouTube (Karol 27.12: „wszytsko powinno byc na naszym nawet jak sa nagrania z youtube”);
+    /// nil = jak dotąd odtwarzacz YouTube.
+    let plik: URL?
     init(_ j: Slownik) {
         id = j.s("youtubeId").isEmpty ? j.s("id") : j.s("youtubeId")
         tytul = Html.tekst(j.s("title"))
         obraz = URL(string: j.s("thumbnail").isEmpty ? j.s("image") : j.s("thumbnail"))
         data = j.s("publishedAt").isEmpty ? j.s("published") : j.s("publishedAt")
+        plik = j.s("file").hasPrefix("https://") ? URL(string: j.s("file")) : nil
     }
     var osadzenie: URL? { URL(string: "https://www.youtube-nocookie.com/embed/\(id)?playsinline=1&rel=0") }
 }
@@ -743,6 +748,8 @@ final class Magazyn: ObservableObject {
     /// TVML 2.4 (Trasa.swift): okno strony (#alert) i film otwarte z adresu; push z adresem czeka na pierwszy config.
     @Published var oknoStrony: StronaWWW?
     @Published var filmDoOtwarcia: Film?
+    /// TVML 2.17: plik filmu YouTube o tym id na tvml.pl (z listy filmów), nil = odtwarzacz YouTube.
+    func plikFilmu(_ id: String) -> URL? { filmy.first(where: { $0.id == id })?.plik }
     var konfigGotowa = false
     var odlozonyAdres: URL?
     /// Nazwy kategorii z config.categories (tytuł listy otwartej z adresu).

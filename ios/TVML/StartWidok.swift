@@ -111,7 +111,7 @@ struct StartWidok: View {
         // #alert: formularz w aplikacji, gdy serwer go zgłasza (config.alerts.native), inaczej strona
         .sheet(item: $strona) { s in OknoStrony(strona: s) }
         .fullScreenCover(item: $film) { f in
-            if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
+            FilmWOdtwarzaczu(id: f.id, plik: f.plik ?? m.plikFilmu(f.id))
         }
         .onAppear { if UstawieniaAlertu.otworzNaStarcie() { strona = StronaWWW(sciezka: "#alert") } }
     }

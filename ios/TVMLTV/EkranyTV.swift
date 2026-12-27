@@ -277,6 +277,12 @@ private struct GoraTygodniaTV: View {
     }
 }
 
+/// TVML 2.17: film z plikiem na tvml.pl od razu w odtwarzaczu Apple TV; bez pliku ekran filmu z „Odtwórz w YouTube”.
+@MainActor
+private func obejrzyj(_ f: FilmTV, _ otworz: (NakladkaTV) -> Void) {
+    if let plik = f.plik { OdtwarzaczTV.odtworz(plik, tytul: f.tytul) } else { otworz(.film(f)) }
+}
+
 private struct GoraFilmuTV: View {
     let f: FilmTV
     let otworz: (NakladkaTV) -> Void
@@ -287,7 +293,7 @@ private struct GoraFilmuTV: View {
                 Text("NAJNOWSZY FILM").font(CzcionkaTV.os(24, 700)).tracking(2).foregroundStyle(BarwyTV.zloto)
                 Text(f.tytul).font(CzcionkaTV.os(60, 800)).foregroundStyle(Color.white).lineLimit(3).padding(.top, 24)
                 Text(f.kiedy).font(CzcionkaTV.os(30)).foregroundStyle(BarwyTV.slaby).padding(.top, 24)
-                PrzyciskTV(napis: "Obejrzyj", odtworz: true) { otworz(.film(f)) }.padding(.top, 44)
+                PrzyciskTV(napis: "Obejrzyj", odtworz: true) { obejrzyj(f, otworz) }.padding(.top, 44)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ObrazTV(adres: f.miniatura, zapas: f.zapas)
@@ -374,7 +380,7 @@ private struct KartyFilmowTV: View {
     let otworz: (NakladkaTV) -> Void
     var body: some View {
         ForEach(lista) { f in
-            KartaTV(obraz: f.miniatura, zapas: f.zapas, tytul: f.tytul, podpis: f.kiedy, odtworz: true) { otworz(.film(f)) }
+            KartaTV(obraz: f.miniatura, zapas: f.zapas, tytul: f.tytul, podpis: f.kiedy, odtworz: true) { obejrzyj(f, otworz) }
         }
     }
 }

@@ -101,7 +101,7 @@ struct Glowny: View {
         .sheet(isPresented: $m.arkuszPolozenia) { ZgodaPolozeniaWidok() }
         // film z adresu (Trasa.swift: /wideo/…, youtube.com) i zrzut odtwarzacza (-ekran film)
         .fullScreenCover(item: $m.filmDoOtwarcia) { f in
-            if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
+            FilmWOdtwarzaczu(id: f.id, plik: f.plik ?? m.plikFilmu(f.id))
         }
         // okno strony z adresu: formularz Alertu (tvml.pl/#alert)
         .sheet(item: $m.oknoStrony) { s in OknoStrony(strona: s) }

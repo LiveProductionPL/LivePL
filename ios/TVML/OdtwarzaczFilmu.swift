@@ -41,6 +41,20 @@ final class StanFilmu: ObservableObject {
 /// podpowiedzi (rel=0), bez adnotacji (iv_load_policy=3). Logo i tytuł YouTube, które YouTube pokazuje na starcie i przy
 /// pauzie, zostają widoczne: regulamin YouTube API zabrania ich zasłaniania. Stuknięcia łapie nasza warstwa (pasek),
 /// więc nic nie otwiera aplikacji YouTube przypadkiem.
+/// TVML 2.17: film z plikiem na tvml.pl w naszym odtwarzaczu (jak „Tydzień w regionie”, od razu w poziomie),
+/// bez pliku jak dotąd YouTube. [plik] z listy filmów (Magazyn.plikFilmu), nil = YouTube.
+struct FilmWOdtwarzaczu: View {
+    let id: String
+    let plik: URL?
+    var body: some View {
+        if let plik {
+            OdtwarzaczPliku(adres: plik, poziomo: true)
+        } else if let adres = URL(string: "https://www.youtube-nocookie.com/embed/\(id)?playsinline=1&rel=0") {
+            Odtwarzacz(adres: adres)
+        }
+    }
+}
+
 struct Odtwarzacz: View {
     @Environment(\.dismiss) private var zamknij
     @Environment(\.bezAnimacji) private var bezRuchu

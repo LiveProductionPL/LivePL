@@ -80,7 +80,7 @@ struct WideoWidok: View {
         .refreshable { await Task { await m.odswiez(wymus: true) }.value }
         .background(Color(hex: "#070d1a"))
         .fullScreenCover(item: $odtwarzany) { f in
-            if let adres = f.osadzenie { Odtwarzacz(adres: adres) }
+            FilmWOdtwarzaczu(id: f.id, plik: f.plik ?? m.plikFilmu(f.id))
         }
     }
 

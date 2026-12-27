@@ -316,6 +316,9 @@ struct FilmTV: Identifiable, Hashable {
     let miniatura: URL?
     let zapas: URL?
     let data: Date?
+    /// TVML 2.17: plik filmu na tvml.pl (panel „Pliki filmów”, /api/v1/videos „file”): gra w odtwarzaczu Apple TV,
+    /// bez YouTube; nil = jak dotąd ekran filmu z „Odtwórz w YouTube”.
+    let plik: URL?
 
     init?(_ j: SlownikTV) {
         let yt = j.s("youtubeId").isEmpty ? j.s("id") : j.s("youtubeId")
@@ -325,6 +328,7 @@ struct FilmTV: Identifiable, Hashable {
         miniatura = URL(string: "https://i.ytimg.com/vi/\(yt)/maxresdefault.jpg")
         zapas = URL(string: j.s("thumbnail"))
         data = DatyTV.iso(j.s("publishedAt"))
+        plik = j.s("file").hasPrefix("https://") ? URL(string: j.s("file")) : nil
     }
 
     var adres: String { "https://www.youtube.com/watch?v=\(id)" }

@@ -242,7 +242,7 @@ struct ArtykulWidok: View {
         }
         .sheet(isPresented: $komentarze) { KomentarzeWidok(artykul: a) }
         .fullScreenCover(item: Binding(get: { film.map { FilmId(id: $0) } }, set: { film = $0?.id })) { f in
-            Odtwarzacz(adres: URL(string: "https://www.youtube-nocookie.com/embed/\(f.id)?playsinline=1&rel=0")!)
+            FilmWOdtwarzaczu(id: f.id, plik: m.plikFilmu(f.id))
         }
     }
 
