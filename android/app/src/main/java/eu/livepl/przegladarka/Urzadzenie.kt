@@ -299,6 +299,7 @@ class Urzadzenie private constructor(kontekst: Context) {
             when (BuildConfig.APLIKACJA) {
                 "poczta" -> append(" Poczta")
                 "connect" -> append(" Connect")
+                "gry" -> append(" Gry")
             }
             if (BuildConfig.DEBUG) append(" test")
         }

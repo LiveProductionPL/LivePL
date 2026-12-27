@@ -33,8 +33,8 @@ android {
         buildConfigField("boolean", "URZAD_TESTOWY", "false")
     }
 
-    // Trzy aplikacje z tego samego kodu: przeglądarka LivePL, Poczta LivePL (poczta.livepl.eu na cały ekran)
-    // i LivePL Connect (zdalny pulpit connect.livepl.eu na cały ekran).
+    // Cztery aplikacje z tego samego kodu: przeglądarka LivePL, Poczta LivePL (poczta.livepl.eu na cały ekran),
+    // LivePL Connect (zdalny pulpit connect.livepl.eu na cały ekran) i Pracownia Gier (pracowniagier.eu na cały ekran).
     flavorDimensions += "aplikacja"
     productFlavors {
         create("przegladarka") {
@@ -54,6 +54,12 @@ android {
             dimension = "aplikacja"
             applicationId = "eu.livepl.connect"
             buildConfigField("String", "APLIKACJA", "\"connect\"")
+        }
+        // Pracownia Gier (Karol 26.12: „ok eu.livepl.gry tez moze byc”): ten sam identyfikator na iPhonie
+        create("gry") {
+            dimension = "aplikacja"
+            applicationId = "eu.livepl.gry"
+            buildConfigField("String", "APLIKACJA", "\"gry\"")
         }
     }
 
@@ -218,7 +224,7 @@ abstract class ZaufanieLivePL : DefaultTask() {
 androidComponents {
     onVariants { wariant ->
         val nazwa = wariant.name.replaceFirstChar { it.uppercase() }
-        // Poczta LivePL i LivePL Connect: wspólny szablon „jednej strony” (bez tłumacza ML Kit)
+        // Poczta LivePL, LivePL Connect i Pracownia Gier: wspólny szablon „jednej strony” (bez tłumacza ML Kit)
         if (wariant.flavorName != "przegladarka") {
             wariant.sources.java?.addStaticSourceDirectory("src/jednaStrona/java")
             wariant.sources.kotlin?.addStaticSourceDirectory("src/jednaStrona/java")

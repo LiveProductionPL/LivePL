@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- barwy portalu: jasny fiolet tła strony i żółć ikony; portal nie ma trybu nocnego, więc w nocy te same -->
+    <color name="tlo">#F3F0FF</color>
+    <color name="ikona_tlo">#FFCF33</color>
+</resources>

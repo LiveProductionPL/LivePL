@@ -1,13 +1,14 @@
 # LivePL na Androida
 
-Trzy aplikacje w Kotlinie i Jetpack Compose (Material 3) z Android System WebView, czyli silnikiem Chrome,
-z jednego kodu (warianty `przegladarka`, `poczta` i `connect`):
+Cztery aplikacje w Kotlinie i Jetpack Compose (Material 3) z Android System WebView, czyli silnikiem Chrome,
+z jednego kodu (warianty `przegladarka`, `poczta`, `connect` i `gry`):
 
 - **LivePL** (`eu.livepl.przegladarka`): przeglądarka, która wygląda jak „Reżyserka” z LivePL na Windows
   i działa jak [LivePL na iPhone'a](../ios/README.md);
 - **Poczta LivePL** (`eu.livepl.poczta`): firmowa poczta na cały ekran (opis niżej);
 - **LivePL Connect** (`eu.livepl.connect`, ta sama nazwa pod ikoną): zdalny pulpit Live Production na cały ekran
-  (opis niżej).
+  (opis niżej);
+- **Pracownia Gier** (`eu.livepl.gry`): portal gier szkolnych zespołów pracowniagier.eu na cały ekran (opis niżej).
 
 Obok, w osobnym module [tvml](tvml), jest natywne **TVML** (`pl.tvml`):
 serwis informacyjny tvml.pl, jak TVML na iPhonie (opis niżej).
@@ -107,8 +108,27 @@ Osobna aplikacja z tym samym silnikiem: poczta.livepl.eu na cały ekran, bez pas
   na liście ostatnich aplikacji. Android nie ma liczby na ikonie bez powiadomień, więc na ikonie jej nie ma.
 - Systemowy Wstecz zamyka okno poczty, cofa stronę, a na początku historii chowa aplikację.
 
-Ekran aplikacji jednej strony jest wspólny dla Poczty LivePL i LivePL Connect
+Ekran aplikacji jednej strony jest wspólny dla Poczty LivePL, LivePL Connect i Pracowni Gier
 (`app/src/jednaStrona/java/.../JednaStronaActivity.kt`); każda z nich ustawia tylko kolor, adres i zachowania.
+
+## Pracownia Gier
+
+Portal gier tworzonych w zespołach przez uczniów (pracowniagier.eu, dawniej games.egzamin.info.pl) jako osobna
+aplikacja. Karol 26.12.2026: nazwa „Pracownia Gier”, identyfikator `eu.livepl.gry`, wydawca Live Production.
+Gry działają w ramkach strony portalu, a aplikacja dokłada:
+
+- **Ikona:** znak z ikony portalu (`assets/ikona.svg`, granat #151b54 na żółci #ffcf33) jako wektor, z warstwą
+  jednobarwną; „oczy” znaku są dziurami (evenOdd), więc w ikonie motywowej też je widać.
+- **Jasne paski systemu:** portal ma jasne tło #f3f0ff i nie ma trybu nocnego, więc ikony na pasku stanu
+  i nawigacji są ciemne w dzień i w nocy (`jasnaGora` w `JednaStronaActivity`).
+- **Bez odświeżania przeciągnięciem i bez zaznaczania przytrzymaniem**, bo gry same używają przeciągania i dotyku.
+- **Ekran nie gaśnie**, gdy główna strona portalu poprosi o `navigator.wakeLock` (np. w trakcie gry).
+  Prośba z ramki gry nie wystarczy, bo ramki mają sandbox bez własnego adresu.
+- **Logowanie przez Microsoft w aplikacji:** login.microsoftonline.com, login.microsoft.com, login.live.com
+  i account.live.com otwierają się w środku, bo całe logowanie (PKCE i ciasteczko stanu) musi przejść w tym samym
+  WebView. Portal ma dziś adres powrotu na games.egzamin.info.pl, więc ten host też jest dozwolony, dopóki
+  w Entra nie dojdzie adres powrotu na pracowniagier.eu. Inne linki otwiera przeglądarka.
+- Bez aparatu, mikrofonu, lokalizacji i zapisu w Pobranych; zostaje tylko wibracja (`navigator.vibrate`).
 
 ## LivePL Connect
 
@@ -237,7 +257,7 @@ publicznego repozytorium. Każda zmiana w `android/` wysłana na gałąź `andro
      klucz przesyłania, wszystkie procesory;
    - `SHA256SUMS.txt`.
 4. **Wysyłka do Google Play**, tylko gdy opis zmiany zawiera `[play]` (LivePL), `[play-poczta]`
-   (Poczta LivePL), `[play-connect]` (LivePL Connect) albo `[play-tvml]` (TVML) i jest ustawiony klucz konta usługi. AAB trafia do testu wewnętrznego jako szkic, a publikuje
+   (Poczta LivePL), `[play-connect]` (LivePL Connect), `[play-gry]` (Pracownia Gier) albo `[play-tvml]` (TVML) i jest ustawiony klucz konta usługi. AAB trafia do testu wewnętrznego jako szkic, a publikuje
    go człowiek w Play Console.
 
 Numer budowy (`versionCode`) to numer przebiegu workflow, a wersja (`versionName`) jest w

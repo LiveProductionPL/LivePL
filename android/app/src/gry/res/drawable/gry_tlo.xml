@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tło ikony Pracowni Gier: żółć z ikony portalu (assets/ikona.svg) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFCF33" />
+</shape>

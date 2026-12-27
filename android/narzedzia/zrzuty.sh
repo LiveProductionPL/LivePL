@@ -1,6 +1,6 @@
 #!/bin/bash
 # Zrzuty ekranu LivePL z emulatora Androida (na GitHubie albo lokalnie, gdy emulator już działa).
-#   android/narzedzia/zrzuty.sh <APK przeglądarki> <folder na zrzuty> [APK Poczty LivePL] [APK LivePL Connect] [APK TVML]
+#   android/narzedzia/zrzuty.sh <APK przeglądarki> <folder na zrzuty> [APK Poczty LivePL] [APK LivePL Connect] [APK TVML] [APK Pracowni Gier]
 # CZEKAJ=<sekundy> zmienia czas na załadowanie strony (domyślnie 15).
 set -euo pipefail
 
@@ -9,6 +9,7 @@ WYJSCIE="$2"
 APK_POCZTY="${3:-}"
 APK_CONNECT="${4:-}"
 APK_TVML="${5:-}"
+APK_GRY="${6:-}"
 CZEKAJ="${CZEKAJ:-15}"
 mkdir -p "$WYJSCIE"
 
@@ -77,6 +78,15 @@ if [ -n "$APK_CONNECT" ]; then
   echo "aplikacja: $ID_CONNECT"
   zrzutAplikacji "$ID_CONNECT" ConnectActivity 9-connect-dzien no
   zrzutAplikacji "$ID_CONNECT" ConnectActivity 10-connect-noc yes
+fi
+
+# Pracownia Gier: pracowniagier.eu na cały ekran (portal nie ma trybu nocnego, więc w nocy sprawdzamy jasne paski)
+if [ -n "$APK_GRY" ]; then
+  adb install -r "$APK_GRY"
+  ID_GRY=$(adb shell pm list packages eu.livepl.gry | sed 's/^package://' | tr -d '\r' | head -1)
+  echo "aplikacja: $ID_GRY"
+  zrzutAplikacji "$ID_GRY" GryActivity 11-gry-dzien no
+  zrzutAplikacji "$ID_GRY" GryActivity 12-gry-noc yes
 fi
 
 # TVML: natywna aplikacja tvml.pl (osobny moduł android/tvml); ekrany i wersje wyglądu z argumentów

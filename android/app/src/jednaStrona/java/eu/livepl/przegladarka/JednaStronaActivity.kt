@@ -60,6 +60,9 @@ abstract class JednaStronaActivity : AktywnoscLivePL() {
     /** Kolor góry strony (pod paskiem stanu), w dzień i w nocy ten sam. */
     protected abstract val kolorGory: Long
 
+    /** Jasna góra strony (Pracownia Gier), więc ciemne ikony na pasku stanu i nawigacji. Poczta i Connect mają ciemną. */
+    protected open val jasnaGora: Boolean = false
+
     /** Jedyne hosty, które otwierają się w aplikacji. */
     protected abstract val dozwoloneHosty: Set<String>
 
@@ -84,14 +87,22 @@ abstract class JednaStronaActivity : AktywnoscLivePL() {
         super.onCreate(savedInstanceState)
 
         val nocTeraz = noc
-        // góra strony jest ciemna w dzień i w nocy, więc jasne ikony na pasku stanu
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(
-                Color.argb(0xe6, 0xff, 0xff, 0xff),
-                Color.argb(0x80, 0x1b, 0x1b, 0x1b),
-            ) { nocTeraz },
-        )
+        if (jasnaGora) {
+            // strona jest jasna w dzień i w nocy (portal nie ma trybu nocnego), więc ciemne ikony na obu paskach
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.light(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)),
+            )
+        } else {
+            // góra strony jest ciemna w dzień i w nocy, więc jasne ikony na pasku stanu
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.auto(
+                    Color.argb(0xe6, 0xff, 0xff, 0xff),
+                    Color.argb(0x80, 0x1b, 0x1b, 0x1b),
+                ) { nocTeraz },
+            )
+        }
         val gora = KolorCompose(kolorGory)
         val licznik = licznikWTytule
         setContent {

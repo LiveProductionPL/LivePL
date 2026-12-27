@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- pod ikoną i w Sklepie ta sama nazwa co portal (Karol 26.12: „Pracownia Gier taka nazwa bedzie”) -->
+    <string name="app_name">Pracownia Gier</string>
+</resources>

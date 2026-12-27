@@ -1,7 +1,7 @@
 # LivePL na Androida: budowa APK, zrzuty z emulatora i (gdy są sekrety) podpisane wydanie.
-# Trzy aplikacje z tego samego kodu (android/app): przeglądarka LivePL, Poczta LivePL i LivePL Connect,
+# Cztery aplikacje z tego samego kodu (android/app): przeglądarka LivePL, Poczta LivePL, LivePL Connect i Pracownia Gier,
 # a obok natywne TVML (android/tvml). Podpisane APK i AAB powstają tylko wtedy, gdy w GitHubie są sekrety klucza;
-# z [play], [play-poczta], [play-connect] albo [play-tvml] w opisie zmiany AAB trafia też do Google Play
+# z [play], [play-poczta], [play-connect], [play-gry] albo [play-tvml] w opisie zmiany AAB trafia też do Google Play
 # jako szkic testu wewnętrznego (android/README.md).
 name: LivePL Android
 
@@ -41,9 +41,9 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Debug APK (przeglądarka, Poczta, Connect, TVML) i lint
+      - name: Debug APK (przeglądarka, Poczta, Connect, Pracownia Gier, TVML) i lint
         working-directory: android
-        run: bash ./gradlew assembleDebug lintPrzegladarkaDebug lintPocztaDebug lintConnectDebug :tvml:lintDebug --console=plain
+        run: bash ./gradlew assembleDebug lintPrzegladarkaDebug lintPocztaDebug lintConnectDebug lintGryDebug :tvml:lintDebug --console=plain
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -80,7 +80,7 @@ jobs:
           disable-animations: true
           # -gpu guest: ze swiftshader_indirect emulator GitHuba padał ok. 10 s po starcie TVML (budowy 31–33; tvml-24.yml, przebieg 46201401919)
           emulator-options: -no-window -gpu guest -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: CZEKAJ=20 bash android/narzedzia/zrzuty.sh android/app/build/outputs/apk/przegladarka/debug/app-przegladarka-debug.apk zrzuty android/app/build/outputs/apk/poczta/debug/app-poczta-debug.apk android/app/build/outputs/apk/connect/debug/app-connect-debug.apk android/tvml/build/outputs/apk/debug/tvml-debug.apk
+          script: CZEKAJ=20 bash android/narzedzia/zrzuty.sh android/app/build/outputs/apk/przegladarka/debug/app-przegladarka-debug.apk zrzuty android/app/build/outputs/apk/poczta/debug/app-poczta-debug.apk android/app/build/outputs/apk/connect/debug/app-connect-debug.apk android/tvml/build/outputs/apk/debug/tvml-debug.apk android/app/build/outputs/apk/gry/debug/app-gry-debug.apk
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -138,7 +138,7 @@ jobs:
           export LIVEPL_KLUCZ_HASLO="$ANDROID_KLUCZ_HASLO"
           export LIVEPL_KLUCZ_ALIAS="${ANDROID_KLUCZ_ALIAS:-livepl}"
           printf '%s' "$ANDROID_KLUCZ" | base64 --decode > "$LIVEPL_KLUCZ_PLIK"
-          bash ./gradlew assemblePrzegladarkaRelease assemblePocztaRelease assembleConnectRelease -Plivepl.tylkoTelefony --console=plain
+          bash ./gradlew assemblePrzegladarkaRelease assemblePocztaRelease assembleConnectRelease assembleGryRelease -Plivepl.tylkoTelefony --console=plain
           rm -f "$LIVEPL_KLUCZ_PLIK"
           # TVML ma osobny klucz aplikacji; bez jego sekretów nie ma APK TVML
           if [ -n "$ANDROID_KLUCZ_TVML" ] && [ -n "$ANDROID_KLUCZ_TVML_HASLO" ]; then
@@ -170,7 +170,7 @@ jobs:
               printf '%s' "$ANDROID_KLUCZ_TVML" | base64 --decode > "$TVML_KLUCZ_PLIK"
             fi
           fi
-          ZADANIA="bundlePrzegladarkaRelease bundlePocztaRelease bundleConnectRelease"
+          ZADANIA="bundlePrzegladarkaRelease bundlePocztaRelease bundleConnectRelease bundleGryRelease"
           [ -n "${TVML_KLUCZ_PLIK:-}" ] && ZADANIA="$ZADANIA :tvml:bundleRelease"
           bash ./gradlew $ZADANIA --console=plain
           rm -f "$LIVEPL_KLUCZ_PLIK" "$RUNNER_TEMP/tvml-aab.keystore"
@@ -182,7 +182,7 @@ jobs:
           WYJSCIE=android/app/build/outputs
           N=${{ github.run_number }}
           mkdir -p wydanie
-          for a in przegladarka:LivePL poczta:Poczta-LivePL connect:LivePL-Connect; do
+          for a in przegladarka:LivePL poczta:Poczta-LivePL connect:LivePL-Connect gry:Pracownia-Gier; do
             WARIANT=${a%%:*}
             NAZWA=${a#*:}
             "$APKSIGNER" verify --verbose --print-certs "$WYJSCIE/apk/$WARIANT/release/app-$WARIANT-release.apk" | grep -E "Verified|SHA-256 digest|DN"
@@ -260,9 +260,9 @@ jobs:
   play:
     name: Wysyłka do Google Play (test wewnętrzny)
     needs: [wydanie, start]
-    # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-tvml] TVML
-    # (każda aplikacja musi już istnieć w Play Console)
-    if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-tvml]')
+    # [play] wysyła LivePL, [play-poczta] Pocztę LivePL, [play-connect] LivePL Connect, [play-gry] Pracownię Gier, [play-tvml] TVML
+    # (każda aplikacja musi już istnieć w Play Console, a pierwszy AAB nowej aplikacji Google przyjmuje tylko ręcznie w Play Console)
+    if: contains(github.event.head_commit.message, '[play]') || contains(github.event.head_commit.message, '[play-poczta]') || contains(github.event.head_commit.message, '[play-connect]') || contains(github.event.head_commit.message, '[play-gry]') || contains(github.event.head_commit.message, '[play-tvml]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -305,6 +305,15 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_KONTO_USLUGI }}
           packageName: eu.livepl.connect
           releaseFiles: wydanie/LivePL-Connect-${{ github.run_number }}.aab
+          track: internal
+          status: draft
+
+      - uses: r0adkll/upload-google-play@v1
+        if: contains(github.event.head_commit.message, '[play-gry]')
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_KONTO_USLUGI }}
+          packageName: eu.livepl.gry
+          releaseFiles: wydanie/Pracownia-Gier-${{ github.run_number }}.aab
           track: internal
           status: draft
 
