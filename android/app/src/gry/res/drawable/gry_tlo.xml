@@ -1,5 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tło ikony Pracowni Gier: żółć z ikony portalu (assets/ikona.svg) -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFCF33" />
-</shape>
+<!-- tło ikony Pracowni Gier (logo A8 z Figmy): gradient #5B2EFF → #FF5FA2 od lewego górnego do prawego dolnego rogu.
+     Plótno 768 = 512 · 108/72, więc widoczne 72 dp to cały kwadrat 512 z Figmy (128…640). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path android:pathData="M0 0H768V768H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="128"
+                android:startY="128"
+                android:endX="640"
+                android:endY="640"
+                android:startColor="#FF5B2EFF"
+                android:endColor="#FFFF5FA2" />
+        </aapt:attr>
+    </path>
+</vector>

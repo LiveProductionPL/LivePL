@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ikona Pracowni Gier, warstwa jednobarwna do ikon motywowych: znak z assets/ikona.svg portalu (siatka 120).
-     Znak ma ok. 58 dp szerokości, czyli mieści się w bezpiecznym polu 66 dp ikony adaptacyjnej 108 dp. -->
+<!-- ikona Pracowni Gier, warstwa jednobarwna do ikon motywowych: przód litery P z logo A8 z wyciętym trójkątem „graj”. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group
-        android:scaleX="0.5625"
-        android:scaleY="0.5625"
-        android:translateX="20.25"
-        android:translateY="23.0625">
-        <path
-            android:fillColor="#FF000000"
-            android:fillType="evenOdd"
-            android:pathData="M24 23h72v8h-72zM16 31h88v8h-88zM8 39h104v8h-104zM8 47h104v8h-104zM8 55h104v8h-104zM8 63h32v8h-32zM80 63h32v8h-32zM8 71h24v8h-24zM88 71h24v8h-24zM16 79h16v8h-16zM88 79h16v8h-16zM32 39h8v8h-8zM24 47h8v8h-8zM32 47h8v8h-8zM40 47h8v8h-8zM32 55h8v8h-8zM72 47h8v8h-8zM88 47h8v8h-8z" />
-    </group>
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M257 238L393 238C452 238 491 278 491 334C491 390 452 430 393 430L339 430L339 510L257 510ZM345 288L425 334L345 380Z" />
 </vector>
