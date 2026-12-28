@@ -107,6 +107,7 @@ repozytorium. Każda zmiana w `ios/` wysłana na gałąź `ios` przechodzi przez
    do pobrania jako artefakt `zrzuty-N`;
 3. **zrzuty do App Store**, tylko gdy opis zmiany zawiera `[zrzuty-sklep]`: iPhone 6,9″ i iPad 13″ równolegle,
    w osobnych zadaniach (pierwszy rozruch symulatora trwa kilkanaście minut), artefakty `sklep-N-iphone-69` i `sklep-N-ipad-13`.
+   `[zrzuty-sklep: Gry]` (albo kilka nazw po przecinku) robi zrzuty tylko tych aplikacji.
    Do App Store Connect wgrywa je `node ios/narzedzia/sklep-zrzuty.mjs <AuthKey Admin> <Issuer ID> <folder> [tvml- …]`
    (w folderze podfoldery `iphone-69` i `ipad-13`; z przedrostkiem tylko ta aplikacja);
 4. **TestFlight**, tylko gdy opis zmiany zawiera `[testflight]`: archiwum Release, podpis i wysyłka do App Store Connect. `[testflight: TVML]` (albo kilka nazw po przecinku: LivePL, Poczta, Connect, Gry, TVML) wysyła tylko te aplikacje.

@@ -32,7 +32,7 @@ final class MostGier: NSObject, ObservableObject, WKScriptMessageHandler {
         kontroler.addUserScript(WKUserScript(source: Self.skrypt, injectionTime: .atDocumentStart,
                                              forMainFrameOnly: true, in: .page))
         // przytrzymanie palca w grze nie zaznacza tekstu i nie otwiera menu (także w ramkach gier);
-        // pola do pisania (kod, opisy, czat z asystentem) działają jak zwykle
+        // pola do pisania (kod, opisy, czat z asystentem) działają jak zwykle; bez odnośników do Google Play
         kontroler.addUserScript(WKUserScript(source: Self.bezZaznaczania, injectionTime: .atDocumentEnd,
                                              forMainFrameOnly: false, in: .page))
         kontroler.add(self, contentWorld: .page, name: "pracowniaGier")
@@ -102,7 +102,10 @@ final class MostGier: NSObject, ObservableObject, WKScriptMessageHandler {
     (() => {
       const styl = document.createElement('style');
       styl.textContent = 'html { -webkit-user-select: none; -webkit-touch-callout: none; }' +
-        ' input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-select: text; -webkit-touch-callout: default; }';
+        ' input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-select: text; -webkit-touch-callout: default; }' +
+        // portal zachęca do aplikacji na Androida (pas „Aplikacja na Androida”, link w stopce); w aplikacji na iPhonie
+        // to zbędne, a App Store nie przyjmuje aplikacji z odnośnikami do innych sklepów (wytyczna 2.3.10)
+        ' .pas-aplikacja, a[href*="play.google.com"] { display: none !important; }';
       (document.head || document.documentElement).appendChild(styl);
     })();
     """#

@@ -16,7 +16,7 @@ const [plikKlucza, issuerId] = process.argv.slice(2);
 const tylkoSprawdz = process.argv.includes('--sprawdz');
 const tylko = process.argv.includes('--tylko') ? process.argv[process.argv.indexOf('--tylko') + 1] : null;
 // notatka dla App Review według bundle id
-const NOTATKI = { 'eu.livepl.przegladarka': 'notatkaLivePL', 'eu.livepl.poczta': 'notatkaPoczta', 'eu.livepl.connect': 'notatkaConnect', 'com.LiveProduction.TVML': 'notatkaTVML' };
+const NOTATKI = { 'eu.livepl.przegladarka': 'notatkaLivePL', 'eu.livepl.poczta': 'notatkaPoczta', 'eu.livepl.connect': 'notatkaConnect', 'com.LiveProduction.TVML': 'notatkaTVML', 'eu.livepl.gry': 'notatkaGry' };
 if (!plikKlucza || !issuerId) { console.error('Użycie: node ios/narzedzia/sklep-metadane.mjs <AuthKey_XXXX.p8> <Issuer ID> [--sprawdz]'); process.exit(2); }
 const keyId = path.basename(plikKlucza).replace(/^AuthKey_/, '').replace(/\.p8$/, '');
 const kluczApi = fs.readFileSync(plikKlucza, 'utf8');

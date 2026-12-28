@@ -84,6 +84,13 @@ struct GryGlowny: View {
         p.dostosujKonfiguracje = { [most] konfiguracja in most.podlacz(konfiguracja) }
         guard p.karta(programu: Self.program.id) == nil else { return }
         p.otworz(Self.program)
+        // zrzuty ekranu (zrzuty.sh, zrzuty-sklep.sh): „-otworz /galeria” albo pełny adres portalu otwiera tę stronę
+        if let otworz = UserDefaults.standard.string(forKey: "otworz"),
+           let url = URL(string: otworz, relativeTo: URL(string: Self.program.adres))?.absoluteURL,
+           url.scheme == "https", MostGier.hostyPortalu.contains(url.host?.lowercased() ?? ""),
+           let gry = p.karta(programu: Self.program.id) {
+            gry.laduj(url)
+        }
     }
 }
 

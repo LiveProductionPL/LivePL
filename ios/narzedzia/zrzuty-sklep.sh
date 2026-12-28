@@ -1,7 +1,8 @@
 #!/bin/bash
 # Zrzuty do App Store w wymaganych rozmiarach: iPhone 6,9" (1320×2868) i iPad 13" (2064×2752).
-#   ios/narzedzia/zrzuty-sklep.sh <LivePL.app> <Poczta.app> <folder> [Connect.app] [TVML.app]
+#   ios/narzedzia/zrzuty-sklep.sh <LivePL.app> <Poczta.app> <folder> [Connect.app] [TVML.app] [Gry.app]
 # Na Macach GitHuba, gdy opis zmiany zawiera [zrzuty-sklep]. Wgrywa je ios/narzedzia/sklep-zrzuty.mjs.
+# TYLKO=Gry (albo kilka nazw po przecinku: LivePL, Poczta, Connect, TVML, Gry): tylko zrzuty tych aplikacji.
 set -euo pipefail
 
 LIVEPL="$1"
@@ -9,6 +10,7 @@ POCZTA="$2"
 WYJSCIE="$3"
 CONNECT="${4:-}"
 TVML="${5:-}"
+GRY="${6:-}"
 mkdir -p "$WYJSCIE"
 # polski telefon: język, format daty i 24 h, godziny w aplikacjach jak w Lesznie (Mac GitHuba ma UTC)
 export SIMCTL_CHILD_TZ=Europe/Warsaw
@@ -31,6 +33,11 @@ print(t[-1]['identifier'] if t else '')
 " "$1"
 }
 
+# czy robić zrzuty tej aplikacji (TYLKO pusty = wszystkie)
+chce() {
+  [ -z "${TYLKO:-}" ] || printf ',%s,' "$TYLKO" | grep -qi ",$1,"
+}
+
 zrob() {
   local nazwa="$1" wzorTypu="$2" katalog="$WYJSCIE/$1"
   local TYP UDID
@@ -48,10 +55,11 @@ zrob() {
   xcrun simctl bootstatus "$UDID" -b
   xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
     --cellularMode active --cellularBars 4 --wifiBars 3 || true
-  xcrun simctl install "$UDID" "$LIVEPL"
-  xcrun simctl install "$UDID" "$POCZTA"
-  if [ -n "$CONNECT" ]; then xcrun simctl install "$UDID" "$CONNECT"; fi
-  if [ -n "$TVML" ]; then xcrun simctl install "$UDID" "$TVML"; fi
+  if chce LivePL; then xcrun simctl install "$UDID" "$LIVEPL"; fi
+  if chce Poczta; then xcrun simctl install "$UDID" "$POCZTA"; fi
+  if [ -n "$CONNECT" ] && chce Connect; then xcrun simctl install "$UDID" "$CONNECT"; fi
+  if [ -n "$TVML" ] && chce TVML; then xcrun simctl install "$UDID" "$TVML"; fi
+  if [ -n "$GRY" ] && chce Gry; then xcrun simctl install "$UDID" "$GRY"; fi
 
   ujecie() {
     local plik="$1" id="$2" wyglad="$3"
@@ -64,19 +72,23 @@ zrob() {
     echo "zrzut $nazwa: $plik"
   }
 
-  ujecie livepl-1-start eu.livepl.przegladarka light
-  ujecie livepl-3-liveproduction eu.livepl.przegladarka light -otworz liveproduction
-  ujecie livepl-4-start-noc eu.livepl.przegladarka dark
-  ujecie livepl-5-poczta eu.livepl.przegladarka light -otworz poczta
-  xcrun simctl terminate "$UDID" eu.livepl.przegladarka 2>/dev/null || true
-  ujecie poczta-1-dzien eu.livepl.poczta light
-  ujecie poczta-2-noc eu.livepl.poczta dark
-  if [ -n "$CONNECT" ]; then
+  if chce LivePL; then
+    ujecie livepl-1-start eu.livepl.przegladarka light
+    ujecie livepl-3-liveproduction eu.livepl.przegladarka light -otworz liveproduction
+    ujecie livepl-4-start-noc eu.livepl.przegladarka dark
+    ujecie livepl-5-poczta eu.livepl.przegladarka light -otworz poczta
+    xcrun simctl terminate "$UDID" eu.livepl.przegladarka 2>/dev/null || true
+  fi
+  if chce Poczta; then
+    ujecie poczta-1-dzien eu.livepl.poczta light
+    ujecie poczta-2-noc eu.livepl.poczta dark
+  fi
+  if [ -n "$CONNECT" ] && chce Connect; then
     xcrun simctl terminate "$UDID" eu.livepl.poczta 2>/dev/null || true
     ujecie connect-1-dzien eu.livepl.connect light
     ujecie connect-2-noc eu.livepl.connect dark
   fi
-  if [ -n "$TVML" ]; then
+  if [ -n "$TVML" ] && chce TVML; then
     # TVML pobiera wiadomości, pogodę i wygląd z tvml.pl (wersja z panelu); zakladka2 to druga zakładka z panelu (np. Sport)
     xcrun simctl terminate "$UDID" eu.livepl.connect 2>/dev/null || true
     ujecie tvml-1-start com.LiveProduction.TVML light
@@ -85,6 +97,14 @@ zrob() {
     ujecie tvml-4-zakladka com.LiveProduction.TVML light -ekran zakladka2
     ujecie tvml-5-noc com.LiveProduction.TVML dark
     ujecie tvml-6-wideo com.LiveProduction.TVML dark -ekran wideo
+  fi
+  if [ -n "$GRY" ] && chce Gry; then
+    # Pracownia Gier: portal pracowniagier.eu bez logowania (baza gier, galeria, gra, instrukcja), tylko jasny
+    xcrun simctl terminate "$UDID" com.LiveProduction.TVML 2>/dev/null || true
+    ujecie gry-1-start eu.livepl.gry light
+    ujecie gry-2-galeria eu.livepl.gry light -otworz /galeria
+    ujecie gry-3-gra eu.livepl.gry light -otworz /gra/28
+    ujecie gry-4-instrukcja eu.livepl.gry light -otworz /instrukcja
   fi
 
   xcrun simctl shutdown "$UDID" || true

@@ -387,8 +387,8 @@ final class Karta: NSObject, ObservableObject, Identifiable, WKNavigationDelegat
 
     /// Aparat i mikrofon dla strony. Bez opisu zgody w Info.plist iOS zamknąłby aplikację, więc Pracownia Gier
     /// (bezAparatu) od razu odmawia; pozostałe aplikacje pytają jak Safari.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
         przegladarka?.bezAparatu == true ? .deny : .prompt
     }
 

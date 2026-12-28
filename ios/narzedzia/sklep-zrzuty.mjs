@@ -4,7 +4,7 @@
 //   node ios/narzedzia/sklep-zrzuty.mjs <AuthKey klucza Admin> <Issuer ID> <folder ze zrzutami> [przedrostek …]
 //
 // W folderze: iphone-69/*.png (1320×2868) i ipad-13/*.png (2064×2752); pliki livepl-* idą do LivePL, poczta-* do Poczty LivePL,
-// connect-* do LivePL Connect, tvml-* do TVML. Aplikację bez zrzutów w folderze pomija (jej zrzuty w App Store zostają).
+// connect-* do LivePL Connect, tvml-* do TVML, gry-* do Pracowni Gier. Aplikację bez zrzutów w folderze pomija (jej zrzuty w App Store zostają).
 // Z przedrostkami (np. tvml-) wgrywa tylko te aplikacje.
 
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ async function api(metoda, sciezka, cialo) {
   return j;
 }
 
-const APLIKACJE = { 'eu.livepl.przegladarka': 'livepl-', 'eu.livepl.poczta': 'poczta-', 'eu.livepl.connect': 'connect-', 'com.LiveProduction.TVML': 'tvml-' };
+const APLIKACJE = { 'eu.livepl.przegladarka': 'livepl-', 'eu.livepl.poczta': 'poczta-', 'eu.livepl.connect': 'connect-', 'com.LiveProduction.TVML': 'tvml-', 'eu.livepl.gry': 'gry-' };
 const URZADZENIA = { 'iphone-69': 'APP_IPHONE_67', 'ipad-13': 'APP_IPAD_PRO_3GEN_129' };
 // rodzaj ekranu w App Store Connect według rozmiaru pliku (symulator nie zawsze jest najnowszym modelem);
 // Apple przyjmuje iPhone 6,9″ albo 6,5″ jako wymagany zestaw

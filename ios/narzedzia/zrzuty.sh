@@ -173,6 +173,8 @@ if [ -n "${6:-}" ] && [ -d "$6" ]; then
   xcrun simctl install "$UDID" "$6"
   zrzut 14-gry-dzien light
   zrzut 15-gry-noc dark
+  zrzut 16-gry-galeria light -otworz /galeria
+  zrzut 17-gry-gra light -otworz /gra/28
 fi
 
 # dziennik aplikacji z ostatnich minut (błędy WebKit, SwiftUI)

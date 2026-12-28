@@ -115,7 +115,7 @@ jobs:
   # trwa kilkanaście minut, więc razem z resztą nie mieściły się w limicie. TestFlight na nie nie czeka.
   sklep:
     name: Zrzuty do App Store (${{ matrix.urzadzenie }})
-    if: contains(github.event.head_commit.message, '[zrzuty-sklep]')
+    if: contains(github.event.head_commit.message, '[zrzuty-sklep]') || contains(github.event.head_commit.message, '[zrzuty-sklep:')
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
@@ -138,16 +138,20 @@ jobs:
       - name: Budowa na symulator
         run: |
           set -o pipefail
-          for SCHEMAT in LivePL Poczta Connect TVML; do
+          for SCHEMAT in LivePL Poczta Connect Gry TVML; do
             xcodebuild -project ios/LivePL.xcodeproj -scheme "$SCHEMAT" -configuration Debug \
               -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
               -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
           done
 
       - name: Zrzuty (${{ matrix.urzadzenie }})
+        env:
+          OPIS_ZMIANY: ${{ github.event.head_commit.message }}
         run: |
           P=build/Build/Products/Debug-iphonesimulator
-          URZADZENIE=${{ matrix.urzadzenie }} bash ios/narzedzia/zrzuty-sklep.sh $P/LivePL.app $P/Poczta.app sklep $P/Connect.app $P/TVML.app
+          # [zrzuty-sklep: Gry] = tylko zrzuty tej aplikacji (krócej); samo [zrzuty-sklep] = wszystkie
+          TYLKO=$(printf '%s' "$OPIS_ZMIANY" | sed -E -n 's/.*\[zrzuty-sklep: *([^]]*)\].*/\1/p' | head -1 | tr -d ' ')
+          TYLKO="$TYLKO" URZADZENIE=${{ matrix.urzadzenie }} bash ios/narzedzia/zrzuty-sklep.sh $P/LivePL.app $P/Poczta.app sklep $P/Connect.app $P/TVML.app $P/Gry.app
 
       - uses: actions/upload-artifact@v4
         with:
