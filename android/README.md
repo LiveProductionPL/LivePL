@@ -186,8 +186,10 @@ wersja 2.0 jak na iPhonie i w API (`minAppVersion.android`). Kod: [tvml/src/main
   pogoda, szukaj, pasek życzeń z odliczaniem, śnieg albo iskry, przewijany pasek „NA ŻYWO”.
 - **Artykuł:** „Wróć”, rozmiar tekstu (trzy), udostępnianie, pasek postępu czytania; „Odsłuchaj” czyta polskim
   głosem telefonu (silnik mowy Androida), „Zapisz” i „Komentarze” po prawej, tagi na końcu. Filmy z treści
-  i z kanału grają w aplikacji (youtube-nocookie na stronie osadzającej z adresem tvml.pl i z parametrem `origin`,
-  bo bez strony osadzającej YouTube pokazuje „Błąd 153”), z pełnym ekranem i „Otwórz w YouTube”.
+  i z kanału grają w aplikacji. Od 2.17 film, który ma plik na tvml.pl (`file` w `/api/v1/videos`, MP4 z panelu
+  „Pliki filmów”), gra w naszym odtwarzaczu, jak „Tydzień w regionie” (Karol 27.12). Film bez pliku gra
+  przez YouTube (youtube-nocookie na stronie osadzającej z adresem tvml.pl i z parametrem `origin`, bo bez strony
+  osadzającej YouTube pokazuje „Błąd 153”), z pełnym ekranem i „Otwórz w YouTube”.
 - **Pogoda:** sceny ze strony tvml.pl przeniesione 1:1 z `weather-effects.js` (19 scen: jesienny las, jezioro,
   aleja z latarniami, zimowa osada, szczyty, świąteczna zima, Sylwester, Wielkanoc, Ratusz 11 Listopada, ognisko
   powstańcze, Andrzejki, sześć scen Ratusza od Zimy do Nowego Roku, plaża, morze) z nakładką pogody z
