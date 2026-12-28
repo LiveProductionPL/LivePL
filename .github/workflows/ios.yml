@@ -163,7 +163,7 @@ jobs:
           path: sklep/
           retention-days: 30
 
-  # TVML 2.15 na Apple TV (cel TVMLTV): budowa na symulator tvOS i zrzuty ekranu; z [tv-testflight] także archiwum tvOS
+  # TVML na Apple TV (cel TVMLTV): budowa na symulator tvOS i zrzuty ekranu; z [tv-testflight] także archiwum tvOS
   # i wysyłka do App Store Connect (ten sam rekord co TVML na iPhone'a, platforma tvOS). Profil „TVML tvOS App Store”
   # bierze albo tworzy narzedzia/profil-tvos.mjs kluczem API.
   appletv:
