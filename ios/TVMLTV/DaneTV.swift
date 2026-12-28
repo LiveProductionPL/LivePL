@@ -40,7 +40,7 @@ enum SiecTV {
 
     /// Własny agent, jak w telefonie: tvml.pl liczy odsłony aplikacji osobno.
     static let agent: String = {
-        let wersja = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.15"
+        let wersja = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.17"
         let v = ProcessInfo.processInfo.operatingSystemVersion
         return "TVMLApp/\(wersja) (tvOS \(v.majorVersion).\(v.minorVersion))"
     }()

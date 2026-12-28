@@ -82,6 +82,8 @@ const teksty = {
   description: TV.description, keywords: TVML.keywords, promotionalText: TV.promotionalText,
   supportUrl: TVML.supportUrl || META.wspolne.supportUrl, marketingUrl: TVML.marketingUrl || META.wspolne.marketingUrl,
 };
+// „Co nowego” tylko przy aktualizacji: Apple wymaga go, gdy na Apple TV jest już wydana wersja, a w pierwszej go nie przyjmuje
+if (TV.whatsNew && wersjeTv.some((v) => v.attributes.appStoreState === 'READY_FOR_SALE')) teksty.whatsNew = TV.whatsNew;
 let lok = (await api('GET', `/v1/appStoreVersions/${wersja.id}/appStoreVersionLocalizations`)).data.find((l) => l.attributes.locale.startsWith('pl'));
 if (!lok) {
   lok = (await api('POST', '/v1/appStoreVersionLocalizations', { data: { type: 'appStoreVersionLocalizations', attributes: { locale: 'pl', ...teksty },
