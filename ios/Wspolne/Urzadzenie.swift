@@ -254,13 +254,15 @@ final class Urzadzenie: ObservableObject {
         return String(kod.prefix(3)) + "-" + String(kod.suffix(3))
     }
 
-    /// np. „iPhone-K7F2QX”, a w Poczcie LivePL „iPhone-K7F2QX Poczta” i w LivePL Connect „iPhone-K7F2QX Connect”
+    /// np. „iPhone-K7F2QX”, a w Poczcie LivePL „iPhone-K7F2QX Poczta”, w LivePL Connect „iPhone-K7F2QX Connect”
+    /// i w Pracowni Gier „iPhone-K7F2QX Gry”
     /// (każda aplikacja ma własny klucz).
     private static func nazwa(kod: String) -> String {
         let aplikacja: String
         switch Bundle.main.bundleIdentifier {
         case "eu.livepl.poczta": aplikacja = " Poczta"
         case "eu.livepl.connect": aplikacja = " Connect"
+        case "eu.livepl.gry": aplikacja = " Gry"
         default: aplikacja = ""
         }
         return "\(UIDevice.current.model)-\(kod.replacingOccurrences(of: "-", with: ""))\(aplikacja)"

@@ -1,4 +1,4 @@
-# Projekt Xcode trzech aplikacji na iPhone'a i iPada: przeglądarki LivePL, Poczty LivePL i LivePL Connect.
+# Projekt Xcode aplikacji na iPhone'a i iPada: przeglądarki LivePL, Poczty LivePL, LivePL Connect, Pracowni Gier i TVML.
 # Wspólny kod (karty, WKWebView, certyfikaty LivePL, tłumacz) jest w folderze Wspolne.
 # Plik .xcodeproj nie leży w repozytorium: tworzy go XcodeGen (`xcodegen generate` w tym folderze),
 # na Macach GitHuba robi to .github/workflows/ios.yml.
@@ -208,6 +208,59 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: eu.livepl.connect
         PRODUCT_NAME: Connect
 
+  # Pracownia Gier (Karol 26.12: „ok eu.livepl.gry tez moze byc”): portal pracowniagier.eu na cały ekran,
+  # jak aplikacja na Androidzie. Własna aplikacja Live Production, odbiorcy od 16 lat.
+  Gry:
+    type: application
+    platform: iOS
+    sources:
+      - path: Gry
+      - path: Wspolne
+      - path: ../programy.json
+        buildPhase: resources
+      - path: ../assets/ca/livepl-root-ca-r1.crt
+        buildPhase: resources
+      - path: ../assets/ca/domeny.json
+        buildPhase: resources
+      - path: ../assets/ca/posrednie/livepl-ca-1.crt
+        buildPhase: resources
+    info:
+      path: Wsparcie/Gry-Info.plist
+      properties:
+        CFBundleDisplayName: Pracownia Gier
+        CFBundleName: Pracownia Gier
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: pl
+        # komunikaty silnika (błąd strony, okna) po angielsku z Wspolne/Jezyk.swift, gdy telefon nie jest po polsku
+        CFBundleLocalizations: [pl, en]
+        LSRequiresIPhoneOS: true
+        LSApplicationCategoryType: public.app-category.education
+        # tylko HTTPS z WebKit, czyli standardowe szyfrowanie systemu: zwolnione z deklaracji eksportowej
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: TloStartu
+          UIImageName: LogoGry
+          UIImageRespectsSafeAreaInsets: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIStatusBarStyle: UIStatusBarStyleDarkContent
+        # gry bywają w poziomie
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.livepl.gry
+        PRODUCT_NAME: Gry
+        MARKETING_VERSION: "1.0"
+
   # TVML 2.0: serwis informacyjny tvml.pl, natywnie (SwiftUI), w tym samym wpisie App Store co TVML z 2019.
   # Wszystko, co pokazuje, ustawia redakcja w panelu tvml.pl (API /api/v1, do tego czasu stare akcje tvml-db.php).
   # Bez kodu z Wspolne: to nie przeglądarka i nie rejestruje urządzeń czytelników w urzędzie LivePL.
@@ -310,6 +363,14 @@ schemes:
     build:
       targets:
         Connect: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  Gry:
+    build:
+      targets:
+        Gry: all
     run:
       config: Debug
     archive:

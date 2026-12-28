@@ -1,6 +1,6 @@
-# LivePL, Poczta LivePL, LivePL Connect i TVML na iPhone'a i iPada
+# LivePL, Poczta LivePL, LivePL Connect, Pracownia Gier i TVML na iPhone'a i iPada
 
-Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym kodem w [Wspolne](Wspolne):
+Pięć aplikacji z jednego projektu ([project.yml](project.yml)), ze wspólnym kodem w [Wspolne](Wspolne):
 
 - **LivePL** (`eu.livepl.przegladarka`, folder [LivePL](LivePL)) to przeglądarka z ekranem Start, kartami i menu.
 - **Poczta LivePL** (`eu.livepl.poczta`, folder [Poczta](Poczta)) to sama poczta.livepl.eu na cały ekran.
@@ -15,6 +15,16 @@ Cztery aplikacje z jednego projektu ([project.yml](project.yml)), ze wspólnym k
     blokadę wygaszania ekranu w trakcie sesji (`navigator.wakeLock`), wibrację przy przytrzymaniu (`navigator.vibrate`)
     i pełny ekran (`requestFullscreen`, chowa pasek stanu i kreskę na dole). Strona na serwerze się nie zmienia.
   - Rejestruje się w urzędzie osobno („iPhone-… Connect”).
+- **Pracownia Gier** (`eu.livepl.gry`, folder [Gry](Gry)) to portal pracowniagier.eu na cały ekran, jak aplikacja na Androidzie.
+  Własna aplikacja Live Production (Karol), odbiorcy od 16 lat.
+  - Ikona: logo A8 (żółte P z trójkątem „graj” na gradiencie fiolet → róż), rysowana z wektorów Androida przez
+    [narzedzia/ikona-gry.py](narzedzia/ikona-gry.py) (`python -I ios/narzedzia/ikona-gry.py <res Androida> ios/Gry/Assets.xcassets`).
+  - W aplikacji otwierają się tylko portal (pracowniagier.eu, games.egzamin.info.pl) i logowanie Microsoftu, inne linki idą do przeglądarki.
+  - [MostGier.swift](Gry/MostGier.swift): blokada wygaszania ekranu (`navigator.wakeLock`) i wibracja (`navigator.vibrate`)
+    dla portalu, pełny ekran elementów, bez zaznaczania tekstu przytrzymaniem (pola do pisania działają) i dopisek
+    „PracowniaGier/<wersja>” w User-Agent, po którym portal liczy granie w aplikacji osobno od przeglądarki.
+  - Bez aparatu, mikrofonu i lokalizacji: strona dostaje odmowę (`Przegladarka.bezAparatu`), w Info.plist nie ma opisów tych zgód.
+  - Bez odświeżania przeciągnięciem i podglądu linków; gest „wstecz” zostaje. Zawsze jasny wygląd, bo portal nie ma ciemnego.
 - **TVML** (`com.LiveProduction.TVML`, folder [TVML](TVML)) to natywna aplikacja serwisu tvml.pl (wersja 2.0, zastępuje aplikację z 2019).
   - Treści z API serwisu (`https://tvml.pl/api/v1/`, zapas `tvml-app.php?route=`): zakładki, bloki ekranu Start,
     pasek „NA ŻYWO”, wydanie okolicznościowe z kolorami i ikoną. Wszystkim zarządza redakcja w panelu tvml.pl ([Dane.swift](TVML/Dane.swift), [Motyw.swift](TVML/Motyw.swift)).
@@ -93,13 +103,13 @@ Projekt Xcode powstaje z [project.yml](project.yml) przez XcodeGen. Buduje go
 repozytorium. Każda zmiana w `ios/` wysłana na gałąź `ios` przechodzi przez te kroki:
 
 1. budowa czterech aplikacji na symulator iPhone'a;
-2. zrzuty ekranu w trybie dzień i noc (Start, Poczta, TVML, Live Production, Poczta LivePL, Connect),
+2. zrzuty ekranu w trybie dzień i noc (Start, Poczta, TVML, Live Production, Poczta LivePL, Connect, Pracownia Gier),
    do pobrania jako artefakt `zrzuty-N`;
 3. **zrzuty do App Store**, tylko gdy opis zmiany zawiera `[zrzuty-sklep]`: iPhone 6,9″ i iPad 13″ równolegle,
    w osobnych zadaniach (pierwszy rozruch symulatora trwa kilkanaście minut), artefakty `sklep-N-iphone-69` i `sklep-N-ipad-13`.
    Do App Store Connect wgrywa je `node ios/narzedzia/sklep-zrzuty.mjs <AuthKey Admin> <Issuer ID> <folder> [tvml- …]`
    (w folderze podfoldery `iphone-69` i `ipad-13`; z przedrostkiem tylko ta aplikacja);
-4. **TestFlight**, tylko gdy opis zmiany zawiera `[testflight]`: archiwum Release, podpis i wysyłka do App Store Connect. `[testflight: TVML]` (albo kilka nazw po przecinku: LivePL, Poczta, Connect, TVML) wysyła tylko te aplikacje.
+4. **TestFlight**, tylko gdy opis zmiany zawiera `[testflight]`: archiwum Release, podpis i wysyłka do App Store Connect. `[testflight: TVML]` (albo kilka nazw po przecinku: LivePL, Poczta, Connect, Gry, TVML) wysyła tylko te aplikacje.
    `[podpis: LivePL]` (bez `[testflight]`) robi archiwum i eksport z podpisem dystrybucyjnym, ale niczego nie wysyła:
    sprawdza, czy profil pasuje do uprawnień, i wypisuje uprawnienia podpisanej aplikacji.
    Budowy nadają się i do TestFlight, i do wysłania do App Store (bez „tylko testy wewnętrzne”).
@@ -142,5 +152,11 @@ który dopisze sekret `APPLE_PROFIL_POCZTA`. Bez niego TestFlight wysyła tylko 
 wpis aplikacji „LivePL Connect” (SKU `livepl-connect-ios`) w App Store Connect i ponownie `ustaw-sekrety.mjs`
 (sekret `APPLE_PROFIL_CONNECT`). Do przeglądu Apple potrzebny jest włączony komputer testowy z programem LivePL Connect:
 jego ID i stałe hasło wpisuje się w App Store Connect w danych do przeglądu.
+
+**Pracownia Gier** (28.12.2026): identyfikator `eu.livepl.gry` i profil „Pracownia Gier App Store” założone przez
+`apple-konfiguracja.mjs --bundle eu.livepl.gry --nazwa "Pracownia Gier" --profil "Pracownia Gier App Store"`, sekret
+`APPLE_PROFIL_GRY` jest w GitHubie. Wpis aplikacji „Pracownia Gier” (SKU `pracownia-gier-ios`, Bundle ID `eu.livepl.gry`)
+trzeba dodać w App Store Connect ręcznie (API Apple nie zakłada aplikacji). Do przeglądu Apple: konta demonstracyjne
+ucznia i nauczyciela z Google Play (android/sklep/README.md, hasła wpisuje Karol).
 
 Certyfikat dystrybucyjny jest ważny rok. Po wygaśnięciu usuń `LivePL-klucze\apple\dystrybucja.*` i powtórz kroki 2 i 4.

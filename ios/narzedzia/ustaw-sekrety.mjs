@@ -36,6 +36,9 @@ if (fs.existsSync(profilConnect)) sekrety.APPLE_PROFIL_CONNECT = fs.readFileSync
 // profil TVML (apple-konfiguracja.mjs --bundle com.LiveProduction.TVML …)
 const profilTvml = path.join(FOLDER, 'TVML_App_Store.mobileprovision');
 if (fs.existsSync(profilTvml)) sekrety.APPLE_PROFIL_TVML = fs.readFileSync(profilTvml).toString('base64');
+// profil Pracowni Gier (apple-konfiguracja.mjs --bundle eu.livepl.gry --nazwa "Pracownia Gier" --profil "Pracownia Gier App Store")
+const profilGry = path.join(FOLDER, 'Pracownia_Gier_App_Store.mobileprovision');
+if (fs.existsSync(profilGry)) sekrety.APPLE_PROFIL_GRY = fs.readFileSync(profilGry).toString('base64');
 
 for (const [nazwa, wartosc] of Object.entries(sekrety)) {
   const w = spawnSync('gh', ['secret', 'set', nazwa, '--repo', REPO], { input: wartosc, encoding: 'utf8' });

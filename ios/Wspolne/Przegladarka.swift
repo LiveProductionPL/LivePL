@@ -47,6 +47,9 @@ final class Przegladarka: ObservableObject {
     var dozwoloneHosty: Set<String>?
     /// Dodatki do każdej nowej karty przed utworzeniem WKWebView (LivePL Connect: mostek z MostConnect.swift).
     var dostosujKonfiguracje: (@MainActor (WKWebViewConfiguration) -> Void)?
+    /// Pracownia Gier: strony nie dostają aparatu ani mikrofonu (aplikacja nie ma na nie zgody w Info.plist).
+    /// false (pozostałe aplikacje): iOS pyta o zgodę jak w Safari.
+    var bezAparatu = false
 
     @Published private(set) var karty: [Karta] = []
     /// nil = Reżyserka (ekran startowy)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Zrzuty ekranu LivePL z symulatora iPhone'a (na Macach GitHuba, po zbudowaniu na symulator).
-#   ios/narzedzia/zrzuty.sh <ścieżka do LivePL.app> <folder na zrzuty> [Poczta.app] [Connect.app] [TVML.app]
+#   ios/narzedzia/zrzuty.sh <ścieżka do LivePL.app> <folder na zrzuty> [Poczta.app] [Connect.app] [TVML.app] [Gry.app]
 set -euo pipefail
 
 APP="$1"
@@ -166,6 +166,15 @@ if [ -n "${5:-}" ] && [ -d "$5" ]; then
   fi
 fi
 
+# Pracownia Gier (szósty argument: ścieżka do Gry.app); portal jest tylko jasny, więc „noc” sprawdza, że nic się nie psuje
+if [ -n "${6:-}" ] && [ -d "$6" ]; then
+  xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
+  ID="eu.livepl.gry"
+  xcrun simctl install "$UDID" "$6"
+  zrzut 14-gry-dzien light
+  zrzut 15-gry-noc dark
+fi
+
 # dziennik aplikacji z ostatnich minut (błędy WebKit, SwiftUI)
 xcrun simctl spawn "$UDID" log show --last 5m --style compact \
-  --predicate 'process == "LivePL" OR process == "Poczta" OR process == "Connect" OR process == "TVML"' > "$WYJSCIE/dziennik.txt" 2>/dev/null || true
+  --predicate 'process == "LivePL" OR process == "Poczta" OR process == "Connect" OR process == "TVML" OR process == "Gry"' > "$WYJSCIE/dziennik.txt" 2>/dev/null || true
