@@ -156,8 +156,8 @@ jego ID i stałe hasło wpisuje się w App Store Connect w danych do przeglądu.
 
 **Pracownia Gier** (28.12.2026): identyfikator `eu.livepl.gry` i profil „Pracownia Gier App Store” założone przez
 `apple-konfiguracja.mjs --bundle eu.livepl.gry --nazwa "Pracownia Gier" --profil "Pracownia Gier App Store"`, sekret
-`APPLE_PROFIL_GRY` jest w GitHubie. Wpis aplikacji „Pracownia Gier” (SKU `pracownia-gier-ios`, Bundle ID `eu.livepl.gry`)
-trzeba dodać w App Store Connect ręcznie (API Apple nie zakłada aplikacji). Do przeglądu Apple: konta demonstracyjne
+`APPLE_PROFIL_GRY` jest w GitHubie. Wpis aplikacji „Pracownia Gier” (SKU `pracownia-gier-ios`, Bundle ID `eu.livepl.gry`,
+język polski) założony 28.12.2026 na stronie App Store Connect (API Apple odpowiada „apps does not allow CREATE”). Do przeglądu Apple: konta demonstracyjne
 ucznia i nauczyciela z Google Play (android/sklep/README.md, hasła wpisuje Karol).
 
 Certyfikat dystrybucyjny jest ważny rok. Po wygaśnięciu usuń `LivePL-klucze\apple\dystrybucja.*` i powtórz kroki 2 i 4.
