@@ -62,4 +62,3 @@ zrzut tv-2-filmy -ekran filmy
 zrzut tv-3-wiadomosci -ekran wiadomosci
 zrzut tv-4-pogoda -ekran pogoda
 zrzut tv-5-artykul -ekran artykul
-zrzut tv-6-film -ekran film

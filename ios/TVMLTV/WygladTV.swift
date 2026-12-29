@@ -262,7 +262,7 @@ struct RzadTV<Tresc: View>: View {
 
 // MARK: - Obrazy
 
-/// Obrazy z tvml.pl i YouTube w pamięci na czas działania aplikacji.
+/// Obrazy z tvml.pl w pamięci na czas działania aplikacji.
 @MainActor
 final class PamiecObrazowTV {
     static let wspolna = PamiecObrazowTV()
@@ -273,7 +273,7 @@ final class PamiecObrazowTV {
 }
 
 enum PobieranieObrazuTV {
-    /// Tylko odpowiedź 200 (YouTube na brak maxresdefault zwraca 404 z szarym obrazkiem).
+    /// Tylko odpowiedź 200 (obrazek zastępczy przy błędzie pomijamy).
     static func pobierz(_ u: URL) async -> UIImage? {
         var z = URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
         z.setValue(SiecTV.agent, forHTTPHeaderField: "User-Agent")

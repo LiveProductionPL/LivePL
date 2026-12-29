@@ -1,6 +1,6 @@
-// TVML 2.15 na Apple TV: artykuł, film z YouTube i okno z kodem QR „na telefonie”.
+// TVML na Apple TV: artykuł i okno z kodem QR „na telefonie”.
 // Apple TV nie ma przeglądarki, więc artykuł to sam tekst (akapity, śródtytuły, listy, cytaty), a komentarze, galerie
-// i osadzenia są pod kodem QR w telefonie. Filmy YouTube otwiera aplikacja YouTube, a bez niej kod QR.
+// i osadzenia są pod kodem QR w telefonie. Filmy grają z tvml.pl w odtwarzaczu Apple TV (EkranyTV: obejrzyj).
 import SwiftUI
 import UIKit
 
@@ -140,65 +140,7 @@ private struct BlokWidokTV: View {
     }
 }
 
-/// Film z kanału TVML na YouTube: aplikacja YouTube na telewizorze albo kod QR do telefonu.
-struct FilmEkranTV: View {
-    let film: FilmTV
-    @State private var qr: KodTV?
-    @State private var bezYouTube = false
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            ObrazTV(adres: film.miniatura, zapas: film.zapas)
-                .ignoresSafeArea()
-            LinearGradient(colors: [BarwyTV.tlo.opacity(0.96), BarwyTV.tlo.opacity(0.7), BarwyTV.tlo.opacity(0.05)],
-                           startPoint: .leading, endPoint: .trailing)
-                .ignoresSafeArea()
-            LinearGradient(colors: [Color.clear, BarwyTV.tlo.opacity(0.92)], startPoint: .center, endPoint: .bottom)
-                .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                Text("FILM TVML").font(CzcionkaTV.os(26, 700)).tracking(2).foregroundStyle(BarwyTV.zloto)
-                Text(film.tytul)
-                    .font(CzcionkaTV.os(72, 800)).foregroundStyle(Color.white)
-                    .lineLimit(3).lineSpacing(4)
-                    .frame(maxWidth: 1250, alignment: .leading)
-                    .padding(.top, 20)
-                if !film.kiedy.isEmpty {
-                    Text(film.kiedy).font(CzcionkaTV.os(30)).foregroundStyle(BarwyTV.slaby).padding(.top, 22)
-                }
-                HStack(spacing: 24) {
-                    PrzyciskTV(napis: "Odtwórz w YouTube", odtworz: true) { otworzYouTube() }
-                    PrzyciskTV(napis: "Na telefonie") { qr = kodTelefonu() }
-                }
-                .padding(.top, 48)
-                .focusSection()
-                Text(bezYouTube ? "Na tym telewizorze nie ma aplikacji YouTube. Obejrzyj film na telefonie."
-                                : "Film otworzy się w aplikacji YouTube na telewizorze.")
-                    .font(CzcionkaTV.os(26)).foregroundStyle(BarwyTV.slaby)
-                    .padding(.top, 30)
-            }
-            .padding(.horizontal, MARGINES_TV)
-            .padding(.bottom, 110)
-        }
-        .fullScreenCover(item: $qr) { k in OknoQrTV(kod: k) }
-    }
-
-    private func kodTelefonu() -> KodTV {
-        KodTV(naglowek: "Obejrzyj na telefonie", tytul: film.tytul, adres: film.adres,
-              opis: "Zeskanuj kod aparatem w telefonie. Film otworzy się w aplikacji YouTube albo w przeglądarce.")
-    }
-
-    private func otworzYouTube() {
-        guard let u = URL(string: "youtube://watch/\(film.id)") else { qr = kodTelefonu(); return }
-        UIApplication.shared.open(u, options: [:]) { otwarto in
-            if !otwarto {
-                bezYouTube = true
-                qr = kodTelefonu()
-            }
-        }
-    }
-}
-
-/// Kod QR do telefonu (transmisja na Facebooku, film na YouTube, artykuł na tvml.pl). Menu albo „Zamknij” zamyka.
+/// Kod QR do telefonu (transmisja na Facebooku, artykuł na tvml.pl). Menu albo „Zamknij” zamyka.
 struct OknoQrTV: View {
     let kod: KodTV
     @Environment(\.dismiss) private var zamknij

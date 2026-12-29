@@ -7,13 +7,11 @@ import SwiftUI
 /// Pełnoekranowe okna nad zakładkami.
 enum NakladkaTV: Identifiable {
     case artykul(ArtykulTV)
-    case film(FilmTV)
     case qr(KodTV)
 
     var id: String {
         switch self {
         case .artykul(let a): return "a\(a.id)"
-        case .film(let f): return "f\(f.id)"
         case .qr(let k): return "q\(k.adres)"
         }
     }
@@ -56,7 +54,6 @@ struct GlownyTV: View {
         .fullScreenCover(item: $nakladka) { n in
             switch n {
             case .artykul(let a): ArtykulEkranTV(poczatek: a).environmentObject(dane)
-            case .film(let f): FilmEkranTV(film: f)
             case .qr(let k): OknoQrTV(kod: k)
             }
         }
@@ -117,7 +114,7 @@ struct GlownyTV: View {
         return nil
     }
 
-    /// Zrzuty ekranu w CI (ios/narzedzia/zrzuty-tv.sh): -ekran filmy|wiadomosci|pogoda|artykul|film
+    /// Zrzuty ekranu w CI (ios/narzedzia/zrzuty-tv.sh): -ekran filmy|wiadomosci|pogoda|artykul
     private func otworzZArgumentow() {
         // zakładka razem z fokusem pilota (inaczej fokus na „Start” od razu przełączyłby z powrotem)
         switch UserDefaults.standard.string(forKey: "ekran") ?? "" {
@@ -125,7 +122,6 @@ struct GlownyTV: View {
         case "wiadomosci": doZakladki(2)
         case "pogoda": doZakladki(3)
         case "artykul": if let a = dane.artykuly.first { nakladka = .artykul(a) }
-        case "film": if let f = dane.filmy.first { nakladka = .film(f) }
         default: break
         }
     }
@@ -215,7 +211,7 @@ private struct StartTV: View {
                 } else if let o = dane.tydzien.first {
                     GoraTygodniaTV(o: o, doZakladki: doZakladki)
                 } else if let f = dane.filmy.first {
-                    GoraFilmuTV(f: f, otworz: otworz)
+                    GoraFilmuTV(f: f)
                 }
                 if dane.naZywo != nil && !dane.tydzien.isEmpty {
                     RzadTV(tytul: "Tydzień w regionie") { KartyTygodniaTV(lista: dane.tydzien) }
@@ -224,7 +220,7 @@ private struct StartTV: View {
                     RzadTV(tytul: "Prognoza pogody", podtytul: "Kasia, meteorolog TVML") { KartyPrognozTV(lista: dane.prognozy) }
                 }
                 if !dane.filmy.isEmpty {
-                    RzadTV(tytul: "Najnowsze filmy") { KartyFilmowTV(lista: Array(dane.filmy.prefix(15)), otworz: otworz) }
+                    RzadTV(tytul: "Najnowsze filmy") { KartyFilmowTV(lista: Array(dane.filmy.prefix(15))) }
                 }
                 if !dane.artykuly.isEmpty {
                     RzadTV(tytul: "Wiadomości") {
@@ -277,15 +273,14 @@ private struct GoraTygodniaTV: View {
     }
 }
 
-/// TVML 2.17: film z plikiem na tvml.pl od razu w odtwarzaczu Apple TV; bez pliku ekran filmu z „Odtwórz w YouTube”.
+/// TVML 2.17: film gra z tvml.pl od razu w odtwarzaczu Apple TV.
 @MainActor
-private func obejrzyj(_ f: FilmTV, _ otworz: (NakladkaTV) -> Void) {
-    if let plik = f.plik { OdtwarzaczTV.odtworz(plik, tytul: f.tytul) } else { otworz(.film(f)) }
+private func obejrzyj(_ f: FilmTV) {
+    OdtwarzaczTV.odtworz(f.plik, tytul: f.tytul)
 }
 
 private struct GoraFilmuTV: View {
     let f: FilmTV
-    let otworz: (NakladkaTV) -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 64) {
@@ -293,10 +288,10 @@ private struct GoraFilmuTV: View {
                 Text("NAJNOWSZY FILM").font(CzcionkaTV.os(24, 700)).tracking(2).foregroundStyle(BarwyTV.zloto)
                 Text(f.tytul).font(CzcionkaTV.os(60, 800)).foregroundStyle(Color.white).lineLimit(3).padding(.top, 24)
                 Text(f.kiedy).font(CzcionkaTV.os(30)).foregroundStyle(BarwyTV.slaby).padding(.top, 24)
-                PrzyciskTV(napis: "Obejrzyj", odtworz: true) { obejrzyj(f, otworz) }.padding(.top, 44)
+                PrzyciskTV(napis: "Obejrzyj", odtworz: true) { obejrzyj(f) }.padding(.top, 44)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ObrazTV(adres: f.miniatura, zapas: f.zapas)
+            ObrazTV(adres: f.miniatura)
                 .frame(width: 920, height: 518)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
         }
@@ -377,10 +372,9 @@ private struct KartyPrognozTV: View {
 
 private struct KartyFilmowTV: View {
     let lista: [FilmTV]
-    let otworz: (NakladkaTV) -> Void
     var body: some View {
         ForEach(lista) { f in
-            KartaTV(obraz: f.miniatura, zapas: f.zapas, tytul: f.tytul, podpis: f.kiedy, odtworz: true) { obejrzyj(f, otworz) }
+            KartaTV(obraz: f.miniatura, tytul: f.tytul, podpis: f.kiedy, odtworz: true) { obejrzyj(f) }
         }
     }
 }
@@ -436,7 +430,7 @@ private struct FilmyTV: View {
                     RzadTV(tytul: "Prognozy pogody", podtytul: "Kasia, meteorolog TVML") { KartyPrognozTV(lista: dane.prognozy) }
                 }
                 if !dane.filmy.isEmpty {
-                    RzadTV(tytul: "Filmy TVML", podtytul: "z kanału TVML na YouTube") { KartyFilmowTV(lista: dane.filmy, otworz: otworz) }
+                    RzadTV(tytul: "Filmy TVML") { KartyFilmowTV(lista: dane.filmy) }
                 }
             }
             .padding(.top, 24)

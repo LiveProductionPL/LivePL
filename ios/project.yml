@@ -347,8 +347,6 @@ targets:
         # „Posłuchaj” czyta artykuł także wtedy, gdy telewizor wygasi ekran
         UIBackgroundModes: [audio]
         UIAppFonts: [OpenSans.ttf]
-        # film z kanału TVML otwiera aplikacja YouTube (jeśli jest na telewizorze), inaczej kod QR do telefonu
-        LSApplicationQueriesSchemes: [youtube]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.LiveProduction.TVML

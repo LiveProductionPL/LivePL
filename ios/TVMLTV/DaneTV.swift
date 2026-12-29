@@ -309,29 +309,32 @@ struct ArtykulTV: Identifiable, Hashable {
     var kiedy: String { DatyTV.temu(data) }
 }
 
-/// Film z kanału TVML na YouTube (/api/v1/videos).
+/// Film TVML z plikiem na tvml.pl (/api/v1/videos: „file” i „poster” z panelu „Pliki filmów”).
+/// Od 2.17 Apple TV pokazuje tylko takie filmy i gra je z tvml.pl w odtwarzaczu Apple TV. Filmu bez pliku
+/// telewizor nie pokazuje, więc nie ma tu YouTube (Apple 29.12, wytyczna 5.2.3; Karol: „dajemy swoje”).
 struct FilmTV: Identifiable, Hashable {
     let id: String
     let tytul: String
     let miniatura: URL?
-    let zapas: URL?
     let data: Date?
-    /// TVML 2.17: plik filmu na tvml.pl (panel „Pliki filmów”, /api/v1/videos „file”): gra w odtwarzaczu Apple TV,
-    /// bez YouTube; nil = jak dotąd ekran filmu z „Odtwórz w YouTube”.
-    let plik: URL?
+    let plik: URL
 
     init?(_ j: SlownikTV) {
-        let yt = j.s("youtubeId").isEmpty ? j.s("id") : j.s("youtubeId")
-        guard yt.range(of: "^[A-Za-z0-9_-]{6,20}$", options: .regularExpression) != nil else { return nil }
-        id = yt
+        guard !j.s("id").isEmpty, let plik = FilmTV.zTvml(j.s("file")) else { return nil }
+        id = j.s("id")
         tytul = HtmlTV.tekst(j.s("title"))
-        miniatura = URL(string: "https://i.ytimg.com/vi/\(yt)/maxresdefault.jpg")
-        zapas = URL(string: j.s("thumbnail"))
+        miniatura = FilmTV.zTvml(j.s("poster"))
         data = DatyTV.iso(j.s("publishedAt"))
-        plik = j.s("file").hasPrefix("https://") ? URL(string: j.s("file")) : nil
+        self.plik = plik
     }
 
-    var adres: String { "https://www.youtube.com/watch?v=\(id)" }
+    /// Tylko adres https na tvml.pl (pliki filmów leżą w /assets/uploads/filmy/).
+    private static func zTvml(_ s: String) -> URL? {
+        guard let u = URL(string: s), u.scheme == "https", let h = u.host?.lowercased(),
+              h == "tvml.pl" || h.hasSuffix(".tvml.pl") else { return nil }
+        return u
+    }
+
     var kiedy: String { DatyTV.temu(data) }
 }
 
